@@ -1,0 +1,314 @@
+import { batch, openUrl, Picker, setColorScheme, signal, Storage, UrlScheme, WebView } from "nsh";
+import type { Paths, Schemas } from "./generated-api";
+import * as shelfCache from "./shelf-cache";
+import { setLocale } from "nsh/i18n";
+import { bridgeUrl, formats, materials, readerPath, serverOrigin } from "./model";
+import type { Appearance, Book, Connection, Layout, Locale, Locator, Material, Mode, NativeLibrary, Section, Sort } from "./model";
+import { language, tr, type Word } from "./strings";
+
+export const tab = signal<Section>("shelf"), mode = signal<Mode>("web");
+export const connection = signal<Connection | null>(null), origin = signal("");
+export const ready = signal(false), loading = signal(false), working = signal(false);
+export const offline = signal(false);
+export const initialAdmin = signal(false), serverLocal = signal(false);
+export const books = signal<Book[]>([]), recent = signal<Record<string, number>>({});
+export const status = signal(""), error = signal(""), refreshed = signal(0);
+export const material = signal<Material>("oak");
+export const layout = signal<Layout>("grid"), sort = signal<Sort>("recent");
+export const langPref = signal<Locale>("system"), colorPref = signal<Appearance>("system");
+export const native = signal<NativeLibrary | null>(null);
+export const destination = signal<{ url: string; path: string; title: string } | null>(null);
+export const searchFocus = signal(0), revision = signal(0);
+let generation = 0, refreshSerial = 0, pageSerial = 0;
+let pendingFiles: string[] = [];
+let clearReaderAccess: (origin: string) => Promise<void>;
+const prefix = "lampbean.";
+function save(key: string, value: string) { void Storage.setItem(prefix + key, value).catch(report); }
+function load(key: string) { return Storage.getItem(prefix + key).catch(() => null); }
+export function chooseLanguage(v: Locale) { langPref.set(v); setLocale(v === "system" ? null : v); save("language", v); }
+export function chooseColor(v: Appearance) { colorPref.set(v); setColorScheme(v); save("appearance", v); }
+export function chooseLayout(v: Layout) { layout.set(v); save("layout", v); }
+export function chooseMaterial(v: Material) { material.set(v); save("material", v); }
+export function chooseSort(v: Sort) { sort.set(v); save("sort", v); }
+export function go(v: Section) { tab.set(v); error.set(""); status.set(""); }
+export function findBook() { go("shelf"); searchFocus.update(n => n + 1); }
+
+export class ApiError extends Error {
+  constructor(readonly statusCode: number, message: string) { super(message); }
+}
+class TransportError extends Error {}
+export function report(e: unknown) {
+  const message = e instanceof Error ? e.message : String(e);
+  error.set(message || tr("unknownError")); status.set("");
+}
+export async function action(run: () => Promise<void>) {
+  if (working()) return;
+  working.set(true); error.set(""); status.set("");
+  const epoch = generation;
+  try { await run(); } catch (e) { if (epoch === generation) report(e); }
+  finally { if (epoch === generation) { working.set(false); flushFiles(); } }
+}
+
+interface Target { origin: string; token: string }
+export async function request(path: string, init: RequestInit = {}, target: Target = connection() ?? {origin:origin(),token:""}): Promise<Response> {
+  const headers = new Headers(init.headers);
+  if (target.token) headers.set("Authorization", "Bearer " + target.token);
+  const epoch = generation;
+  const res = await fetch(target.origin + "/api/v1" + path, {
+    ...init, headers, credentials: native() ? "omit" : "same-origin", redirect: "error"
+  }).catch((cause: unknown) => { throw new TransportError(tr("unreachable"), {cause}); });
+  if ((res.status === 401 || res.status === 403) && path !== "/auth/logout" && mode() !== "local" && target.origin === origin() && epoch === generation) {
+    if (connection()) { reset(mode(), target.origin); ready.set(true); loading.set(false); }
+    await shelfCache.forget(target.origin);
+  }
+  if (!res.ok) {
+    const detail = await res.json().catch(() => null);
+    const known: Word | undefined = res.status === 401 ? (path === "/auth/login" ? "invalidLogin" : "expired") : res.status === 403 ? "denied" : undefined;
+    throw new ApiError(res.status, known ? tr(known) : detail?.message || (tr("unknownError") + " (" + res.status + ")"));
+  }
+  return res;
+}
+export async function api<T>(path: string, method = "GET", body?: unknown, target?: Target): Promise<T> {
+  const res = await request(path, { method, ...(body === undefined ? {} : {headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}) }, target);
+  return res.status === 204 ? undefined as T : await res.json() as T;
+}
+
+type GetPaths = { [P in keyof Paths]: Paths[P] extends { get: { responses: { "200": unknown } } } ? P : never }[keyof Paths];
+type Relative<P> = P extends `/api/v1/${infer Rest}` ? `/${Rest}` : never;
+export type GetPath = Relative<GetPaths>;
+export type GetResult<P extends GetPath> = Paths[`/api/v1${P}`] extends {get:{responses:{"200":infer R}}} ? R : never;
+export function get<P extends GetPath>(path: P, target?: Target) {
+  return api<GetResult<P>>(path, "GET", undefined, target);
+}
+
+function reset(next: Mode, base: string) {
+  ++generation; ++pageSerial; if (connection()) pendingFiles = [];
+  batch(() => {
+    mode.set(next); offline.set(false); origin.set(base); connection.set(null); books.set([]); recent.set({});
+    refreshed.set(0); tab.set("shelf"); ready.set(false); loading.set(true); working.set(false);
+    destination.set(null); initialAdmin.set(false); serverLocal.set(false); error.set(""); status.set("");
+  });
+  return generation;
+}
+function recentKey(conn: Connection) {
+  return "recent." + (mode() === "local" ? "local" : conn.origin) + "." + conn.user.id;
+}
+async function signedIn(conn: Connection, epoch: number) {
+  if (epoch !== generation) return;
+  if (!conn.user?.id || (native() && !conn.token)) throw new Error(tr("invalidLogin"));
+  if (mode() !== "local") await shelfCache.rememberUser(conn.origin, conn.user, serverLocal()).catch(() => status.set(tr("cacheFull")));
+  const raw = await load(recentKey(conn));
+  if (epoch !== generation) return;
+  let opened: Record<string, number> = {};
+  try { opened = JSON.parse(raw || "{}") || {}; } catch { /* An older preference may be invalid. */ }
+  batch(() => { origin.set(conn.origin); connection.set(conn); recent.set(opened); ready.set(true); loading.set(false); });
+  await refresh();
+  if (pendingFiles.length && connection() === conn) void importPaths(pendingFiles.splice(0));
+}
+async function restoreShelf(base:string, epoch:number, live:Connection|null) {
+  const cached = await shelfCache.active(base);
+  if (!cached || epoch !== generation || (live && cached.user.id !== live.user.id)) return false;
+  const conn = live ?? {origin:base,token:"",user:cached.user};
+  const raw = await load(recentKey(conn));
+  if (epoch !== generation) return false;
+  let opened:Record<string,number> = {};
+  try { opened = JSON.parse(raw || "{}") || {}; } catch { /* older preference */ }
+  batch(() => {
+    offline.set(true); serverLocal.set(cached.local); books.set(cached.books); refreshed.set(cached.updated);
+    recent.set(opened); connection.set(conn); ready.set(true); loading.set(false); error.set("");
+  });
+  return true;
+}
+export function observeAccount() {
+  return Storage.on("change", event => {
+    const conn = connection();
+    if (!conn || mode() === "local") return;
+    if ((event.key == null || event.key === shelfCache.ownerKey(conn.origin)) && event.value !== conn.user.id) {
+      reset(mode(), conn.origin); ready.set(true); loading.set(false);
+    }
+  });
+}
+export async function refresh() {
+  const conn = connection(), seq = ++refreshSerial;
+  if (!conn) return;
+  if (offline()) { await inspectServer(conn.origin); return; }
+  const epoch = generation;
+  loading.set(true); error.set("");
+  try {
+    const list = await get("/docs", conn);
+    if (conn !== connection() || seq !== refreshSerial) return;
+    const now = Date.now();
+    batch(() => { books.set(list); refreshed.set(now); revision.update(n => n + 1); });
+    if (mode() !== "local") await shelfCache.rememberBooks(conn.origin,conn.user.id,list,now).catch(() => status.set(tr("cacheFull")));
+  } catch (e) {
+    if (conn !== connection() || seq !== refreshSerial) return;
+    if (e instanceof TransportError && mode() !== "local" && await restoreShelf(conn.origin,epoch,conn)) return;
+    report(e);
+  } finally { if (seq === refreshSerial) loading.set(false); }
+}
+
+export async function openLocal() {
+  const host = native();
+  if (!host) return;
+  const epoch = reset("local", "");
+  try {
+    const conn = await host.open();
+    if (generation !== epoch) return;
+    save("mode", "local"); serverLocal.set(true);
+    await signedIn(conn, epoch);
+  } catch (e) { if (epoch === generation) { report(e); ready.set(true); loading.set(false); } }
+}
+export async function inspectServer(value: string) {
+  const base = serverOrigin(value);
+  if (!base) { report(new Error(tr("badOrigin"))); return; }
+  const previous = connection();
+  const live = previous?.origin === base ? previous : null;
+  const epoch = reset(native() ? "remote" : "web", base);
+  try {
+    const target = {origin:base, token:live?.token ?? ""};
+    const info = await get("/status", target);
+    if (generation !== epoch) return;
+    initialAdmin.set(info.mode === "server" && !info.registered); serverLocal.set(info.mode === "local");
+    if (native()) { save("mode","remote"); save("server",base); }
+    if (await shelfCache.isSignedOut(base)) return;
+    if (!native() || target.token) {
+      try {
+        const user = await get("/me", target);
+        await signedIn({...target,user}, epoch);
+      } catch (e) { if (!(e instanceof ApiError && e.statusCode === 401)) throw e; }
+    }
+  } catch (e) {
+    if (epoch === generation && !(e instanceof TransportError && await restoreShelf(base,epoch,live))) report(e);
+  }
+  finally { if (epoch === generation) { ready.set(true); loading.set(false); } }
+}
+export async function start(host: NativeLibrary | undefined, clearReader: (origin: string) => Promise<void>) {
+  clearReaderAccess = clearReader;
+  native.set(host ?? null);
+  const [language, appearance, grid, order, previousMode, server, surface] = await Promise.all(["language","appearance","layout","sort","mode","server","material"].map(load));
+  if (language === "en" || language === "zh-CN") { langPref.set(language); setLocale(language); }
+  if (appearance === "light" || appearance === "dark") { colorPref.set(appearance); setColorScheme(appearance); }
+  const restoredMaterial = materials.find(v => v === surface);
+  if (restoredMaterial) material.set(restoredMaterial);
+  if (grid === "list") layout.set("list");
+  if (order === "added" || order === "title" || order === "progress") sort.set(order);
+  if (host) {
+    if (previousMode === "remote" && serverOrigin(server || "")) await inspectServer(server!);
+    else await openLocal();
+  } else await retryWeb();
+}
+export async function retryWeb() {
+  try {
+    const launch = UrlScheme.url();
+    const base = launch && serverOrigin(new URL(launch).origin);
+    await inspectServer(base || new URL(new Request("/").url).origin);
+  }
+  catch (e) { report(e); ready.set(true); loading.set(false); }
+}
+export async function authenticate(name: string, password: string) {
+  if (!name.trim() || !password) { report(new Error(tr("signInFields"))); return; }
+  await action(async () => {
+    const epoch = generation, base = origin();
+    const result = await api<Schemas["SignedIn"]>(initialAdmin() ? "/auth/register" : "/auth/login", "POST", {name:name.trim(),password}, {origin:base,token:""});
+    await signedIn({origin:base,token:native() ? result.token : "",user:result.user}, epoch);
+  });
+}
+export async function signOut() {
+  const conn = connection();
+  if (!conn) return;
+  const localRecent = recentKey(conn);
+  const epoch = reset(mode(), conn.origin);
+  // Drop the active identity before any operation that needs the network. A
+  // later launch must require explicit sign-in even if an old cookie survives.
+  await shelfCache.forget(conn.origin, true);
+  await Storage.removeItem(prefix + localRecent);
+  try {
+    await Promise.all([
+      clearReaderAccess(conn.origin),
+      (!native() || conn.token) ? api("/auth/logout", "POST", undefined, conn).catch(e => {
+        if (!(e instanceof ApiError && e.statusCode === 401)) throw e;
+      }) : Promise.resolve()
+    ]);
+  } catch (e) { if (epoch === generation) report(e); }
+  finally { if (epoch === generation) { ready.set(true); loading.set(false); } }
+}
+
+export async function openPage(path: string, title: string, external = false) {
+  const conn = connection(), seq = ++pageSerial;
+  if (!conn) return;
+  if (offline() && native()) { error.set(tr("bridgeOffline")); return; }
+  try {
+    const pageOrigin = conn.origin;
+    let url: string;
+    if (native()) {
+      await native()?.beforePage?.(pageOrigin);
+      const bridge = await api<{url:string}>("/bridge","POST",{path},conn);
+      try { url = bridgeUrl(pageOrigin, bridge.url); } catch { throw new Error(tr("handoffError")); }
+    } else { url = new URL(path, pageOrigin).href; }
+    const embedded = !!native() && !external && await WebView.available();
+    if (connection() !== conn || seq !== pageSerial) return;
+    if (embedded) destination.set({url, path, title});
+    else {
+      const result = await openUrl(url);
+      if (!result.opened) throw new Error(tr("viewError"));
+    }
+  } catch (e) { if (conn === connection() && seq === pageSerial) report(e); }
+}
+export function openBook(id: string, title: string, locator?: Locator) {
+  const conn = connection();
+  if (!conn) return;
+  const opened = {...recent(), [id]:Date.now()}; recent.set(opened); save(recentKey(conn), JSON.stringify(opened));
+  void openPage(readerPath(id, language(), locator), title);
+}
+export function closePage() { ++pageSerial; destination.set(null); void refresh(); }
+export function smallPage(page: "transfer" | "import") {
+  void openPage("/" + page + "?lang=" + language(), tr(page === "transfer" ? "transfer" : "importBooks"));
+}
+export async function samples() {
+  await action(async () => {
+    const conn = connection();
+    await api("/samples","POST");
+    if (conn === connection()) await refresh();
+  });
+}
+type SelectedFile = { file: File | null; name: string; size: number };
+async function importBatch<T>(items: T[], name: (item:T)=>string, send: (item:T,conn:Connection)=>Promise<void>) {
+  const conn = connection();
+  if (!conn || !items.length) return;
+  let count = 0;
+  const problems: string[] = [];
+  for (const item of items) {
+    if (connection() !== conn) return;
+    status.set(tr("importing", {name:name(item)}));
+    try { await send(item, conn); count++; } catch (e) { problems.push((e instanceof Error ? e.message : String(e))); }
+  }
+  if (connection() !== conn) return;
+  await refresh(); status.set(tr("imported",{n:count}));
+  if (problems.length) error.set(problems.join("\n"));
+}
+async function upload(files: SelectedFile[]) {
+  await importBatch(files, f => f.name, async (f,conn) => {
+    if (f.size > 256 * 1024 * 1024) throw new Error(tr("tooLarge",{name:f.name}));
+    if (!f.file) throw new Error(tr("unavailable"));
+    await request("/docs?name=" + encodeURIComponent(f.name), {method:"POST",headers:{"Content-Type":"application/octet-stream"},body:f.file},conn);
+  });
+}
+export function importFiles() {
+  return action(async () => {
+    const files = await Picker.pickFiles({multiple:true,maxSize:256*1024*1024,filters:[{name:tr("library"),extensions:formats}]});
+    await upload(files);
+  });
+}
+export function importDrop(files: SelectedFile[]) { return action(() => upload(files)); }
+export function importPaths(paths: string[]) {
+  if (!connection() || working()) { pendingFiles.push(...paths); return; }
+  const host = native();
+  if (!host?.importPath) return;
+  return action(() => importBatch(paths,p => p.split(/[\\/]/).pop() || p, (p, conn) => host.importPath!(p, conn)));
+}
+
+function flushFiles() {
+  if (connection() && !working() && pendingFiles.length) {
+    const files = pendingFiles; pendingFiles = []; void importPaths(files);
+  }
+}

@@ -1,0 +1,363 @@
+name: Package and release Lampbean
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the workspace version to GitHub Releases and GHCR after testing
+        type: boolean
+        default: false
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+
+jobs:
+  web:
+    name: Build and test shared web assets
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - id: version
+        name: Check release version
+        shell: python
+        run: |
+          import json, os, tomllib
+          from pathlib import Path
+          version = tomllib.loads(Path("Cargo.toml").read_text())["workspace"]["package"]["version"]
+          for path in ("client/nsh.json", "client/web/nsh.json", "web/package.json"):
+              assert json.loads(Path(path).read_text())["version"] == version, path
+          if os.environ["GITHUB_REF_TYPE"] == "tag":
+              assert os.environ["GITHUB_REF_NAME"] == f"v{version}", version
+          assert Path(f"docs/releases/v{version}.md").is_file()
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print(f"version={version}", file=output)
+      - run: python3 scripts/install-nsh.py "$RUNNER_TEMP/nsh-tools"
+      - run: nsh component add web
+      - run: python3 scripts/package.py web
+      - name: Test the shelf and folder controls
+        run: |
+          nsh check client/web
+          nsh test client/web/App.test.tsx
+          nsh test client/web/Folders.test.tsx
+      - name: Archive generated assets
+        run: tar -czf "$RUNNER_TEMP/web.tar.gz" client/dist-web web/assets/pdf web/assets/fluent.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: compiled-web
+          path: ${{ runner.temp }}/web.tar.gz
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: error
+
+  binaries:
+    name: CLI and tests (${{ matrix.target }})
+    needs: web
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-musl
+          - os: windows-2025
+            target: x86_64-pc-windows-msvc
+          - os: macos-26
+            target: aarch64-apple-darwin
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.0
+          targets: ${{ matrix.target }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: ./.github/actions/reader-assets
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: cli-${{ matrix.target }}
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools poppler-utils tesseract-ocr tesseract-ocr-eng djvulibre-bin calibre
+      - if: runner.os == 'Linux'
+        run: cargo test --locked --workspace -- --include-ignored
+        env:
+          QT_QPA_PLATFORM: offscreen
+      - if: runner.os != 'Linux'
+        run: cargo test --locked --workspace
+      - run: python scripts/package.py binary --prepared --rust-target ${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-cli-${{ matrix.target }}
+          path: dist/binary/
+          compression-level: 0
+          if-no-files-found: error
+
+  desktop:
+    name: Desktop (${{ matrix.platform }})
+    needs: web
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            platform: linux
+          - os: macos-26
+            platform: macos
+          - os: windows-2025
+            platform: windows
+    runs-on: ${{ matrix.os }}
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: ./.github/actions/reader-assets
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: desktop-${{ matrix.platform }}
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang libclang-dev libgtk-4-dev libwebkitgtk-6.0-dev
+      - if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          "LIBCLANG_PATH=C:\Program Files\LLVM\bin" >> $env:GITHUB_ENV
+          "RUST_MIN_STACK=268435456" >> $env:GITHUB_ENV
+      - run: python scripts/install-nsh.py "${{ runner.temp }}/nsh-tools"
+      - run: python scripts/package.py ${{ matrix.platform }} --prepared
+      - name: Launch the packaged Mac and check its local library
+        if: runner.os == 'macOS'
+        run: python3 scripts/apple_package.py smoke macos
+      - name: Build the Arch package from the Linux desktop archive
+        if: runner.os == 'Linux'
+        env:
+          VERSION: ${{ needs.web.outputs.version }}
+        run: |
+          mkdir "$RUNNER_TEMP/arch"
+          tar -xzf dist/linux/*.tar.gz -C "$RUNNER_TEMP/arch"
+          cp client/scripts/PKGBUILD "$RUNNER_TEMP/arch/"
+          docker run --rm -v "$RUNNER_TEMP/arch:/build" -w /build \
+            -e LAMPBEAN_FILES=/build/Lampbean -e LAMPBEAN_VERSION="$VERSION" archlinux:base-devel \
+            bash -ec 'useradd -m builder && chown -R builder:builder /build && runuser -u builder -- makepkg --nodeps --noconfirm'
+          cp "$RUNNER_TEMP"/arch/*.pkg.tar.zst dist/linux/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-desktop-${{ matrix.platform }}
+          path: |
+            dist/${{ matrix.platform }}/*.tar.gz
+            dist/${{ matrix.platform }}/*.zip
+            dist/${{ matrix.platform }}/*-setup.exe
+            dist/${{ matrix.platform }}/*.pkg.tar.zst
+          compression-level: 0
+          if-no-files-found: error
+
+  android:
+    name: Android phone and tablet
+    needs: web
+    runs-on: ubuntu-24.04
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.0
+          targets: aarch64-linux-android,x86_64-linux-android
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: ./.github/actions/reader-assets
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: android
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v3
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y clang libclang-dev
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+      - run: python3 scripts/install-nsh.py "$RUNNER_TEMP/nsh-tools"
+      - run: nsh component add android
+      - name: Load Android signing key when configured
+        env:
+          KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        if: env.KEY != ''
+        run: |
+          umask 077
+          printf '%s' "$KEY" | base64 -d > "$RUNNER_TEMP/lampbean.keystore"
+          echo "LAMPBEAN_KEYSTORE=$RUNNER_TEMP/lampbean.keystore" >> "$GITHUB_ENV"
+          echo "LAMPBEAN_KEY_ALIAS=$ALIAS" >> "$GITHUB_ENV"
+      - run: python3 scripts/package.py android --prepared
+        env:
+          NSH_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      - name: Verify APK signing and both CPU architectures
+        run: |
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs dist/android/*.apk
+          unzip -Z1 dist/android/*.apk > "$RUNNER_TEMP/apk-files"
+          grep '^lib/arm64-v8a/.*\.so$' "$RUNNER_TEMP/apk-files"
+          grep '^lib/x86_64/.*\.so$' "$RUNNER_TEMP/apk-files"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-android
+          path: dist/android/*.apk
+          compression-level: 0
+          if-no-files-found: error
+
+  ios:
+    name: iPhone and iPad
+    needs: web
+    runs-on: macos-26
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+      SIGN_DEVICE: ${{ secrets.IOS_CERTIFICATE_BASE64 != '' || secrets.IOS_PROFILE_BASE64 != '' || secrets.IOS_SIGN_IDENTITY != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.0
+          targets: aarch64-apple-ios-sim,aarch64-apple-ios
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: ./.github/actions/reader-assets
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ios
+      - name: Show the selected Xcode and Apple SDKs
+        run: |
+          xcodebuild -version
+          for sdk in iphoneos iphonesimulator; do
+            xcrun --sdk "$sdk" --show-sdk-path
+            xcrun --sdk "$sdk" --show-sdk-version
+          done
+      - run: python3 scripts/install-nsh.py "$RUNNER_TEMP/nsh-tools"
+      - run: nsh component add ios
+      - run: python3 scripts/package.py ios-simulator --prepared
+      - name: Launch on an iPhone and an iPad simulator
+        run: python3 scripts/apple_package.py smoke ios-simulator
+      - name: Package the unsigned device app
+        run: |
+          python3 scripts/package.py ios --prepared
+          mv dist/ios dist/ios-unsigned
+      - name: Sign device build when a distribution identity is configured
+        if: env.SIGN_DEVICE == 'true'
+        env:
+          CERT: ${{ secrets.IOS_CERTIFICATE_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+          PROFILE: ${{ secrets.IOS_PROFILE_BASE64 }}
+          LAMPBEAN_IOS_IDENTITY: ${{ secrets.IOS_SIGN_IDENTITY }}
+        run: |
+          if [[ -z "$CERT" || -z "$PROFILE" || -z "$LAMPBEAN_IOS_IDENTITY" ]]; then
+            echo "::error::Set IOS_CERTIFICATE_BASE64, IOS_PROFILE_BASE64 and IOS_SIGN_IDENTITY together."
+            exit 1
+          fi
+          cert="$RUNNER_TEMP/sign.p12"
+          chain="$RUNNER_TEMP/sign.keychain-db"
+          chain_password="$(openssl rand -hex 24)"
+          export LAMPBEAN_IOS_PROFILE="$RUNNER_TEMP/app.mobileprovision"
+          previous=()
+          while IFS= read -r line; do
+            line=${line#*\"}
+            previous+=("${line%\"*}")
+          done < <(security list-keychains -d user)
+          cleanup() {
+            rm -f "$cert" "$LAMPBEAN_IOS_PROFILE"
+            security delete-keychain "$chain" || true
+            security list-keychains -d user -s "${previous[@]}"
+          }
+          trap cleanup EXIT
+          (
+            umask 077
+            printf '%s' "$CERT" | base64 -D > "$cert"
+            printf '%s' "$PROFILE" | base64 -D > "$LAMPBEAN_IOS_PROFILE"
+          )
+          security create-keychain -p "$chain_password" "$chain"
+          security unlock-keychain -p "$chain_password" "$chain"
+          security import "$cert" -k "$chain" -P "$CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$chain_password" "$chain"
+          security list-keychains -d user -s "$chain" "${previous[@]}"
+          python3 scripts/package.py ios --prepared
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-ios
+          path: |
+            dist/ios-simulator/*.zip
+            dist/ios-unsigned/*.zip
+            dist/ios/*.ipa
+          compression-level: 0
+          if-no-files-found: error
+
+  image:
+    name: Build and run Docker image
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/package.py docker
+      - name: Start the packaged server
+        run: |
+          version=$(python3 -c 'import json; print(json.load(open("client/nsh.json"))["version"])')
+          docker run -d --name reader -p 127.0.0.1:8080:8080 "lampbean:$version"
+          curl -fsS --retry 15 --retry-connrefused http://127.0.0.1:8080/health
+          curl -fsS http://127.0.0.1:8080/ -o "$RUNNER_TEMP/shelf.html"
+          grep -q nsh-app "$RUNNER_TEMP/shelf.html"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-docker
+          path: dist/docker/*.tar.gz
+          compression-level: 0
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release and GHCR image
+    needs: [web, binaries, desktop, android, ios, image]
+    if: github.ref_type == 'tag' || (inputs.publish && github.ref_name == github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: release-${{ needs.web.outputs.version }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      packages: write
+    env:
+      VERSION: ${{ needs.web.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: incoming
+      - name: Assemble release downloads and calculate checksums
+        run: python3 scripts/release_assets.py incoming release "$VERSION"
+      - name: Upload packages and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/publish-release.sh release "$VERSION"

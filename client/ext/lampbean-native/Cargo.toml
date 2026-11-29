@@ -1,0 +1,16 @@
+[package]
+name = "lampbean-native"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "Apache-2.0"
+
+[workspace]
+
+[dependencies]
+nsh-core = "=0.7.2"
+rd-api = { path = "../../../crates/rd-api", default-features = false, features = ["web-shell"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "fs"] }
+tokio-util = { version = "0.7", features = ["io"] }

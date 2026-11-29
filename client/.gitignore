@@ -1,0 +1,5 @@
+.nsh/
+target/
+dist-web/
+.web-build.*/
+dist/

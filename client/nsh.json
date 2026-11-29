@@ -1,0 +1,102 @@
+{
+  "name": "Lampbean",
+  "id": "io.github.cax.lampbean",
+  "version": "0.1.0",
+  "build": 1,
+  "appearance": "system",
+  "icon": "web/assets/lampbean.png",
+  "theme": "web/theme.json",
+  "capabilities": {
+    "network": {
+      "http": [
+        {
+          "host": "*",
+          "schemes": [
+            "http",
+            "https"
+          ],
+          "pathPrefix": "/api/v1",
+          "methods": [
+            "GET",
+            "POST",
+            "PATCH",
+            "PUT",
+            "DELETE"
+          ]
+        }
+      ]
+    },
+    "webview": {
+      "runtimeOrigin": true
+    },
+    "openUrl": {
+      "schemes": [
+        "http",
+        "https"
+      ]
+    },
+    "picker": true,
+    "clipboard": true,
+    "application": true,
+    "windows": {
+      "kinds": [
+        "normal"
+      ],
+      "max": 1
+    }
+  },
+  "singleInstance": true,
+  "dependencies": {
+    "lampbean-native": {
+      "path": "ext/lampbean-native"
+    }
+  },
+  "android": {
+    "usesCleartextTraffic": true,
+    "targetSdk": 36
+  },
+  "window": {
+    "title": "Lampbean",
+    "restoreBounds": true,
+    "defaultSize": {
+      "width": 1160,
+      "height": 800
+    },
+    "minSize": {
+      "width": 380,
+      "height": 480
+    }
+  },
+  "ios": {
+    "infoPlist": {
+      "NSAppTransportSecurity": {
+        "NSAllowsLocalNetworking": true
+      },
+      "NSLocalNetworkUsageDescription": "Connect to the Lampbean library you select on your local network."
+    }
+  },
+  "fileTypes": [
+    {
+      "name": "Books",
+      "extensions": [
+        "epub",
+        "pdf",
+        "txt",
+        "md",
+        "cbz",
+        "fb2",
+        "mobi",
+        "azw3",
+        "djvu"
+      ],
+      "mimeTypes": [
+        "application/epub+zip",
+        "application/pdf",
+        "text/plain",
+        "text/markdown",
+        "application/vnd.comicbook+zip",
+        "application/x-fictionbook+xml"
+      ]
+    }
+  ]
+}

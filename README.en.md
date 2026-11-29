@@ -1,0 +1,107 @@
+# Lampbean
+
+[简体中文](README.md)
+
+Lampbean is a self-hostable reader for your own PDFs, ebooks and comics. Highlight passages, annotate a scan, and pick up a book on another device. The desktop, phone and tablet apps include a Rust service and can open a local library on first launch. To share a library across devices, sign in to the same server under **Settings → Library connection**.
+
+![Desktop bookshelf with the three included sample books](docs/screenshots/shelf-desktop-en.png)
+
+## Open a library
+
+Download the desktop apps, Android APK, Apple mobile builds and command-line tools from [GitHub Releases](https://github.com/ca-x/Lampbean/releases/latest). To host a library, start the published container image.
+
+```sh
+docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/lampbean:0.1.0
+```
+
+| Edition | Getting started |
+| --- | --- |
+| Desktop or mobile app | Open Lampbean and choose **Import books** or **Import sample books**. The app stores the local library in its private data directory. |
+| Standalone browser | Run `rd-local` and open the one-time URL printed in the terminal. It listens on a random loopback port. |
+| Multi-user server | Run `rd-server --data-dir ./library` and visit `http://localhost:8080` to create the first administrator. Enter the server address on other devices. |
+| Docker | Run `docker compose up --build -d` in the repository. Compose keeps the library in a named volume. |
+
+To start the packaged image directly, load the archive and mount a volume.
+
+```sh
+gzip -dc dist/docker/lampbean-0.1.0-linux-amd64.tar.gz | docker load
+docker run -d --name lampbean -p 8080:8080 \
+  -v lampbean-data:/data lampbean:0.1.0
+```
+
+The first account becomes the administrator. An administrator can create member accounts or issue invitations. Use a reverse proxy for public HTTPS. On a phone, enter a domain or LAN address reachable from that device. Switching back to **On this device** opens the original local books and notes. Each connection keeps its own library.
+
+## Reading and transfer
+
+- Select the current finish on the bookshelf to change its style. Light oak is the default. Dark walnut has a deeper grain, matte steel has a folded lip, frosted glass has a thin green edge, and Library green recalls an enamelled library shelf. The app remembers the finish on this device. Switch to the list view to scan titles.
+- Give a book several categories, such as “Natural history” and “To read.” Use folders for its location, such as “Travel journals / Coast.” Long-press a cover or open **Organize** to select several books. Add a category, move them to a folder, or return them to the shelf root. Deleting a folder returns its books and immediate subfolders to the parent.
+- Import PDF, EPUB, TXT, Markdown, FB2, images and CBZ archives. Desktop and server installations can also use converters for DjVu, MOBI and AZW3. BLAKE3 deduplicates originals while each account owns its books, notes and progress.
+- PDF supports selectable text, zoom, facing pages, margin trimming, column reading, contrast and experimental text reflow. OCR makes scanned pages selectable. EPUB settings include typeface, size, paragraph and line spacing, margins, alignment and writing direction.
+- Highlight a selection, write a note, add a bookmark or jump to a search result. Export notes for a single book or the whole library. **Save for offline reading** stores a copy in the current browser. Pending edits replay when that account reconnects. Browser offline support requires HTTPS or localhost.
+- Phones use bottom navigation. Tablets use a sidebar and can show facing pages in landscape. Desktop supports keyboard paging, find and drag-and-drop import. Change the interface language in Settings.
+- Open `/transfer` on the sending computer. Scan the code on another signed-in device, review the request and grant temporary upload access. Files upload in resumable chunks. In standalone mode, a receiver can open a ten-minute LAN session. The sending Lampbean app verifies the paired certificate. A book’s **Open on another device** code opens it for the same account.
+
+![The same book on light oak, dark walnut, matte steel, frosted glass and library green shelves, from left to right](docs/screenshots/shelf-finishes.png)
+
+| Tablet showing a nested folder | Phone reader |
+| --- | --- |
+| ![Chinese bookshelf at tablet size](docs/screenshots/shelf-tablet-zh.png) | ![Chinese EPUB at phone size](docs/screenshots/reader-phone-zh.png) |
+
+<details>
+<summary>See the native Android bookshelf on a phone and a tablet</summary>
+
+![The same APK running in Android phone and tablet emulators, with bottom navigation on the phone and a sidebar on the tablet](docs/screenshots/shelf-android.png)
+
+</details>
+
+![EPUB with its table of contents open](docs/screenshots/reader-en.png)
+
+## Storage and runtime
+
+**SQLite 3** is the default database, accessed through SeaORM in WAL mode. FTS5 indexes text. Transactions protect quota updates, synchronization history and idempotent writes. Local and server libraries use the same schema.
+
+| Option | Purpose |
+| --- | --- |
+| `--data-dir` / `LAMPBEAN_DATA_DIR` | Contains `lampbean.sqlite3`, originals in `blobs/`, derivatives in `parsed/` and uploaded fonts in `fonts/`. By default the CLI uses the OS application data directory and a `local` or `server` subdirectory. |
+| `--listen` / `LAMPBEAN_LISTEN` | Defaults to `0.0.0.0:8080` on the server. Standalone mode accepts only a loopback address. |
+| `--cache-mib` / `LAMPBEAN_CACHE_MIB` | Disk budget for rendered pages, default 256 MiB. |
+| `RUST_LOG` | Logging filter, for example `info`. |
+
+For a consistent file backup, stop the process using the library and copy the whole data directory. A book may be up to 256 MiB and a font up to 32 MiB. Allow extra space for conversion, OCR and local copies.
+
+The embedded PDF.js renderer works on mobile. On desktop or server, installing Poppler enables raster exports and precise word boxes. Install Tesseract and language data to recognize scans or export searchable PDFs. The Docker configuration includes English, Simplified Chinese and Japanese models. Calibre’s `ebook-convert` and DjVuLibre’s `ddjvu` handle legacy ebooks and DjVu. Standalone mobile apps can read natively supported formats. Connect to a server for external OCR tools.
+
+## Build and package
+
+Use stable Rust, Node.js 22 or later, npm, Python 3.12 or later, and NSH 0.7.2. Run these commands from the repository root.
+
+```sh
+# The installer prints the directory containing the nsh executable.
+python3 scripts/install-nsh.py .build/nsh
+# Add that directory to PATH, or set NSH to the full path of the executable.
+python3 scripts/package.py binary
+python3 scripts/package.py linux --prepared
+python3 scripts/package.py docker
+```
+
+| Target | Command and prerequisites |
+| --- | --- |
+| CLI and Web | `python3 scripts/package.py binary` embeds the NSH Web bookshelf and reader, and archives both `rd-local` and `rd-server`. |
+| Linux, Windows and macOS desktop | Run `python3 scripts/package.py linux`, `windows` or `macos` on the corresponding system. Linux requires GTK4 and WebKitGTK 6.0. Windows uses WebView2 and macOS uses WebKit. |
+| Android phones and tablets | `python3 scripts/package.py android` builds an arm64-v8a and x86_64 APK. Install Android SDK 36, build-tools 36, the NDK and the Rust Android target. Configure a keystore for distribution signing. |
+| iPhone and iPad | Run `python3 scripts/package.py ios-simulator` on macOS with Xcode. Use `ios` for an unsigned device app. To produce an installable signed IPA, set `LAMPBEAN_IOS_IDENTITY` and `LAMPBEAN_IOS_PROFILE` and use `ios`. |
+| Docker | `docker build -t lampbean:0.1.0 .` builds the server from source. It runs as UID 10001 and stores its library under `/data`. |
+
+Platform archives are written to `dist/`. The Package Lampbean workflow supports manual dispatch and version tags. Desktop jobs use their respective operating systems. The mobile jobs build an Android APK and an iOS Simulator app, and sign the iOS device build when a distribution identity is configured. [Packaging workflow](.github/workflows/package.yml)
+
+## Development
+
+`crates/rd-format` imports documents, renders pages and runs OCR. `crates/rd-store` owns SQLite, accounts, library records, notes and synchronization. `crates/rd-api` serves the CLI and native hosts. `client/` holds the NSH TSX interface shared by native and Web targets. `web/` contains the reading and transfer pages.
+
+```sh
+python3 scripts/package.py web
+cargo test --workspace --locked
+cargo clippy --workspace --all-targets --all-features -- -D warnings
+```
+
+Use `/health` for a liveness check. Administrators can scrape `/metrics` for render times, cache counters and OCR queue depth. The API description is available at `/openapi.json`. [Apache License 2.0](LICENSE)

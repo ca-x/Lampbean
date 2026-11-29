@@ -1,0 +1,309 @@
+import { batch, cleanup, computed, effect, Scroll, signal, Text, untracked, View } from "nsh";
+import { Button, Select } from "nsh/base";
+import type { Schemas } from "./generated-api";
+import type { Book, Connection } from "./model";
+import * as s from "./service";
+import * as cache from "./shelf-cache";
+import { ft } from "./folder-strings";
+import { language, tr } from "./strings";
+import { Action, Field, Muted, Row, SelectFace, touchLayout } from "./ui";
+
+type Folder = Schemas["Folder"];
+const root = "root", all = "all";
+
+function ancestors(byId: Map<string, Folder>, id: string) {
+  const path: Folder[] = [], seen = new Set<string>();
+  let row = byId.get(id);
+  while (row && !seen.has(row.id)) {
+    path.push(row); seen.add(row.id);
+    row = row.parent_id ? byId.get(row.parent_id) : undefined;
+  }
+  return path.reverse();
+}
+
+export function createFolderBrowser() {
+  const scope = signal(all);
+  const data = signal<{owner:Connection; folders:Folder[]; fresh:boolean} | null>(null);
+  const currentData = computed(() => data()?.owner === s.connection() ? data() : null);
+  const rows = computed(() => currentData()?.folders ?? []);
+  const byId = computed(() => new Map(rows().map(row => [row.id, row])));
+  const paths = computed(() => rows().map(row => {
+    const trail = ancestors(byId(), row.id);
+    return {value:row.id, title:trail.map(folder => folder.name).join(" / "), trail};
+  }).sort((a,b) => a.title.localeCompare(b.title, language()) || a.value.localeCompare(b.value)));
+  const current = computed(() => byId().get(scope()));
+  const children = computed(() => rows().filter(row => row.parent_id === (current()?.id ?? null)));
+  const crumbs = computed(() => ancestors(byId(), scope()));
+  let previous: Connection | null = null, serial = 0;
+
+  function show(conn: Connection, folders: Folder[] | undefined, fresh: boolean) {
+    if (conn !== s.connection()) return;
+    batch(() => {
+      data.set(folders ? {owner:conn, folders, fresh} : null);
+      const id = untracked(scope);
+      if (!folders || (id !== all && id !== root && !folders.some(f => f.id === id))) scope.set(all);
+    });
+  }
+  function save(conn: Connection, folders: Folder[]) {
+    if (s.mode() !== "local") {
+      void cache.rememberFolders(conn.origin, conn.user.id, folders).catch(() => {
+        if (conn === s.connection()) s.status.set(tr("cacheFull"));
+      });
+    }
+  }
+  effect(() => {
+    const conn = s.connection(), offline = s.offline(), local = s.mode() === "local";
+    s.revision();
+    const attempt = ++serial;
+    if (previous !== conn) {
+      previous = conn;
+      batch(() => { data.set(null); scope.set(all); });
+    }
+    if (!conn) return;
+    const live = () => serial === attempt && s.connection() === conn;
+    cleanup(() => { if (serial === attempt) ++serial; });
+    async function saved() {
+      if (!conn || !live()) return;
+      const memory = untracked(currentData);
+      if (memory) { show(conn, memory.folders, false); return; }
+      if (local) return;
+      const snap = await cache.active(conn.origin);
+      if (live()) show(conn, snap?.user.id === conn.user.id ? snap.folders : undefined, false);
+    }
+    void (async () => {
+      if (offline) { await saved(); return; }
+      try {
+        const folders = await s.get("/folders", conn);
+        if (live()) { show(conn, folders, true); save(conn, folders); }
+      } catch (e) {
+        if (!live()) return;
+        if (e instanceof s.ApiError) {
+          if (e.statusCode === 404) { show(conn, undefined, false); save(conn, []); }
+          else s.report(e);
+        } else await saved();
+      }
+    })().catch(e => { if (live()) s.report(e); });
+  });
+
+  function updated(conn: Connection, folders: Folder[]) {
+    if (s.connection() !== conn) return;
+    ++serial;
+    show(conn, folders, true); save(conn, folders);
+  }
+  function upsert(conn: Connection, folder: Folder) {
+    const next = rows().filter(f => f.id !== folder.id).concat(folder);
+    next.sort((a,b) => a.name.localeCompare(b.name, language()) || a.id.localeCompare(b.id));
+    updated(conn, next);
+  }
+  function removed(conn: Connection, folder: Folder) {
+    updated(conn, rows().filter(f => f.id !== folder.id).map(f => f.parent_id === folder.id ? {...f, parent_id:folder.parent_id} : f));
+  }
+  function select(id: string) {
+    if (id === all || id === root || byId().has(id)) scope.set(id);
+  }
+  return {
+    scope, select, rows, children, crumbs, current, paths, upsert, removed,
+    supported: () => currentData() !== null,
+    writable: () => !!currentData()?.fresh && !s.offline(),
+    accepts: (book:Book) => scope() === all || (book.folder_id ?? null) === (current()?.id ?? null),
+    name: (id:string) => byId().get(id)?.name ?? ft("root")
+  };
+}
+type Browser = ReturnType<typeof createFolderBrowser>;
+
+function FolderPicker(p: {browser:Browser; value:string; change:(id:string)=>void; label:string; id:string; includeAll?:boolean; exclude?:string; compact?:boolean}) {
+  const items = computed(() => [
+    ...(p.includeAll ? [{value:all,title:tr("collected")}] : []),
+    {value:root,title:ft("root")},
+    ...p.browser.paths().filter(path => !p.exclude || !path.trail.some(f => f.id === p.exclude)).map(({value,title}) => ({value,title}))
+  ]);
+  const title = () => p.compact && p.value !== all ? p.browser.name(p.value) : items().find(item => item.value === p.value)?.title ?? ft("root");
+  return <Select testID={p.id} accessibilityLabel={p.label} value={p.value} items={items()}
+    onChange={e => { if (e.value !== null) p.change(e.value); }}
+    searchable={items().length > 7} searchPlaceholder={ft("search")} searchAccessibilityLabel={ft("search")}
+    style={{minWidth:0,maxWidth:p.compact?220:undefined,flexShrink:1}}
+    popupStyle={{minWidth:240}} popupClass="rounded-lg border border-border bg-popover p-1"
+    itemClass="justify-center rounded-md px-3 py-2 text-popover-foreground hover:bg-muted focus:bg-muted selected:bg-accent"
+    itemStyle={{minHeight:touchLayout()?44:36}}
+    trigger={<SelectFace label={title()}/>} />;
+}
+
+export function FolderChoice(p: {browser:Browser}) {
+  return <If when={p.browser.supported()}><FolderPicker browser={p.browser} label={ft("folder")} id="folder-scope"
+    includeAll compact value={p.browser.scope()} change={p.browser.select} /></If>;
+}
+
+function FolderMark() {
+  return <View accessible={false} style={{width:18,height:15}}>
+    <View class="absolute rounded-sm bg-ring" style={{left:1,top:1,width:8,height:6}}/>
+    <View class="absolute rounded-sm border border-ring bg-accent" style={{left:0,top:4,width:18,height:11}}/>
+  </View>;
+}
+export function FolderNavigation(p: {browser:Browser}) {
+  const b = p.browser, up = () => b.current()?.parent_id ?? (b.current() ? root : all);
+  return <If when={b.supported() && (b.scope() !== all || b.children().length > 0)}><View class="gap-1" testID="folder-navigation">
+    <If when={b.scope() !== all}><View class="flex-row items-center gap-2" style={{minWidth:0}}>
+      <Button testID="folder-up" accessibilityLabel={ft("up")+" · "+(up() === all ? tr("collected") : b.name(up()))}
+        onPress={() => b.select(up())} class="items-center justify-center rounded-md hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+        style={{width:touchLayout()?44:34,height:touchLayout()?44:34}}><Text class="text-xl text-foreground">‹</Text></Button>
+      <Scroll horizontal scrollbar={false} class="flex-1" contentClass="flex-row items-center gap-1" style={{height:touchLayout()?44:34}}>
+        <Button onPress={() => b.select(root)} testID="folder-root-crumb" accessibilityLabel={ft("root")}
+          class="justify-center rounded-sm px-1 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring" style={{minWidth:touchLayout()?44:34,minHeight:touchLayout()?44:34}}>
+          <Text class="text-sm text-foreground">{ft("root")}</Text>
+        </Button>
+        <Each of={b.crumbs()} key={folder=>folder.id}>{folder=><View class="flex-row items-center gap-1">
+          <Text class="text-sm text-muted-foreground">›</Text>
+          <Button testID={"folder-crumb-"+folder().id} onPress={()=>b.select(folder().id)}
+            accessibilityLabel={ft("open")+" · "+folder().name}
+            class="justify-center rounded-sm px-1 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+            style={{minWidth:touchLayout()?44:34,minHeight:touchLayout()?44:34,maxWidth:200}}>
+            <Text class="text-sm text-foreground" style={{numberOfLines:1}}>{folder().name}</Text>
+          </Button>
+        </View>}</Each>
+      </Scroll>
+    </View></If>
+    <If when={b.children().length}><Scroll horizontal scrollbar={false} contentClass="flex-row items-center gap-2" style={{height:touchLayout()?44:36}}>
+      <Each of={b.children()} key={folder=>folder.id}>{folder=><Button testID={"open-folder-"+folder().id}
+        accessibilityLabel={ft("open")+" · "+folder().name} onPress={()=>b.select(folder().id)}
+        class="flex-row items-center justify-start gap-2 rounded-md bg-muted px-3 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+        style={{minHeight:touchLayout()?44:34,maxWidth:224}}>
+        <FolderMark/><Text class="text-sm font-medium text-foreground" style={{numberOfLines:1,flexShrink:1}}>{folder().name}</Text>
+      </Button>}</Each>
+    </Scroll></If>
+  </View></If>;
+}
+
+function invalidName(value: string) {
+  return /[\u0000-\u001f\u007f-\u009f]/.test(value) || new TextEncoder().encode(value.trim()).length > 200;
+}
+async function folderAction(browser: Browser, work: (conn: Connection)=>Promise<void>, deleting = false) {
+  const conn = s.connection();
+  if (!conn || !browser.writable()) return;
+  return s.action(async () => {
+    try { await work(conn); }
+    catch (e) {
+      if (e instanceof s.ApiError) {
+        if (e.statusCode === 404) throw new Error(ft("unavailable"));
+        if (e.statusCode === 409) throw new Error(ft(deleting ? "collision" : e.message.includes("subtree") ? "cycle" : "duplicate"));
+        if (e.statusCode === 400 && e.message.includes("folder name")) throw new Error(ft("invalid"));
+      }
+      throw e;
+    }
+  });
+}
+async function applyPlacement(conn:Connection, includes:(book:Book)=>boolean, destination:string|null) {
+  if (s.connection() !== conn) return;
+  const docs = s.books().map(book => includes(book) ? {...book,folder_id:destination} : book);
+  s.books.set(docs);
+  if (s.mode() !== "local") {
+    void cache.rememberBooks(conn.origin,conn.user.id,docs,Date.now()).catch(() => {
+      if (s.connection() === conn) s.status.set(tr("cacheFull"));
+    });
+  }
+  await s.refresh();
+}
+
+export function FolderEditor(p: {browser:Browser}) {
+  const b = p.browser, pane = signal<"new"|"edit"|"delete"|null>(null);
+  const input = signal(""), parent = signal(root);
+  effect(() => { b.scope(); pane.set(null); });
+  const changed = () => !!b.current() && (input().trim() !== b.current()?.name || parent() !== (b.current()?.parent_id ?? root));
+  function begin(which:"new"|"edit") {
+    const current = b.current();
+    batch(() => { input.set(which === "edit" ? current?.name ?? "" : ""); parent.set(current?.parent_id ?? root); pane.set(which); });
+  }
+  async function submit() {
+    const current = b.current(), name = input().trim(), creating = pane() === "new";
+    if (!name || invalidName(input()) || (!creating && (!current || !changed()))) return;
+    await folderAction(b, async conn => {
+      let folder: Folder;
+      if (creating) {
+        const body: Schemas["NewFolder"] = {name, parent_id:current?.id ?? null};
+        folder = await s.api<Folder>("/folders", "POST", body, conn);
+      } else {
+        const body: Schemas["FolderUpdate"] = {};
+        if (name !== current!.name) body.name = name;
+        if (parent() !== (current!.parent_id ?? root)) body.parent_id = parent() === root ? null : parent();
+        folder = await s.api<Folder>("/folders/"+encodeURIComponent(current!.id), "PATCH", body, conn);
+      }
+      if (s.connection() !== conn) return;
+      b.upsert(conn, folder); b.select(folder.id); pane.set(null); s.status.set(tr("saved"));
+    });
+  }
+  async function remove() {
+    const current = b.current();
+    if (!current) return;
+    await folderAction(b, async conn => {
+      await s.api<void>("/folders/"+encodeURIComponent(current.id), "DELETE", undefined, conn);
+      if (s.connection() !== conn) return;
+      b.removed(conn, current); b.select(current.parent_id ?? root); pane.set(null);
+      await applyPlacement(conn, book => book.folder_id === current.id, current.parent_id);
+      if (s.connection() === conn) s.status.set(tr("saved"));
+    }, true);
+  }
+  return <If when={b.supported()}><View class="gap-3" testID="folder-editor">
+    <View class="gap-1"><Muted>{ft("current")}</Muted><FolderPicker browser={b} value={b.current()?.id ?? root}
+      label={ft("current")} id="folder-edit-location" change={b.select}/></View>
+    <If when={b.writable()} else={<Muted>{ft("offline")}</Muted>}>
+      <If when={pane() === null}><Row>
+        <Action label={ft("newFolder")} id="folder-new" onPress={()=>begin("new")} />
+        <If when={b.current()}><Action label={ft("edit")} id="folder-edit" onPress={()=>begin("edit")} /></If>
+      </Row></If>
+      <If when={pane() === "new" || pane() === "edit"}><View class="gap-3">
+        <View class="gap-1"><Muted>{ft("name")}</Muted><Field label={ft("name")} id="folder-name" value={input()} change={value=>input.set(value)} submit={()=>void submit()}/></View>
+        <If when={invalidName(input())}><Muted>{ft("invalid")}</Muted></If>
+        <If when={pane() === "edit"}><View class="gap-1"><Muted>{ft("parent")}</Muted>
+          <FolderPicker browser={b} value={parent()} label={ft("parent")} id="folder-parent" change={id=>parent.set(id)} exclude={b.current()?.id}/>
+        </View></If>
+        <Row><Action label={pane()==="new"?ft("create"):tr("save")} id="folder-save" primary
+          disabled={s.working() || !input().trim() || invalidName(input()) || (pane() === "edit" && !changed())} onPress={()=>void submit()}/>
+          <Action label={tr("cancel")} onPress={()=>pane.set(null)}/>
+          <If when={pane() === "edit"}><Action label={ft("remove")} quiet id="folder-delete" onPress={()=>pane.set("delete")}/></If>
+        </Row>
+      </View></If>
+      <If when={pane() === "delete" && b.current()}><View class="gap-2">
+        <Muted>{ft("deleteHint", b.name(b.current()?.parent_id ?? root))}</Muted><Row>
+          <Action label={ft("remove")} id="folder-confirm-delete" disabled={s.working()} onPress={()=>void remove()}/>
+          <Action label={tr("cancel")} onPress={()=>pane.set("edit")}/>
+        </Row>
+      </View></If>
+    </If>
+  </View></If>;
+}
+
+export function MoveBooks(p: {browser:Browser; bookIds:string[]; onMoved:()=>void}) {
+  const b = p.browser, picked = signal("");
+  const selection = computed(() => new Set(p.bookIds));
+  const docs = computed(() => s.books().filter(book => selection().has(book.id)));
+  const shared = computed(() => {
+    const books = docs(), first = books[0]?.folder_id ?? null;
+    return books.length && books.every(book => (book.folder_id ?? null) === first) ? first ?? root : "";
+  });
+  const target = () => {
+    const id = picked() || shared() || root;
+    return id !== root && !b.rows().some(f => f.id === id) ? root : id;
+  };
+  const valid = () => selection().size > 0 && selection().size <= 256 && docs().length === selection().size
+    && (!picked() || picked() === target()) && target() !== shared();
+  async function commit() {
+    if (!valid()) return;
+    const ids = selection(), dest = target();
+    await folderAction(b, async conn => {
+      const folder_id = dest === root ? null : dest;
+      const body: Schemas["MoveBooksToFolder"] = {doc_ids:[...ids],folder_id};
+      await s.api<void>("/folders/books", "PUT", body, conn);
+      if (s.connection() !== conn) return;
+      const name = b.name(dest);
+      await applyPlacement(conn, book => ids.has(book.id), folder_id);
+      if (s.connection() === conn) { picked.set(""); p.onMoved(); s.status.set(ft("moved",name)); }
+    });
+  }
+  return <If when={b.supported()}><View class="gap-2" testID="move-books">
+    <Muted>{selection().size > 1 ? ft("destinationCount", String(selection().size)) : ft("destination")}</Muted>
+    <FolderPicker browser={b} value={target()} label={ft("destination")} id="book-folder-destination" change={id=>picked.set(id)}/>
+    <If when={selection().size > 256}><Muted>{ft("limit")}</Muted></If>
+    <If when={b.writable()} else={<Muted>{ft("offline")}</Muted>}><Row>
+      <Action label={ft("move")} id="book-folder-move" primary disabled={!valid() || s.working()} onPress={()=>void commit()}/>
+    </Row></If>
+  </View></If>;
+}

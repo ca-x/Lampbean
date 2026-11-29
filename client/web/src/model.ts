@@ -1,0 +1,64 @@
+import type { Schemas } from "./generated-api";
+
+export type Section = "shelf" | "notes" | "stats" | "transfer" | "settings";
+export type Sort = "recent" | "added" | "title" | "progress";
+export const materials = ["oak", "walnut", "metal", "glass", "enamel"] as const;
+export type Material = typeof materials[number];
+export type Layout = "grid" | "list";
+export type Locale = "system" | "zh-CN" | "en";
+export type Appearance = "system" | "light" | "dark";
+export type Mode = "local" | "remote" | "web";
+export type User = Schemas["User"];
+export interface Connection { origin: string; token: string; user: User }
+export type Book = Schemas["Document"];
+export type Locator = Schemas["Locator"];
+export type Hit = Schemas["SearchHit"];
+export type Note = Schemas["Annotation"];
+
+export function locationIndex(locator: Locator): number {
+  return locator.kind === "fixed" ? locator.page : locator.section;
+}
+export interface NativeLibrary {
+  open(): Promise<Connection>;
+  beforePage?(origin:string):Promise<void>;
+  importPath?(path: string, connection: Connection): Promise<void>;
+}
+export const sections: Section[] = ["shelf", "notes", "stats", "transfer", "settings"];
+export const formats = ["pdf","epub","txt","md","cbz","fb2","png","jpg","jpeg","webp","mobi","azw3","djvu"];
+
+export function serverOrigin(value: string): string | null {
+  try {
+    const u = new URL(value.trim());
+    if (!["http:", "https:"].includes(u.protocol) || u.username || u.password || u.search || u.hash || u.pathname !== "/") return null;
+    return u.origin;
+  } catch { return null; }
+}
+
+export function bridgeUrl(origin: string, path: string): string {
+  const u = new URL(path, origin);
+  if (u.origin !== origin || u.username || u.password || !/^\/bridge\/[A-Za-z0-9_-]+$/.test(u.pathname)) throw new Error("bridge");
+  return u.href;
+}
+
+export function sortedBooks(books: Book[], query: string, order: Sort, recent: Record<string, number>, locale: string): Book[] {
+  const q = query.trim().toLocaleLowerCase();
+  return books.filter(b => [b.title, b.authors, b.format].some(s => s.toLocaleLowerCase().includes(q))).sort((a, b) => {
+    if (order === "title") return a.title.localeCompare(b.title, locale) || a.id.localeCompare(b.id);
+    if (order === "progress" && a.percent !== b.percent) return b.percent - a.percent;
+    if (order === "recent" && recent[a.id] !== recent[b.id]) return (recent[b.id] || 0) - (recent[a.id] || 0);
+    return b.added_at - a.added_at || a.title.localeCompare(b.title, locale);
+  });
+}
+export function readerPath(id: string, language: string, locator?: Locator): string {
+  const page = locator && locationIndex(locator);
+  return "/reader?id=" + encodeURIComponent(id) + "&lang=" + encodeURIComponent(language)
+    + (page !== undefined ? "&page=" + Math.max(0, page) : "");
+}
+export function shelfSize(width: number, idiom = "desktop"): "phone" | "pad" | "desktop" {
+  if (idiom === "phone") return "phone";
+  if (idiom === "pad") return width < 600 ? "phone" : "pad";
+  return width < 640 ? "phone" : width < 1024 ? "pad" : "desktop";
+}
+export function columns(content: number): number {
+  return Math.max(2, Math.min(6, Math.floor((content + 12) / 192)));
+}

@@ -1,0 +1,330 @@
+use std::collections::HashMap;
+
+use html5ever::{parse_document, tendril::TendrilSink};
+use markup5ever_rcdom::{Handle, NodeData, RcDom};
+use percent_encoding::percent_decode_str;
+
+use crate::{FormatError, PageMeta, Result, archive::resolve};
+
+pub(super) enum Asset {
+    Image(String, PageMeta),
+    Style(String),
+    Font(String),
+}
+
+#[derive(Default)]
+pub(super) struct Links {
+    pub assets: HashMap<String, Asset>,
+    pub sections: HashMap<String, u32>,
+}
+
+fn id(value: &str) -> Option<String> {
+    (!value.is_empty()
+        && value.len() <= 256
+        && value
+            .chars()
+            .all(|c| c.is_alphanumeric() || "-_.:".contains(c)))
+    .then(|| format!("rd-{value}"))
+}
+
+impl Links {
+    fn anchor(&self, base: &str, href: &str) -> Option<String> {
+        let target = resolve(base, href)?;
+        let fragment = href
+            .split_once('#')
+            .and_then(|(_, s)| id(&percent_decode_str(s).decode_utf8().ok()?));
+        if target == base
+            && let Some(f) = &fragment
+        {
+            return Some(format!("#{f}"));
+        }
+        let index = self.sections.get(&target)?;
+        Some(match fragment {
+            Some(f) => format!("{index}#{f}"),
+            None => index.to_string(),
+        })
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Section {
+    pub html: String,
+    pub text: String,
+    pub heading: Option<String>,
+    pub images: Vec<String>,
+}
+
+pub(super) fn escape_into(s: &str, dst: &mut String) {
+    for c in s.chars() {
+        match c {
+            '&' => dst.push_str("&amp;"),
+            '<' => dst.push_str("&lt;"),
+            '>' => dst.push_str("&gt;"),
+            '"' => dst.push_str("&quot;"),
+            _ => dst.push(c),
+        }
+    }
+}
+
+pub(super) fn attr(dst: &mut String, name: &str, value: &str) {
+    dst.push(' ');
+    dst.push_str(name);
+    dst.push_str("=\"");
+    escape_into(value, dst);
+    dst.push('"');
+}
+
+pub(super) fn compact(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+pub(super) fn sanitize(markup: &str, base: &str, links: &Links) -> Result<Section> {
+    let dom = parse_document(RcDom::default(), Default::default()).one(markup);
+    let mut out = Section::default();
+    out.html.push_str("<article class=\"rd-book\">");
+    walk(&dom.document, base, links, &mut out, 0)?;
+    out.html.push_str("</article>");
+    out.text = compact(&out.text);
+    Ok(out)
+}
+
+fn walk(node: &Handle, base: &str, links: &Links, out: &mut Section, depth: usize) -> Result<()> {
+    if depth > 160 {
+        return Err(FormatError::Limit("HTML nesting"));
+    }
+    match &node.data {
+        NodeData::Document => {}
+        NodeData::Text { contents } => {
+            let text = contents.borrow();
+            escape_into(&text, &mut out.html);
+            out.text.push_str(&text);
+            return Ok(());
+        }
+        NodeData::Element { name, attrs, .. } => {
+            let tag = name.local.as_ref();
+            let attrs = attrs.borrow();
+            let get = |key: &str| {
+                attrs
+                    .iter()
+                    .find(|a| a.name.local.as_ref() == key)
+                    .map(|a| a.value.as_ref())
+            };
+            if name.ns.as_ref() == "http://www.w3.org/2000/svg" {
+                // Many EPUB cover wrappers contain an SVG image referencing the actual bitmap.
+                if tag == "image"
+                    && let Some(path) = get("href").and_then(|h| resolve(base, h))
+                    && let Some(Asset::Image(file, _)) = links.assets.get(&path)
+                {
+                    out.html.push_str("<img");
+                    attr(&mut out.html, "src", &format!("../resources/{file}"));
+                    out.html.push('>');
+                    out.images.push(file.clone());
+                }
+                if !matches!(tag, "svg" | "g" | "a") {
+                    return Ok(());
+                }
+            } else if name.ns.as_ref() != "http://www.w3.org/1999/xhtml" {
+                return Ok(());
+            }
+            if matches!(
+                tag,
+                "script"
+                    | "style"
+                    | "title"
+                    | "iframe"
+                    | "frame"
+                    | "frameset"
+                    | "object"
+                    | "embed"
+                    | "form"
+                    | "input"
+                    | "button"
+                    | "textarea"
+                    | "template"
+                    | "noscript"
+                    | "noembed"
+                    | "noframes"
+                    | "audio"
+                    | "video"
+                    | "canvas"
+                    | "xmp"
+                    | "plaintext"
+            ) {
+                return Ok(());
+            }
+            if tag == "link" {
+                if get("rel").is_some_and(|r| {
+                    r.split_ascii_whitespace()
+                        .any(|v| v.eq_ignore_ascii_case("stylesheet"))
+                }) && let Some(target) = get("href").and_then(|h| resolve(base, h))
+                    && let Some(Asset::Style(file)) = links.assets.get(&target)
+                {
+                    out.html.push_str("<link rel=\"stylesheet\"");
+                    attr(&mut out.html, "href", &format!("../resources/{file}"));
+                    out.html.push('>');
+                }
+                return Ok(());
+            }
+            if tag == "img" {
+                if let Some(target) = get("src").and_then(|h| resolve(base, h))
+                    && let Some(Asset::Image(file, _)) = links.assets.get(&target)
+                {
+                    out.html.push_str("<img");
+                    attr(&mut out.html, "src", &format!("../resources/{file}"));
+                    if let Some(alt) = get("alt") {
+                        attr(&mut out.html, "alt", alt);
+                    }
+                    out.html.push('>');
+                    out.images.push(file.clone());
+                }
+                return Ok(());
+            }
+            let block = matches!(
+                tag,
+                "p" | "div"
+                    | "section"
+                    | "article"
+                    | "aside"
+                    | "header"
+                    | "footer"
+                    | "blockquote"
+                    | "pre"
+                    | "h1"
+                    | "h2"
+                    | "h3"
+                    | "h4"
+                    | "h5"
+                    | "h6"
+                    | "ul"
+                    | "ol"
+                    | "li"
+                    | "br"
+                    | "hr"
+                    | "figure"
+                    | "figcaption"
+                    | "table"
+                    | "tr"
+                    | "td"
+                    | "th"
+                    | "dl"
+                    | "dt"
+                    | "dd"
+                    | "main"
+            );
+            let allowed = block
+                || matches!(
+                    tag,
+                    "a" | "span"
+                        | "strong"
+                        | "b"
+                        | "i"
+                        | "em"
+                        | "u"
+                        | "s"
+                        | "del"
+                        | "ins"
+                        | "small"
+                        | "sub"
+                        | "sup"
+                        | "code"
+                        | "kbd"
+                        | "samp"
+                        | "ruby"
+                        | "rt"
+                        | "rp"
+                        | "rb"
+                        | "bdi"
+                        | "bdo"
+                        | "abbr"
+                        | "cite"
+                        | "q"
+                        | "time"
+                        | "thead"
+                        | "tbody"
+                        | "tfoot"
+                        | "caption"
+                        | "mark"
+                        | "wbr"
+                );
+            // A body often supplies the reading direction or font class of an entire chapter.
+            let tag = if tag == "body" || tag == "html" {
+                "div"
+            } else if allowed {
+                tag
+            } else {
+                ""
+            };
+            if !tag.is_empty() {
+                out.html.push('<');
+                out.html.push_str(tag);
+                if let Some(v) = get("lang").or_else(|| get("xml:lang")) {
+                    attr(&mut out.html, "lang", v);
+                }
+                if let Some(v) = get("dir").filter(|v| matches!(*v, "ltr" | "rtl" | "auto")) {
+                    attr(&mut out.html, "dir", v);
+                }
+                if let Some(v) = get("id").and_then(id) {
+                    attr(&mut out.html, "id", &v);
+                }
+                if let Some(v) = get("class") {
+                    let classes = v
+                        .split_ascii_whitespace()
+                        .filter(|c| {
+                            c.len() <= 100
+                                && c.chars()
+                                    .all(|x| x.is_alphanumeric() || x == '-' || x == '_')
+                        })
+                        .take(32)
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                    if !classes.is_empty() {
+                        attr(&mut out.html, "class", &classes);
+                    }
+                }
+                if tag == "a"
+                    && let Some(href) = get("href").and_then(|s| links.anchor(base, s))
+                {
+                    attr(&mut out.html, "href", &href);
+                }
+                if matches!(tag, "td" | "th") {
+                    for key in ["rowspan", "colspan"] {
+                        if let Some(v) = get(key)
+                            .and_then(|v| v.parse::<u16>().ok())
+                            .filter(|n| (1..=256).contains(n))
+                        {
+                            attr(&mut out.html, key, &v.to_string());
+                        }
+                    }
+                }
+                out.html.push('>');
+            }
+            if block {
+                out.text.push('\n');
+            }
+            let start = out.text.len();
+            for child in node.children.borrow().iter() {
+                walk(child, base, links, out, depth + 1)?;
+            }
+            if out.heading.is_none() && matches!(tag, "h1" | "h2" | "h3" | "h4" | "h5" | "h6") {
+                let label = compact(&out.text[start..]);
+                if !label.is_empty() {
+                    out.heading = Some(label);
+                }
+            }
+            if block {
+                out.text.push('\n');
+            }
+            if !tag.is_empty() && !matches!(tag, "br" | "hr" | "wbr") {
+                out.html.push_str("</");
+                out.html.push_str(tag);
+                out.html.push('>');
+            }
+            return Ok(());
+        }
+        _ => return Ok(()),
+    }
+    for child in node.children.borrow().iter() {
+        walk(child, base, links, out, depth + 1)?;
+    }
+    Ok(())
+}

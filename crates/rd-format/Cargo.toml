@@ -1,0 +1,34 @@
+[package]
+name = "rd-format"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+description = "Local document import, reading assets and OCR for Lampbean"
+
+[features]
+default = ["local-tools"]
+local-tools = []
+
+[dependencies]
+base64 = "0.22"
+blake3 = { version = "1.8", features = ["pure"] }
+chardetng = "0.1"
+cssparser = "0.37"
+encoding_rs = "0.8"
+html5ever = "0.27"
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "tiff"] }
+lopdf = { version = "0.45", default-features = false }
+markup5ever_rcdom = "0.3"
+percent-encoding = "2"
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+resvg = { version = "0.48", default-features = false }
+roxmltree = "0.21"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+thiserror = "2"
+ttf-parser = "0.25"
+zip = { version = "9.8.2", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

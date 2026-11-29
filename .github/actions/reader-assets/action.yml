@@ -1,0 +1,16 @@
+name: Restore the compiled web reader
+description: Use the same generated NSH application and PDF.js on every target.
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@v4
+      with:
+        name: compiled-web
+        path: ${{ runner.temp }}/lampbean-web
+    - shell: python
+      run: |
+        import os
+        import tarfile
+        from pathlib import Path
+        with tarfile.open(Path(os.environ["RUNNER_TEMP"]) / "lampbean-web" / "web.tar.gz") as archive:
+            archive.extractall(os.environ["GITHUB_WORKSPACE"], filter="data")

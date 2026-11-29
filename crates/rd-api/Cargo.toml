@@ -1,0 +1,57 @@
+[package]
+name = "rd-api"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+default = ["web-shell"]
+web-shell = []
+
+[dependencies]
+base64 = "0.22"
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+if-addrs = "0.15"
+rcgen = { version = "0.14", default-features = false, features = ["ring"] }
+ring = "0.17"
+time = "0.3"
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring"] }
+url = "2"
+anyhow = "1"
+axum = { version = "0.8", features = ["multipart", "ws", "query"] }
+blake3 = "1"
+clap = { version = "4", features = ["derive", "env"] }
+directories = "6"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+mime_guess = "2"
+md-5 = "0.10"
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+rd-store = { path = "../rd-store" }
+rd-format = { path = "../rd-format" }
+rust-embed = { version = "8", features = ["debug-embed", "interpolate-folder-path"] }
+sea-orm = { version = "1.1", default-features = false, features = ["sqlx-sqlite", "runtime-tokio", "macros"] }
+fs2 = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite", "derive"] }
+tempfile = "3"
+tokio = { version = "1", features = ["full"] }
+tokio-util = { version = "0.7", features = ["io"] }
+tokio-stream = "0.1"
+tower = { version = "0.5", features = ["util"] }
+tower-http = { version = "0.6", features = ["fs", "limit", "set-header"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+ttf-parser = "0.25"
+uuid = { version = "1", features = ["v4","v7","serde"] }
+wuff = "0.2"
+
+[[bin]]
+name = "rd-local"
+path = "src/bin/local.rs"
+
+[[bin]]
+name = "rd-server"
+path = "src/bin/server.rs"

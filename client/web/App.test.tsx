@@ -1,0 +1,138 @@
+import { expect, open, test } from "nsh/test";
+import { bridgeUrl, columns, readerPath, serverOrigin, shelfSize, sortedBooks, type Book } from "./src/model";
+
+const origin="https://library.test";
+const user={id:"owner",name:"Lin",role:"admin"};
+const book:Book={id:"b1",title:"A field notebook",authors:"M. Lin",format:"epub",kind:"reflow",lang:"en",hash:"h",pages:9,added_at:4,percent:18,deleted_at:null,size:823,cover_url:"",folder_id:null};
+const core={
+  [origin+"/api/v1/status"]:{body:{mode:"server",registered:true}},
+  [origin+"/api/v1/me"]:{body:user},
+  [origin+"/api/v1/docs"]:{body:[book]},
+  [origin+"/api/v1/collections"]:{body:[]},
+};
+
+test("phone, pad and desktop keep the library navigable as the window resizes",async()=>{
+  const app=await open("./App.tsx",{platform:"web",modules:{"nsh":{"UrlScheme.url":origin+"/"}},locale:"en",width:390,height:844,network:core});
+  await app.waitFor("id:bottom-navigation");
+  await app.waitFor("id:book-b1");
+  await app.setViewport(820,1024);
+  await app.waitFor("id:side-navigation");
+  expect(app.count("id:bottom-navigation")).toBe(0);
+  await app.setViewport(1200,780);
+  await app.press("List");
+  await app.type("id:shelf-search","unmatched");
+  await app.waitFor("No matches");
+  await app.press("Clear");
+  await app.waitFor("id:book-b1");
+});
+
+test("Chinese empty shelf imports real sample endpoint and opens the same-origin reader",async()=>{
+  let imported=false;
+  const app=await open("./App.tsx",{platform:"web",modules:{"nsh":{"UrlScheme.url":origin+"/"}},locale:"zh-CN",network:{
+    ...core, [origin+"/api/v1/docs"]:()=>({body:imported?[book]:[]}),
+    ["POST "+origin+"/api/v1/samples"]:()=>{imported=true;return {body:[book]};}
+  }});
+  await app.waitFor("导入示例书");
+  await app.press("导入示例书");
+  await app.waitFor("id:book-b1");
+  await app.press("label:阅读 · A field notebook");
+  await app.waitUntil(()=>app.openedUrls().length>0);
+  expect(app.openedUrls()).toEqual([origin+"/reader?id=b1&lang=zh-CN"]);
+});
+
+test("notes and reading time use authenticated collection data",async()=>{
+  const app=await open("./App.tsx",{platform:"web",modules:{"nsh":{"UrlScheme.url":origin+"/"}},locale:"en",width:1000,network:{
+    ...core,[origin+"/api/v1/annotations"]:{body:[{id:"n",doc_id:"b1",type:"note",quote:"Watch the tide",note:"Check at noon",tags:[],locator_start:{v:1,kind:"reflow",section:2}}]},
+    [origin+"/api/v1/stats/daily"]:{body:[]},[origin+"/api/v1/stats/books"]:{body:[{doc_id:"b1",title:book.title,seconds:360}]}
+  }});
+  await app.waitFor("id:nav-notes");await app.press("id:nav-notes");await app.waitFor("Check at noon");
+  await app.press("Go to passage");await app.waitUntil(()=>app.openedUrls().length>0);
+  expect(app.openedUrls()).toEqual([origin+"/reader?id=b1&lang=en&page=2"]);
+  await app.press("id:nav-stats");await app.waitFor("6 min");
+});
+
+test("a held jacket selects books, adds a category as a batch, and returns to the current folder",async()=>{
+  const folder={id:"field",name:"Fieldwork",parent_id:null};
+  const titles=[{...book,folder_id:folder.id},{...book,id:"b2",title:"绿色馆藏的长书名与沿岸水文笔记",folder_id:folder.id}];
+  let submitted:string[]=[];
+  const app=await open("./App.tsx",{platform:"web",locale:"en",width:390,height:844,modules:{nsh:{"UrlScheme.url":origin+"/"}},network:{
+    ...core,[origin+"/api/v1/docs"]:{body:titles},
+    [origin+"/api/v1/folders"]:{body:[folder]},
+    [origin+"/api/v1/collections"]:()=>({body:[{id:"fieldnotes",name:"Nature",doc_count:submitted.length}]}),
+    ["POST "+origin+"/api/v1/collections/fieldnotes/docs"]:req=>{submitted=JSON.parse(req.body!).doc_ids;return {status:204};},
+  }});
+  await app.waitFor("id:folder-scope");await app.press("id:folder-scope");await app.press("text:Fieldwork");
+  await app.waitFor("id:folder-crumb-field");await app.longPress("id:book-b1");
+  await app.waitFor("1 selected");expect(app.openedUrls()).toEqual([]);
+  await app.press("label:Select · "+titles[1].title);await app.waitFor("2 selected");
+  await app.press("id:bulk-add-category");await app.press("id:confirm-add-category");
+  await app.waitFor("id:folder-crumb-field");await app.waitFor("Added 2 to Nature");
+  expect(submitted.sort()).toEqual(["b1","b2"]);
+  expect(app.shows("id:book-selection")).toBe(false);
+  await app.press("Organize");await app.press("Select books");await app.waitFor("0 selected");
+});
+
+test("each shelf material persists across launches and grid/list switches",async()=>{
+  const options={platform:"web" as const,locale:"en",modules:{nsh:{"UrlScheme.url":origin+"/"}},network:core};
+  let app=await open("./App.tsx", options);
+  for(const title of ["Dark walnut","Matte steel","Frosted glass","Library green","Light oak"]) {
+    await app.waitFor("id:shelf-style");await app.press("id:shelf-style");await app.press("text:"+title);
+    await app.waitFor("text:"+title);await app.press("List");
+    expect(app.shows("id:shelf-board")).toBe(false);
+    await app.press("Grid");await app.waitFor("id:shelf-board");
+    app=await open("./App.tsx",{...options,storage:app.storage()});
+    await app.waitFor("text:"+title);
+  }
+});
+
+test("only a selected origin can receive native credentials and reader handoffs",()=>{
+  expect(serverOrigin("https://library.test/")).toBe(origin);
+  expect(serverOrigin("https://reader:pass@library.test")).toBe(null);
+  expect(serverOrigin("https://library.test/path")).toBe(null);
+  expect(bridgeUrl(origin,"/bridge/one-use")).toBe(origin+"/bridge/one-use");
+  for (const bad of ["//other.test/bridge/x","https://reader@library.test/bridge/x","/reader","/bridge/../evil"]) {
+    let rejected=false;try{bridgeUrl(origin,bad);}catch{rejected=true;}expect(rejected).toBe(true);
+  }
+  expect(readerPath("id/a","en",{v:1,kind:"fixed",page:0})).toBe("/reader?id=id%2Fa&lang=en&page=0");
+  expect([shelfSize(390),shelfSize(640),shelfSize(1024)]).toEqual(["phone","pad","desktop"]);
+  expect([shelfSize(844,"phone"),shelfSize(1366,"pad"),shelfSize(410,"pad")]).toEqual(["phone","pad","phone"]);
+  expect(columns(295)).toBe(2);
+  expect(sortedBooks([book,{...book,id:"b2",title:"Water",percent:80}],"","progress",{},"en")[0].id).toBe("b2");
+});
+
+test("a saved shelf survives transport failures at status, profile and document loading",async()=>{
+  const options={platform:"web" as const,locale:"en",modules:{nsh:{"UrlScheme.url":origin+"/"}}};
+  const online=await open("./App.tsx",{...options,network:core});
+  await online.waitFor("id:book-b1");
+  await online.waitUntil(()=>JSON.stringify(online.storage()).includes("A field notebook"));
+  const storage=online.storage(), statusUrl=origin+"/api/v1/status", meUrl=origin+"/api/v1/me";
+  for (const network of [{},{[statusUrl]:core[statusUrl]},{[statusUrl]:core[statusUrl],[meUrl]:core[meUrl]}]) {
+    const app=await open("./App.tsx",{...options,network,storage});
+    await app.waitFor("Offline · Saved bookshelf");await app.waitFor("id:book-b1");
+  }
+});
+
+test("authorization errors invalidate a cached owner and signed out shelves stay private after restart",async()=>{
+  const options={platform:"web" as const,locale:"en",modules:{nsh:{"UrlScheme.url":origin+"/"}}};
+  const online=await open("./App.tsx",{...options,network:core});
+  await online.waitUntil(()=>JSON.stringify(online.storage()).includes("A field notebook"));
+  const storage=online.storage();
+  for(const status of [401,403]) {
+    const denied=await open("./App.tsx",{...options,storage,network:{...core,[origin+"/api/v1/me"]:{status,body:{message:"denied"}}}});
+    await denied.waitFor("label:Username");
+    expect(JSON.stringify(denied.storage()).includes("A field notebook")).toBe(false);
+    const again=await open("./App.tsx",{...options,storage:denied.storage()});
+    await again.waitFor("label:Username");expect(again.shows("id:book-b1")).toBe(false);
+  }
+  const offline=await open("./App.tsx",{...options,storage});
+  await offline.waitFor("id:book-b1");await offline.press("id:nav-settings");await offline.press("Sign out");
+  await offline.waitFor("label:Username");
+  expect(JSON.stringify(offline.storage()).includes("A field notebook")).toBe(false);
+  const other=await open("./App.tsx",{...options,modules:{nsh:{"UrlScheme.url":"https://other.test/"}},storage});
+  await other.waitFor("label:Username");expect(other.shows("id:book-b1")).toBe(false);
+  const switched=await open("./App.tsx",{...options,storage,network:{...core,
+    [origin+"/api/v1/me"]:{body:{...user,id:"second"}},[origin+"/api/v1/docs"]:{body:[]}
+  }});
+  await switched.waitFor("Your shelf is ready");
+  expect(JSON.stringify(switched.storage()).includes("A field notebook")).toBe(false);
+});

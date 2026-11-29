@@ -1,0 +1,16 @@
+{
+  "name": "lampbean-reader",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "@fluent/bundle": "^0.19.1",
+    "pdfjs-dist": "4.10.38"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.12"
+  }
+}

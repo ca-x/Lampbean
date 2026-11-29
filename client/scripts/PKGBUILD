@@ -1,0 +1,21 @@
+# Repackage the release runner and the matching NSH bundle built by package.sh.
+pkgname=lampbean
+pkgver=${LAMPBEAN_VERSION:?run client/scripts/package.sh linux}
+pkgrel=1
+pkgdesc="Personal ebook library and reader with local and server libraries"
+arch=('x86_64')
+license=('Apache-2.0')
+depends=('glibc' 'gtk4' 'webkitgtk-6.0')
+options=('!strip' '!debug')
+package() {
+  local bundle=${LAMPBEAN_FILES:?missing NSH package}
+  local appid=io.github.cax.lampbean
+  install -Dm755 "$bundle/Lampbean" "$pkgdir/usr/lib/lampbean/Lampbean"
+  cp -a "$bundle/nsh" "$pkgdir/usr/lib/lampbean/"
+  install -d "$pkgdir/usr/bin"
+  ln -s ../lib/lampbean/Lampbean "$pkgdir/usr/bin/lampbean"
+  install -Dm644 "$bundle/$appid.desktop" "$pkgdir/usr/share/applications/$appid.desktop"
+  sed -i 's/^Exec=Lampbean %U$/Exec=lampbean %F/;s/^Categories=Utility;$/Categories=Office;Viewer;/' "$pkgdir/usr/share/applications/$appid.desktop"
+  install -Dm644 "$bundle/$appid.png" "$pkgdir/usr/share/pixmaps/$appid.png"
+  install -Dm644 "$bundle/$appid.metainfo.xml" "$pkgdir/usr/share/metainfo/$appid.metainfo.xml"
+}
