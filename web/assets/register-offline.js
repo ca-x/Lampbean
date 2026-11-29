@@ -1,3 +1,3 @@
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('/sw.js', {type:'module'}).catch(()=>{});
+  navigator.serviceWorker.register('/sw.js', {type:'module', updateViaCache:'none'}).catch(()=>{});
 }

@@ -1,0 +1,74 @@
+@font-face {
+  font-family: 'Helix Mono';
+  src: url('./HelixMono-Regular.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Helix Mono';
+  src: url('./HelixMono-Bold.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Helix Mono';
+  src: url('./HelixMono-Italic.woff2') format('woff2');
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Helix Mono';
+  src: url('./HelixMono-BoldItalic.woff2') format('woff2');
+  font-style: italic;
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'LXGW WenKai';
+  src: url('./LXGWWenKai-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Maple Mono CN';
+  src: url('./MapleMono-CN-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+
+#article:not(.fixed) {
+  --cjk-serif: 'Noto Serif CJK SC', 'Source Han Serif SC', 'Songti SC', SimSun, 'LXGW WenKai';
+  --cjk-sans: 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC';
+  --reading-serif: 'Source Serif 4 Variable', Charter, Georgia, var(--cjk-serif), serif;
+  --reading-sans: 'Source Sans 3 Variable', var(--cjk-sans), system-ui, sans-serif;
+  --reading-round: 'Nunito Variable', ui-rounded, 'Yuanti SC', var(--cjk-sans), sans-serif;
+  widows: 2;
+  orphans: 2;
+}
+#article:not(.fixed) :where(.rd-book, p, li) {
+  font-kerning: normal;
+  font-optical-sizing: auto;
+}
+#article:is(:lang(zh-Hant), :lang(zh-TW), :lang(zh-HK)) {
+  --cjk-serif: 'Noto Serif CJK TC', 'Source Han Serif TC', 'Songti TC', PMingLiU, 'LXGW WenKai';
+  --cjk-sans: 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans CJK TC';
+}
+#article:lang(ja) {
+  --cjk-serif: 'Yu Mincho', 'Hiragino Mincho ProN', 'Noto Serif CJK JP', 'Source Han Serif JP';
+  --cjk-sans: 'Hiragino Sans', 'Yu Gothic', 'Noto Sans CJK JP';
+}
+#article:lang(ko) {
+  --cjk-serif: 'Noto Serif CJK KR', 'Source Han Serif KR', 'AppleMyungjo', Batang;
+  --cjk-sans: 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR';
+}
+#article:not(.fixed) :is(:lang(zh), :lang(ja)) { line-break: strict; }
+#article:not(.fixed) :lang(ko) { word-break: keep-all; }
+#article:not(.fixed) :is(h1, h2, h3, h4, h5, h6) { break-after: avoid; }
+#article:not(.fixed) :is(figure, blockquote, tr) { break-inside: avoid; }
+#article:not(.fixed) :is(pre, code, kbd, samp) {
+  font-family: 'Helix Mono', 'Maple Mono CN', ui-monospace, monospace;
+  font-variant-ligatures: none;
+}

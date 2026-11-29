@@ -9,18 +9,16 @@ use sea_orm::{
     sea_query::{Expr, OnConflict},
 };
 use serde::{Deserialize, Deserializer, Serialize};
-use std::collections::BTreeSet;
 
 use crate::{
     ApiError, Document, Result, Store, Tx, User,
     entities::{document_folders as placements, folders, store_documents},
-    library, models, new_id,
+    library::{self, MAX_SELECTION},
+    models, new_id,
     routes::Body,
     sync::ChangeOp,
     valid_id,
 };
-
-const MAX_SELECTION: usize = 256;
 
 #[derive(Serialize)]
 pub(super) struct Folder {
@@ -235,26 +233,12 @@ pub(super) async fn move_books(
     State(store): State<Store>,
     Body(input): Body<MoveBooks>,
 ) -> Result<StatusCode> {
-    if !(1..=MAX_SELECTION).contains(&input.doc_ids.len()) {
-        return Err(ApiError::bad("select 1 to 256 books"));
-    }
-    let ids: BTreeSet<_> = input.doc_ids.into_iter().collect();
-    for id in &ids {
-        valid_id(id)?;
-    }
+    let ids = library::selection(input.doc_ids)?;
     let tx = store.write().await?;
     if let Some(folder) = &input.folder_id {
         owned(&tx, &user.id, folder).await?;
     }
-    let rows = library::shelf(&user.id)
-        .filter(store_documents::Column::DeletedAt.is_null())
-        .filter(store_documents::Column::Id.is_in(ids.iter().cloned()))
-        .order_by_asc(store_documents::Column::Id)
-        .all(&tx)
-        .await?;
-    if rows.len() != ids.len() {
-        return Err(ApiError::missing());
-    }
+    let rows = library::selected_books(&tx, &user.id, &ids).await?;
     relocate(&tx, &user.id, rows, input.folder_id.as_deref()).await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)

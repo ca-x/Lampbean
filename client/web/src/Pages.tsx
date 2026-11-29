@@ -1,4 +1,4 @@
-import { batch, cleanup, Clipboard, computed, effect, List, Scroll, signal, Text, View, type JSX } from "nsh";
+import { batch, cleanup, Clipboard, computed, effect, List, Scroll, signal, Text, View, type JSX, type ViewRef } from "nsh";
 import { locationIndex } from "./model";
 import { Button } from "nsh/base";
 import type { Appearance, Locale, Note } from "./model";
@@ -33,14 +33,16 @@ function ConnectionForm() {
 export function SignIn() {
   const name=signal(""), password=signal("");
   const doLogin=()=>void s.authenticate(name(),password());
-  return <Scroll class="flex-1"><View class="gap-4 self-center" style={{width:"100%",maxWidth:480,padding:inset()}}>
-    <Mark size={72}/><Heading>Lampbean</Heading>
+  return <Scroll class="flex-1"><View class="gap-5 self-center" style={{width:"100%",maxWidth:480,padding:inset(),paddingTop:phone()?32:56}}>
+    <View class="flex-row items-center gap-3"><Mark size={phone()?46:54}/><Heading>{tr("appName")}</Heading></View>
     <If when={s.ready()} else={<Muted>{tr("connecting")}</Muted>}>
       <If when={s.origin() && !s.serverLocal()}>
+        <View class="gap-4 rounded-xl border border-border bg-card p-5">
         <Muted>{tr(s.initialAdmin()?"firstAccount":"loginHint")}</Muted>
         <Labeled label={tr("name")} value={name()} change={v=>name.set(v)}/>
         <Labeled label={tr("password")} password value={password()} change={v=>password.set(v)} submit={doLogin}/>
         <Action primary label={tr(s.initialAdmin()?"register":"signIn")} onPress={doLogin} disabled={s.working()}/>
+        </View>
       </If>
       <If when={s.native()}>
         <Group title={tr("connection")}><Action label={tr("goLocal")} onPress={()=>void s.openLocal()} disabled={s.loading()}/>
@@ -165,19 +167,33 @@ function Trash() {
 export function Settings() {
   const editServer=signal(false), showUsers=signal(false), showTrash=signal(false);
   const tool=signal<"collections"|"fonts"|"ocr"|"devices"|null>(null);
+  const connectionPanel=signal<ViewRef|null>(null);
+  effect(()=>{
+    const panel=connectionPanel();
+    if(s.connectionRequested() && panel) {
+      panel.focus();
+      panel.reveal({vertical:"start",animated:false});
+      s.connectionRequested.set(false);
+    }
+  });
   return <Pane><Heading>{tr("settings")}</Heading>
     <Group title={tr("prefs")}>
       <View class="flex-row items-center justify-between gap-3"><Muted>{tr("language")}</Muted><Language/></View>
       <View class="flex-row items-center justify-between gap-3"><Muted>{tr("appearance")}</Muted>
         <Choice label={tr("appearance")} value={s.colorPref()} change={v=>s.chooseColor(v as Appearance)} items={["system","light","dark"].map(v=>({value:v,title:tr(v as Word)}))}/></View>
     </Group>
-    <Group title={tr("connection")}><Text class="font-semibold text-foreground">{tr(s.serverLocal()?"local":"remote")}</Text>
-      <Muted>{s.serverLocal()?tr("localHint"):s.origin()}</Muted>
+    <View testID="library-connection" ref={v=>connectionPanel.set(v)} focusable accessibilityLabel={tr("connection")}
+      class="gap-3 rounded-xl border border-border bg-card p-4 focus-visible:ring-2 focus-visible:ring-ring">
+      <Heading small>{tr("connection")}</Heading>
+      <Text class="font-medium text-foreground">{tr(s.deviceLibrary()?"local":"remote")}</Text>
+      <If when={s.deviceLibrary()}><Muted>{tr("localHint")}</Muted></If>
+      <If when={s.mode()!=="local" && !editServer()}><Text style={{userSelect:"text"}} class="text-sm text-foreground">{s.origin()}</Text></If>
+      <If when={!s.native()}><Muted>{tr("webConnectionHint")}</Muted></If>
       <If when={s.native()}><Row><Action label={tr("tryServer")} selected={editServer()} onPress={()=>editServer.update(v=>!v)}/>
         <If when={s.mode()!=="local"}><Action label={tr("goLocal")} onPress={()=>void s.openLocal()}/></If></Row>
         <If when={editServer()}><ConnectionForm/></If>
       </If>
-    </Group>
+    </View>
     <Group title={tr("account")}><Text class="text-foreground">{s.connection()?.user.name} · {tr(s.connection()?.user.role==="admin"?"admin":"member")}</Text>
       <If when={!s.serverLocal()}><Row><If when={s.connection()?.user.role==="admin"}><Action label={tr("accounts")} selected={showUsers()} onPress={()=>showUsers.update(v=>!v)}/></If>
         <Action label={tr("signOut")} onPress={()=>void s.signOut()}/></Row></If>

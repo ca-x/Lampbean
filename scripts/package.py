@@ -18,6 +18,7 @@ DIST = ROOT / "dist"
 NSH = os.environ.get("NSH", "nsh")
 APPLE_TARGETS = {"macos", "ios", "ios-simulator"}
 ANDROID_ABIS = ("arm64-v8a", "x86_64")
+ANDROID_LABEL = "@string/app_name"
 
 
 def app_manifest():
@@ -38,8 +39,10 @@ def reader():
 
 def check_reader():
     assets = ROOT / "web/assets"
-    for name in ("reader.html", "import.html", "transfer.html", "fluent.js", "pdf/pdf.mjs",
-                 "pdf/worker.mjs", "pdf/cmaps/Adobe-GB1-UCS2.bcmap", "pdf/standard_fonts/FoxitFixed.pfb"):
+    for name in ("library.html", "reader.html", "import.html", "transfer.html", "fluent.js",
+                 "app/library.js", "app/reader-controls.js", "app/utility-controls.js", "app/ui.css", "app/version.js",
+                 "app/type/typography.css", "app/type/HelixMono-Regular.woff2", "app/type/LXGWWenKai-Regular.woff2",
+                 "app/type/MapleMono-CN-Regular.woff2", "pdf/pdf.mjs", "pdf/worker.mjs", "pdf/cmaps/Adobe-GB1-UCS2.bcmap", "pdf/standard_fonts/FoxitFixed.pfb"):
         if not (assets / name).is_file():
             raise SystemExit(f"Missing reader asset {name}. Run scripts/package.py web to prepare both frontends.")
 
@@ -102,7 +105,7 @@ def binaries(triple=None):
     output = DIST / "binary"
     output.mkdir(parents=True, exist_ok=True)
     files = [(target / (name + suffix), name + suffix) for name in ("rd-local", "rd-server")]
-    for name in ["LICENSE", "README.md", "README.en.md"]:
+    for name in ["LICENSE", "README.md", "README.en.md", "docs/reading-features.md"]:
         files.append((ROOT / name, name))
     files.extend((p, p.relative_to(ROOT).as_posix()) for p in sorted((ROOT/"docs/screenshots").glob("*.png")))
     if windows:
@@ -149,7 +152,9 @@ def native(target):
         stage = Path(work)
         args = [NSH, "package", "--target", target, "--out", stage]
         if target == "android":
-            args.extend(["--abi", ",".join(ANDROID_ABIS), "--format", "apk"])
+            # NSH uses --name for both android:label and the unsigned build's output path.
+            # aapt2 links this reference to client/android/res before NSH signs the APK.
+            args.extend(["--name", ANDROID_LABEL, "--abi", ",".join(ANDROID_ABIS), "--format", "apk"])
             key, alias = os.getenv("LAMPBEAN_KEYSTORE"), os.getenv("LAMPBEAN_KEY_ALIAS")
             if bool(key) != bool(alias):
                 raise SystemExit("Set both LAMPBEAN_KEYSTORE and LAMPBEAN_KEY_ALIAS for Android signing.")
@@ -158,8 +163,10 @@ def native(target):
         if target == "linux":
             run(["pkg-config", "--exists", "webkitgtk-6.0"])
         run(args, ROOT / "client")
+        if target in {"linux", "windows"}:
+            run([sys.executable, ROOT / "client/scripts/desktop_names.py", target, stage])
         if target == "android":
-            apk = stage / f"{name}.apk"
+            apk = stage / f"{ANDROID_LABEL}.apk"
             with zipfile.ZipFile(apk) as archive:
                 for abi in ANDROID_ABIS:
                     if not archive.getinfo(f"lib/{abi}/libnsh.so").file_size:

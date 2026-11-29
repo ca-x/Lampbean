@@ -10,8 +10,8 @@ import { language, tr } from "./strings";
 import { Action, form, Glyph, Mark, phone, shortPhone } from "./ui";
 
 function Navigation(p:{bottom?:boolean}) {
-  return <View testID={p.bottom?"bottom-navigation":"side-navigation"} classList={{
-    "flex-row border-t border-border bg-sidebar":!!p.bottom, "gap-2":!p.bottom
+  return <View role="tablist" accessibilityLabel={tr("library")} testID={p.bottom?"bottom-navigation":"side-navigation"} classList={{
+    "flex-row border-t border-border bg-sidebar":!!p.bottom, "gap-1":!p.bottom
   }}>
     <Each of={sections}>{section=><Button role="tab" selected={section()===s.tab()} accessibilityLabel={tr(section())}
       onPress={()=>s.go(section())} testID={"nav-"+section()}
@@ -22,6 +22,19 @@ function Navigation(p:{bottom?:boolean}) {
       <Text class="font-medium" classList={{"text-accent-foreground":section()===s.tab(),"text-sidebar-foreground":section()!==s.tab()}}
         style={{fontSize:p.bottom?11:14,numberOfLines:1}}>{tr(section())}</Text>
     </Button>}</Each>
+  </View>;
+}
+function ConnectionRow() {
+  const label=()=>tr(s.deviceLibrary()?"local":"remote");
+  return <View class="border-t border-border pt-1">
+    <Button testID="sidebar-connection" accessibilityLabel={tr(s.offline()?"offlineConnection":"openConnection",{library:label()})}
+      onPress={()=>s.go("settings",true)}
+      class="flex-row items-center gap-2 rounded-lg px-2 hover:bg-muted active:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+      style={{minHeight:44}}>
+      <View accessible={false} class="rounded-full border border-ring" classList={{"bg-ring":!s.offline()}} style={{width:7,height:7}}/>
+      <Text class="flex-1 text-sm font-medium text-sidebar-foreground" style={{numberOfLines:1}}>{label()}</Text>
+      <Text accessible={false} class="text-muted-foreground">›</Text>
+    </Button>
   </View>;
 }
 function Feedback() {
@@ -48,15 +61,12 @@ function Workspace() {
         <If when={!phone()}><View class="bg-sidebar border-r border-border p-3 gap-5"
           style={{width:form()==="pad"?156:202}}>
           <View class="flex-row items-center gap-2 py-3"><Mark size={form()==="pad"?34:40}/>
-            <Text class="text-lg font-semibold text-sidebar-foreground">Lampbean</Text></View>
+            <Text class="flex-1 text-lg font-semibold text-sidebar-foreground" style={{numberOfLines:1}}>{tr("appName")}</Text></View>
           <Navigation/>
-          <View class="flex-1"/><View class="gap-1 border-t border-border px-2 py-3">
-            <Text class="text-sm font-medium text-sidebar-foreground" style={{numberOfLines:1}}>{s.serverLocal()?tr("local"):s.connection()?.user.name}</Text>
-            <Text class="text-xs text-muted-foreground" style={{numberOfLines:1}}>{s.serverLocal()?tr("libraryName"):s.origin()}</Text>
-          </View>
+          <View class="flex-1"/><ConnectionRow/>
         </View></If>
         <View class="flex-1" style={{minWidth:0,paddingTop:phone()?10:26}}>
-          <If when={phone() && !shortPhone()}><View class="flex-row items-center gap-2 px-4 pb-2"><Mark size={26}/><Text class="font-semibold text-foreground">Lampbean</Text></View></If>
+          <If when={phone() && !shortPhone()}><View class="flex-row items-center gap-2 px-4 pb-2"><Mark size={26}/><Text class="font-semibold text-foreground">{tr("appName")}</Text></View></If>
           <If when={drag()}><Text class="bg-accent px-4 py-2 text-accent-foreground">{tr("drop")}</Text></If>
           <If when={s.tab()==="shelf"}><Library/></If><If when={s.tab()==="notes"}><Notebook/></If>
           <If when={s.tab()==="stats"}><Statistics/></If><If when={s.tab()==="transfer"}><Transfer/></If>
@@ -102,7 +112,7 @@ export function Shell(p:{nativeHost?:NativeLibrary;clearReader:(origin:string)=>
   cleanup(s.observeAccount());
   void s.start(p.nativeHost, p.clearReader);
   return <View class="flex-1 bg-background">
-    <Head lang={language()} title={tr(s.tab())+" · Lampbean"}/>
+    <Head lang={language()} title={tr(s.tab())+" · "+tr("appName")}/>
     <NavStack state={stack} class="flex-1" onChange={e=>{if(e.routes.length===1 && s.destination())s.closePage();}}>
       {r=>r.kind==="library"?<NavPage headerVisible={false} class="flex-1"><Workspace/></NavPage>:<WebPage page={r}/>}
     </NavStack>

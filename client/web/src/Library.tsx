@@ -1,10 +1,11 @@
 import { cleanup, computed, effect, List, Scroll, signal, Text, View, type InputRef } from "nsh";
 import { Button } from "nsh/base";
 import type { Book, Hit, Sort } from "./model";
-import { sortedBooks } from "./model";
+import { matchesReadingState, readingStates, sortedBooks, type ReadingState } from "./model";
 import * as s from "./service";
 import { AddBooksToCategory, Membership, ShelfEditor, shelfBooks } from "./Collections";
 import { createFolderBrowser, FolderChoice, FolderEditor, FolderNavigation, MoveBooks } from "./Folders";
+import { BookContents } from "./BookContents";
 import { BookShelf, Cover, StyleChoice } from "./BookShelf";
 import { collection } from "./Tools";
 import { countBooks, language, tr } from "./strings";
@@ -17,7 +18,8 @@ export function Library() {
   const folders=createFolderBrowser(), categories=collection("/collections"), category=signal("");
   const active=()=>!s.offline() && categories.rows().some(c=>c.id===category())?category():"";
   const members=shelfBooks(active);
-  const source=computed(()=>(active()?members():s.books()).filter(b=>folders.accepts(b)));
+  const reading=signal<ReadingState>("allStates");
+  const source=computed(()=>(active()?members():s.books()).filter(b=>folders.accepts(b) && matchesReadingState(b,reading(),s.recent()[b.id])));
   const width=signal(720), details=signal<Book|null>(null), panel=signal<Panel>("books");
   const choosing=signal(false), selection=signal<string[]>([]);
   const eligible=computed(()=>selection().filter(id=>s.books().some(b=>b.id===id)));
@@ -62,7 +64,9 @@ export function Library() {
         <If when={s.books().length && !full()}>
           <View class="flex-row flex-wrap items-center justify-between gap-1">
             <Row><Choice label={tr("sort")} value={s.sort()} items={sorts.map(v=>({value:v,title:tr(v)}))} change={v=>s.chooseSort(v as Sort)}/>
-              <If when={s.layout()==="grid"}><StyleChoice/></If></Row>
+              <If when={s.layout()==="grid"}><StyleChoice/></If>
+              <Choice label={tr("readingState")} value={reading()} items={readingStates.map(value=>({value,title:tr(value)}))}
+                change={value=>{const state=readingStates.find(v=>v===value);if(state)reading.set(state);}}/></Row>
             <Row><Action label={tr("grid")} selected={s.layout()==="grid"} onPress={()=>s.chooseLayout("grid")}/>
               <Action label={tr("list")} selected={s.layout()==="list"} onPress={()=>s.chooseLayout("list")}/></Row>
           </View>
@@ -77,9 +81,9 @@ export function Library() {
       </View>;
   }
   function EmptyResults() {
-    return <If when={!s.books().length} else={<If when={!q() && !active() && folders.scope()!=="all"} else={
+    return <If when={!s.books().length} else={<If when={!q() && !active() && reading()==="allStates" && folders.scope()!=="all"} else={
             <Empty title={tr(!q()&&active()?"emptyCollection":"noMatches")} hint={tr(!q()&&active()?"emptyCollectionHint":"noMatchesHint")}>
-              <Action label={tr("clear")} onPress={()=>{q.set("");category.set("");folders.select("all");}}/></Empty>
+              <Action label={tr("clear")} onPress={()=>{q.set("");category.set("");reading.set("allStates");folders.select("all");}}/></Empty>
           }><Empty title={tr("emptyFolder")} hint={s.offline()?undefined:tr("emptyFolderHint")}/></If>}>
             <Empty illustration title={tr("emptyShelf")} hint={tr("emptyHint")}><Action label={tr("samples")}
               onPress={()=>void s.samples()} disabled={s.working() || s.loading() || s.offline()}/></Empty>
@@ -126,7 +130,7 @@ export function Library() {
             <Text class="font-semibold text-foreground">{h().title}</Text><Muted>{h().quote}</Muted></Button>}
         </List>
       </If>
-      <If when={choosing()}><View testID="book-selection" class="flex-row flex-wrap items-center justify-between gap-1 border-t border-border bg-card px-3 py-2">
+      <If when={choosing()}><View testID="book-selection" class="flex-row flex-wrap items-center justify-between gap-2 rounded-xl border border-floating-edge bg-floating backdrop-blur-lg mx-3 mb-2 px-3 py-2 shadow-md">
         <Muted>{tr("selection",{n:eligible().length})}</Muted><Row>
           <Action label={tr("selectAll")} onPress={()=>selection.set(result().map(b=>b.id))}/>
           <If when={categories.rows().length && !s.offline()}><Action id="bulk-add-category" label={tr("addToShelf")} disabled={!eligible().length} onPress={()=>panel.set("addCategory")}/></If>
@@ -137,17 +141,19 @@ export function Library() {
   </View>;
 }
 function Details(p:{book:Book;shelf:string;folders:ReturnType<typeof createFolderBrowser>;close:()=>void}) {
-  const title=signal(p.book.title), authors=signal(p.book.authors);
+  const title=signal(p.book.title), authors=signal(p.book.authors), contents=signal(false);
   async function apply(remove:boolean) {
     await s.action(async()=>{
       await s.api("/docs/"+encodeURIComponent(p.book.id),remove?"DELETE":"PATCH",remove?undefined:{title:title(),authors:authors()});
       await s.refresh(); p.close(); s.status.set(tr(remove?"removed":"saved"));
     });
   }
-  return <Scroll class="flex-1"><View class="gap-4 pb-6" style={{paddingHorizontal:inset(),maxWidth:640}}>
-    <Heading>{tr("record")}</Heading><Row><Cover book={p.book} width={80}/>
+  return <If when={contents()} else={<Scroll class="flex-1"><View class="gap-4 pb-6" style={{paddingHorizontal:inset(),maxWidth:640}}>
+    <View class="flex-row justify-between items-center"><Heading>{tr("record")}</Heading><Action quiet label={tr("back")} onPress={p.close}/></View><Row><Cover book={p.book} width={80}/>
       <View class="flex-1 gap-1"><Text class="text-lg font-semibold text-foreground">{p.book.title}</Text>
-        <Muted>{p.book.format.toUpperCase()} · {tr(p.book.kind==="fixed"?"pages":"sections",{n:p.book.pages})}</Muted></View></Row>
+        <Muted>{p.book.format.toUpperCase()} · {tr(p.book.kind==="fixed"?"pages":"sections",{n:p.book.pages})}</Muted>
+        <If when={!s.offline()}><View class="flex-row pt-1"><Action id="browse-contents" label={tr("showContents")} onPress={()=>contents.set(true)}/></View></If>
+      </View></Row>
     <View class="gap-1"><Muted>{tr("title")}</Muted><Field label={tr("title")} value={title()} change={v=>title.set(v)}/></View>
     <View class="gap-1"><Muted>{tr("author")}</Muted><Field label={tr("author")} value={authors()} change={v=>authors.set(v)}/></View>
     <Row><Action primary label={tr("save")} onPress={()=>void apply(false)} disabled={!title().trim()||s.working()||s.offline()}/>
@@ -156,5 +162,5 @@ function Details(p:{book:Book;shelf:string;folders:ReturnType<typeof createFolde
       <Membership bookId={p.book.id} shelf={p.shelf}/>
       <If when={p.folders.supported()}><MoveBooks browser={p.folders} bookIds={[p.book.id]} onMoved={p.close}/></If>
     </If>
-  </View></Scroll>;
+  </View></Scroll>}><BookContents book={p.book} close={()=>contents.set(false)}/></If>;
 }

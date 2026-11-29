@@ -1,4 +1,4 @@
-import { Image, platform, Text, View, windowSize, type InputRef, type JSX } from "nsh";
+import { Image, platform, reduceMotion, Text, token, View, windowSize, type InputRef, type JSX, type ViewStyle } from "nsh";
 import { Button, Input, Select } from "nsh/base";
 import type { Section } from "./model";
 import { shelfSize } from "./model";
@@ -30,19 +30,32 @@ export function Muted(p: {children: JSX.Element}) {
 export function Row(p: {children: JSX.Element}) {
   return <View class="flex-row flex-wrap items-center gap-2">{p.children}</View>;
 }
+export function menuSurface(minWidth?:number): ViewStyle {
+  return {
+    minWidth, padding:4, borderRadius:13, borderWidth:1, borderColor:token("floating-edge"),
+    backgroundColor:token("floating"), backdropFilter:"blur(18px)",
+    boxShadow:[{x:0,y:12,blur:32,color:token("ambient-shadow")},{x:0,y:2,blur:5,color:token("contact-shadow")}],
+    transformOrigin:"top", transitionProperty:"opacity, transform", transitionDuration:reduceMotion()?0:145,
+    transitionTimingFunction:"cubic-bezier(0.18, 0.8, 0.24, 1)"
+  };
+}
+export function menuEdge(): ViewStyle | undefined {
+  return reduceMotion() ? undefined : {opacity:0,transform:[{scale:0.985},{translateY:-3}]};
+}
 export function Action(p: {label:string; onPress:()=>void; primary?:boolean; quiet?:boolean; selected?:boolean; disabled?:boolean; id?:string}) {
   return <Button onPress={p.onPress} disabled={p.disabled} selected={p.selected} testID={p.id} accessibilityLabel={p.label}
-    class="items-center justify-center rounded-lg px-3 focus-visible:ring-2 focus-visible:ring-ring active:opacity-75 disabled:opacity-50"
+    class="items-center justify-center rounded-lg px-3 focus-visible:ring-2 focus-visible:ring-ring active:opacity-80 motion-safe:active:scale-[0.975] motion-safe:transition-transform duration-100 ease-out disabled:opacity-50"
     classList={{"bg-primary":!!p.primary, "bg-accent":!!p.selected && !p.primary,
       "bg-card border border-border":!p.primary && !p.selected && !p.quiet, "hover:bg-muted":!p.primary && !p.selected}}
-    style={{minHeight:touchLayout() ? 44 : 36,minWidth:touchLayout()?44:undefined}}>
+    style={{minHeight:touchLayout() ? 44 : 36,minWidth:touchLayout()?44:undefined,
+      boxShadow:p.primary?[{x:0,y:2,blur:4,color:token("ambient-shadow")}]:undefined}}>
     <Text class="text-sm font-medium" classList={{"text-primary-foreground":!!p.primary,"text-accent-foreground":!!p.selected && !p.primary,"text-foreground":!p.primary && !p.selected}}>{p.label}</Text>
   </Button>;
 }
 export function Field(p: {label:string; placeholder?:string; value:string; change:(v:string)=>void; password?:boolean; submit?:()=>void; id?:string; inputRef?:(r:InputRef)=>void}) {
   return <Input testID={p.id} accessibilityLabel={p.label} ref={p.inputRef} value={p.value} placeholder={p.placeholder || p.label}
     masked={p.password} autoCapitalize="none" autoCorrect={false} returnKeyType={p.submit ? "go" : "done"}
-    class="rounded-lg border border-input bg-card px-3 text-base text-foreground focus:border-ring"
+    class="rounded-lg border border-border bg-card px-3 text-base text-foreground hover:border-input focus:border-ring focus-visible:ring-1 focus-visible:ring-ring"
     style={{minHeight:44}} onChange={e=>p.change(e.value)} onSubmit={()=>p.submit?.()} />;
 }
 export function SelectFace(p:{label:string; preview?:JSX.Element}) {
@@ -55,8 +68,8 @@ export function SelectFace(p:{label:string; preview?:JSX.Element}) {
 }
 export function Choice(p: {value:string; label:string; items:{value:string;title:string}[]; change:(v:string)=>void}) {
   return <Select items={p.items} value={p.value} accessibilityLabel={p.label} onChange={e=>{if(e.value!==null)p.change(e.value);}}
-    popupClass="bg-popover rounded-lg border border-border p-1" itemStyle={{minHeight:touchLayout()?44:36}}
-    itemClass="justify-center px-3 text-popover-foreground hover:bg-muted selected:bg-accent"
+    popupStyle={menuSurface()} popupStartingStyle={menuEdge()} popupEndingStyle={menuEdge()} itemStyle={{minHeight:touchLayout()?44:36}}
+    itemClass="justify-center rounded-lg px-3 text-popover-foreground hover:bg-muted focus:bg-muted selected:bg-accent"
     trigger={<SelectFace label={p.items.find(i=>i.value===p.value)?.title ?? p.label}/>} />;
 }
 export function Empty(p:{title:string; hint?:string; illustration?:boolean; children?:JSX.Element}) {

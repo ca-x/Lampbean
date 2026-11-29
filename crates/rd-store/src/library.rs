@@ -8,6 +8,7 @@ use sea_orm::{
     TransactionTrait, sea_query::OnConflict,
 };
 use serde::Deserialize;
+use std::collections::BTreeSet;
 
 use crate::{
     ApiError, Document, DocumentPatch, NewDocument, Result, Store, Tx, User, decode,
@@ -16,9 +17,43 @@ use crate::{
     routes::{Body, Params},
     search,
     sync::{ChangeOp, Entity, Key, Stamp},
+    valid_id,
 };
 
 const TRASH_LIFETIME: i64 = 30 * 86400;
+pub(super) const MAX_SELECTION: usize = 256;
+
+#[derive(Deserialize)]
+pub(super) struct BookSelection {
+    pub(super) doc_ids: Vec<String>,
+}
+
+pub(super) fn selection(ids: Vec<String>) -> Result<BTreeSet<String>> {
+    if !(1..=MAX_SELECTION).contains(&ids.len()) {
+        return Err(ApiError::bad("select 1 to 256 books"));
+    }
+    for id in &ids {
+        valid_id(id)?;
+    }
+    Ok(ids.into_iter().collect())
+}
+
+pub(super) async fn selected_books(
+    tx: &Tx,
+    owner: &str,
+    ids: &BTreeSet<String>,
+) -> Result<Vec<store_documents::Model>> {
+    let rows = shelf(owner)
+        .filter(store_documents::Column::DeletedAt.is_null())
+        .filter(store_documents::Column::Id.is_in(ids.iter().cloned()))
+        .order_by_asc(store_documents::Column::Id)
+        .all(tx)
+        .await?;
+    if rows.len() != ids.len() {
+        return Err(ApiError::missing());
+    }
+    Ok(rows)
+}
 
 impl From<store_documents::Model> for Document {
     fn from(r: store_documents::Model) -> Self {
@@ -377,17 +412,28 @@ pub(super) async fn remove(
     State(store): State<Store>,
     Path(id): Path<String>,
 ) -> Result<StatusCode> {
+    trash_books(&store, &user.id, BTreeSet::from([id])).await
+}
+pub(super) async fn remove_many(
+    user: User,
+    State(store): State<Store>,
+    Body(input): Body<BookSelection>,
+) -> Result<StatusCode> {
+    trash_books(&store, &user.id, selection(input.doc_ids)?).await
+}
+async fn trash_books(store: &Store, owner: &str, ids: BTreeSet<String>) -> Result<StatusCode> {
     let tx = store.write().await?;
-    let doc = owned(&tx, &user.id, &id).await?;
-    let changed = apply(
-        &tx,
-        &user.id,
-        &doc,
-        ChangeOp::Delete,
-        DocumentPatch::default(),
-    )
-    .await?;
-    record(&tx, &user.id, &changed, ChangeOp::Delete).await?;
+    for row in selected_books(&tx, owner, &ids).await? {
+        let changed = apply(
+            &tx,
+            owner,
+            &row.into(),
+            ChangeOp::Delete,
+            DocumentPatch::default(),
+        )
+        .await?;
+        record(&tx, owner, &changed, ChangeOp::Delete).await?;
+    }
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }

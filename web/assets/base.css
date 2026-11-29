@@ -10,3 +10,13 @@ dialog{padding:0;color:var(--ink);background:var(--surface);border:1px solid var
 @media(max-width:599px){dialog{margin:auto 0 0;width:100%;max-width:none;max-height:80dvh;border-radius:16px 16px 0 0;padding-bottom:env(safe-area-inset-bottom)}.utility main{margin-top:36px}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
 :root[data-input=keyboard] *{transition:none!important;animation:none!important}
+
+:root[data-theme=day], :root[data-theme=paper] { color-scheme: light; }
+:root[data-theme=paper] { --page:#f5efdf; --surface:#fbf7ec; --quiet:#eae2d0; --ink:#352f24; --muted:#5d5649; }
+:root[data-theme=night] { --page:#222521; --surface:#2b2e29; --quiet:#363a33; --ink:#eeede2; --muted:#c4c5b7; --line:#53584e; }
+:root[data-contrast=more] { --muted:var(--ink); --line:var(--ink); }
+@media(prefers-contrast:more) { :root { --muted:var(--ink); --line:var(--ink); } }
+.utility summary { cursor:pointer; padding-block:10px; min-height:44px; }
+.utility :is(.drop, .qr) { border-radius:12px; }
+.utility .drop { border-style:solid; border-color:var(--line); }
+.utility .drop.drag { border-color:var(--focus); background:var(--quiet); }

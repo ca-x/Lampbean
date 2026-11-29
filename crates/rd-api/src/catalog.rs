@@ -31,8 +31,13 @@ async fn opds(user: User, State(store): State<Store>) -> Result<impl IntoRespons
         .first()
         .map(|row| row.4.as_str())
         .unwrap_or("1970-01-01T00:00:00Z");
+    let brand = if user.locale.starts_with("zh") {
+        "灯豆阅读"
+    } else {
+        "Lampbean"
+    };
     let mut out = format!(
-        r#"<?xml version="1.0" encoding="utf-8"?><feed xmlns="http://www.w3.org/2005/Atom"><id>urn:lampbean:library</id><title>Lampbean</title><updated>{updated}</updated><author><name>Lampbean</name></author><link rel="self" href="/opds" type="application/atom+xml;profile=opds-catalog;kind=acquisition"/>"#
+        r#"<?xml version="1.0" encoding="utf-8"?><feed xmlns="http://www.w3.org/2005/Atom"><id>urn:lampbean:library</id><title>{brand}</title><updated>{updated}</updated><author><name>{brand}</name></author><link rel="self" href="/opds" type="application/atom+xml;profile=opds-catalog;kind=acquisition"/>"#
     );
     for (id, title, authors, format, updated) in rows {
         let title = escape(&title);

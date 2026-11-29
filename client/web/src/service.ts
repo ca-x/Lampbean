@@ -11,6 +11,8 @@ export const connection = signal<Connection | null>(null), origin = signal("");
 export const ready = signal(false), loading = signal(false), working = signal(false);
 export const offline = signal(false);
 export const initialAdmin = signal(false), serverLocal = signal(false);
+export const connectionRequested = signal(false);
+export function deviceLibrary() { return mode() === "local" || (mode() === "web" && serverLocal()); }
 export const books = signal<Book[]>([]), recent = signal<Record<string, number>>({});
 export const status = signal(""), error = signal(""), refreshed = signal(0);
 export const material = signal<Material>("oak");
@@ -30,7 +32,9 @@ export function chooseColor(v: Appearance) { colorPref.set(v); setColorScheme(v)
 export function chooseLayout(v: Layout) { layout.set(v); save("layout", v); }
 export function chooseMaterial(v: Material) { material.set(v); save("material", v); }
 export function chooseSort(v: Sort) { sort.set(v); save("sort", v); }
-export function go(v: Section) { tab.set(v); error.set(""); status.set(""); }
+export function go(v: Section, showConnection = false) {
+  connectionRequested.set(showConnection); tab.set(v); error.set(""); status.set("");
+}
 export function findBook() { go("shelf"); searchFocus.update(n => n + 1); }
 
 export class ApiError extends Error {

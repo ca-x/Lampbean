@@ -20,9 +20,23 @@ struct Reader;
 #[folder = "$OUT_DIR/shell/"]
 struct Shell;
 
+const LIBRARY_PATHS: &[&str] = &[
+    "/login",
+    "/setup",
+    "/join",
+    "/notes",
+    "/stats",
+    "/settings",
+    "/admin",
+    "/index.html",
+];
+
 pub fn router() -> Router<Store> {
-    Router::new()
-        .route("/", get(index))
+    let mut app = Router::new();
+    for path in LIBRARY_PATHS {
+        app = app.route(path, get(library));
+    }
+    app.route("/", get(index))
         .route("/reader", get(|| async { asset("reader.html") }))
         .route("/import", get(|| async { asset("import.html") }))
         .route("/transfer", get(|| async { asset("transfer.html") }))
@@ -51,23 +65,23 @@ pub fn router() -> Router<Store> {
         .fallback(get(shell_asset))
 }
 async fn offline_shell() -> Json<Vec<String>> {
-    #[cfg(feature = "web-shell")]
-    let paths = Shell::iter()
-        .filter(|p| {
-            p.ends_with(".js")
-                || p.ends_with(".wasm")
-                || p.ends_with(".css")
-                || p.ends_with(".bin")
-                || p.ends_with(".png")
-                || p.ends_with(".webmanifest")
-        })
-        .map(|p| format!("/{p}"))
-        .chain(Shell::get("index.html").map(|_| String::from("/")))
+    let paths = Reader::iter()
+        .filter(|name| name.starts_with("app/") && !name.contains("/licenses/"))
+        .map(|name| format!("/assets/{name}"))
+        .chain(LIBRARY_PATHS.iter().map(|path| (*path).to_owned()))
+        .chain(std::iter::once("/".to_owned()))
         .collect();
-    #[cfg(not(feature = "web-shell"))]
-    let paths = vec![];
     Json(paths)
 }
+
+async fn library() -> Response {
+    if Reader::get("app/library.js").is_some() {
+        asset("library.html")
+    } else {
+        (StatusCode::SERVICE_UNAVAILABLE, asset("unavailable.html")).into_response()
+    }
+}
+
 fn content(name: &str, data: rust_embed::EmbeddedFile) -> Response {
     let mime = match name.rsplit('.').next() {
         Some("js" | "mjs") => "text/javascript; charset=utf-8".to_owned(),
@@ -145,11 +159,7 @@ fn shell(name: &str, _headers: &HeaderMap) -> Response {
         return response;
     }
     if name == "index.html" {
-        (
-            StatusCode::SERVICE_UNAVAILABLE,
-            "The NSH web shell has not been built. Run the web build before packaging the server.",
-        )
-            .into_response()
+        (StatusCode::SERVICE_UNAVAILABLE, asset("unavailable.html")).into_response()
     } else {
         StatusCode::NOT_FOUND.into_response()
     }
@@ -164,7 +174,6 @@ struct Bootstrap {
 async fn index(
     State(store): State<Store>,
     Query(q): Query<Bootstrap>,
-    headers: HeaderMap,
 ) -> Result<Response, ApiError> {
     if let Some(token) = q.token {
         let req = Request::post("/auth/local")
@@ -189,7 +198,7 @@ async fn index(
             .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
         Ok(response)
     } else {
-        Ok(shell("index.html", &headers))
+        Ok(library().await)
     }
 }
 #[derive(Deserialize)]

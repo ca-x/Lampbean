@@ -49,13 +49,34 @@ export async function acknowledge(op,receipt) {
 export const activeOwner=()=>cached('@owner');
 export const setOwner=id=>remember('@owner',id);
 
+// Seed the same responses as the worker on the first visit, before it controls this tab.
+export async function rememberSession(status, user) {
+  const db=await database();
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction('entries','readwrite'), entries=tx.objectStore('entries');
+    const body=value=>new Blob([JSON.stringify(value)],{type:'application/json'});
+    entries.put(body(status),'@status');
+    if(user){
+      entries.put(user.id,'@owner');
+      entries.put(body(user),user.id+'/http//api/v1/me');
+    }
+    tx.oncomplete=resolve;
+    tx.onabort=()=>reject(tx.error);
+  });
+}
+
 // A signed-out browser must not reopen the previous reader from its offline cache.
 // Pending writes stay scoped to their author and can replay after that author signs in.
 export async function signOut() {
   const db=await database();
   return new Promise((resolve,reject)=>{
     const tx=db.transaction('entries','readwrite');
-    tx.objectStore('entries').clear();
+    const entries=tx.objectStore('entries');
+    const status=entries.get('@status');
+    status.onsuccess=()=>{
+      entries.clear();
+      if(status.result)entries.put(status.result,'@status');
+    };
     tx.oncomplete=resolve;
     tx.onabort=()=>reject(tx.error);
   });

@@ -1,5 +1,5 @@
 name: Restore the compiled web reader
-description: Use the same generated NSH application and PDF.js on every target.
+description: Use the same React application, reader fonts, NSH shell and PDF.js on every target.
 runs:
   using: composite
   steps:

@@ -129,32 +129,50 @@ impl FromRequestParts<Store> for User {
     type Rejection = ApiError;
     async fn from_request_parts(parts: &mut Parts, store: &Store) -> Result<Self> {
         let (token, is_bearer) = credential(&parts.headers)?;
+        let path = parts
+            .extensions
+            .get::<OriginalUri>()
+            .map_or(parts.uri.path(), |u| u.path());
+        store
+            .authenticated_user(token, is_bearer.then_some((&parts.method, path)))
+            .await
+    }
+}
+
+impl Store {
+    /// Authenticates a browser session, including its expiry, owner and mode.
+    /// Returns 401 for API keys, revoked sessions and disabled users.
+    pub async fn session_user(&self, token: &str) -> Result<User> {
+        self.authenticated_user(token, None).await
+    }
+
+    async fn authenticated_user(
+        &self,
+        token: &str,
+        key_request: Option<(&Method, &str)>,
+    ) -> Result<User> {
         let hashed = digest(token);
-        let tx = sea_orm::TransactionTrait::begin(store.db()).await?;
+        let tx = sea_orm::TransactionTrait::begin(self.db()).await?;
         let owner = if let Some(session) = auth_sessions::Entity::find_by_id(hashed.clone())
             .filter(auth_sessions::Column::ExpiresAt.gt(now()))
             .one(&tx)
             .await?
         {
             session.user_id
-        } else if is_bearer {
+        } else if let Some((method, path)) = key_request {
             let key = api_keys::Entity::find()
                 .filter(api_keys::Column::SecretHash.eq(hashed))
                 .one(&tx)
                 .await?
                 .ok_or_else(ApiError::unauthorized)?;
-            let path = parts
-                .extensions
-                .get::<OriginalUri>()
-                .map_or(parts.uri.path(), |u| u.path());
-            if !permits(&key.scope, &parts.method, path) {
+            if !permits(&key.scope, method, path) {
                 return Err(ApiError::forbidden());
             }
             key.user_id
         } else {
             return Err(ApiError::unauthorized());
         };
-        let user = store.eligible_user(&tx, &owner).await?.into();
+        let user = self.eligible_user(&tx, &owner).await?.into();
         tx.commit().await?;
         Ok(user)
     }

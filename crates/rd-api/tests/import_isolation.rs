@@ -1,6 +1,6 @@
 use axum::{
     Router,
-    body::{Body, to_bytes},
+    body::{Body, Bytes, to_bytes},
     http::{Request, StatusCode},
 };
 use rd_store::{Mode, Store};
@@ -35,6 +35,18 @@ async fn json_post(app: &Router, path: &str, token: &str, data: Value) -> Value 
     .await;
     assert!(status.is_success(), "{status} {reply}");
     reply
+}
+
+async fn original(app: &Router, doc: &Value, token: &str) -> (StatusCode, Bytes) {
+    let request = Request::get(format!("/api/v1/docs/{}/file", doc["id"].as_str().unwrap()))
+        .header("authorization", format!("Bearer {token}"))
+        .body(Body::empty())
+        .unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    (
+        response.status(),
+        to_bytes(response.into_body(), 1024).await.unwrap(),
+    )
 }
 
 #[tokio::test]
@@ -103,15 +115,57 @@ async fn concurrent_owners_keep_their_titles_and_rejected_uploads_leave_no_blob(
     assert!(status.is_client_error());
     assert!(!root.path().join("blobs").join(&hash).exists());
     assert!(!root.path().join("parsed").join(&hash).exists());
-    let req = Request::get(format!(
-        "/api/v1/docs/{}/file",
-        first.1["id"].as_str().unwrap()
-    ))
-    .header("authorization", format!("Bearer {other}"))
-    .body(Body::empty())
-    .unwrap();
     assert_eq!(
-        app.oneshot(req).await.unwrap().status(),
+        original(&app, &first.1, other).await.0,
         StatusCode::NOT_FOUND
     );
+    let private = post(
+        &app,
+        "/docs?name=Private.txt",
+        admin,
+        Body::from("Only one owner."),
+        "text/plain",
+    )
+    .await;
+    assert_eq!(private.0, StatusCode::OK);
+    let trash = Request::delete("/api/v1/docs")
+        .header("authorization", format!("Bearer {admin}"))
+        .header("content-type", "application/json")
+        .body(Body::from(
+            json!({"doc_ids":[first.1["id"],private.1["id"]]}).to_string(),
+        ))
+        .unwrap();
+    let response = app.clone().oneshot(trash).await.unwrap();
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    assert!(
+        to_bytes(response.into_body(), 1024)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        original(&app, &first.1, admin).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        original(&app, &second.1, other).await,
+        (StatusCode::OK, Bytes::from_static(text.as_bytes()))
+    );
+    // Both shared and last-live-copy blobs stay available for the 30-day restore.
+    for (doc, contents) in [(&first.1, text), (&private.1, "Only one owner.")] {
+        let path = format!("/trash/{}/restore", doc["id"].as_str().unwrap());
+        let restored = json_post(&app, &path, admin, Value::Null).await;
+        assert_eq!(restored["id"], doc["id"]);
+        assert_eq!(
+            original(&app, doc, admin).await,
+            (StatusCode::OK, Bytes::from_static(contents.as_bytes()))
+        );
+        assert!(
+            root.path()
+                .join("parsed")
+                .join(doc["hash"].as_str().unwrap())
+                .join("publication.json")
+                .is_file()
+        );
+    }
 }

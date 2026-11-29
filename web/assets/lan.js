@@ -1,4 +1,4 @@
-import {$, api, button, dateTime, el, json, showError, t} from './common.js';
+import {$, api, button, dateTime, el, json, errorText, showError, t} from './common.js';
 
 function pairingLink(text) {
   let url;
@@ -91,7 +91,7 @@ function sender() {
           pending.delete(entry);
           row.replaceChildren(el('span', file.name), el('span', t('done')));
         } catch (error) {
-          row.replaceChildren(el('span', file.name), el('span', error.message),
+          row.replaceChildren(el('span', file.name), el('span', errorText(error)),
             button(t('retry'), () => upload([entry], pending)),
             button(t('cancel'), () => { pending.delete(entry); row.remove(); }));
         }
@@ -113,15 +113,16 @@ function sender() {
   return form;
 }
 
-export async function initLan() {
+export async function initLan(ui) {
   const receive = el('section', null, 'form');
   const localImport = el('a', t('import'), 'action');
   localImport.href = '/import' + location.search;
   $('contents').replaceChildren(receive, sender(), localImport);
-  let timer, qr, generation = 0;
+  let timer, qr, unmountForm, generation = 0;
 
   function reset() {
     generation++;
+    unmountForm?.();unmountForm=null;
     clearTimeout(timer);
     if (qr) URL.revokeObjectURL(qr);
     qr = null;
@@ -137,15 +138,9 @@ export async function initLan() {
     if (!session) {
       if (last?.files) receive.append(el('p', t('lan-received', {count: last.files})));
       if (!addresses.length) { receive.append(el('p', t('lan-no-address'))); return; }
-      const label = el('label', t('lan-address')), chooser = el('select');
-      for (const addr of addresses) { const opt = el('option', addr); opt.value = addr; chooser.append(opt); }
-      label.append(chooser);
-      const open = button(t('lan-open'), async () => {
-        open.disabled = true;
-        try { await api('/transfer/lan', json('POST', {address: chooser.value})); await refresh(); }
-        catch (error) { open.disabled = false; showError(error); }
-      }, 'primary');
-      receive.append(label, open);
+      const host=el('div');receive.append(host);
+      unmountForm=ui.form(host,{fields:[{name:'address',label:t('lan-address'),value:addresses[0],options:addresses}],
+        label:t('lan-open'),onError:showError,async submit({address}){await api('/transfer/lan',json('POST',{address}));await refresh();}});
       return;
     }
     const label = el('label', t('lan-link')), value = el('textarea');

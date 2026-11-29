@@ -10,7 +10,10 @@ export function t(id, args = {}) {
   const msg = bundle.getMessage(id);
   return msg?.value ? bundle.formatPattern(msg.value, args) : id;
 }
+export const windowTitle = name => t('window-title', {name});
 export function translate(root = document) {
+  const title = root.querySelector('title[data-page-title]');
+  if (title) title.textContent = windowTitle(t(title.dataset.pageTitle));
   for (const el of root.querySelectorAll('[data-msg]')) el.textContent = t(el.dataset.msg);
   for (const el of root.querySelectorAll('[data-label]')) {
     const label = t(el.dataset.label);
@@ -27,12 +30,23 @@ export function el(tag, text, cls) {
 export function button(text, fn, cls) {
   const b = el('button', text, cls); b.type = 'button'; b.addEventListener('click', fn); return b;
 }
+let loginReturn;
+export function setLoginReturn(path) { loginReturn=path; }
+export function requestLogin() {
+  const next=loginReturn||location.pathname+location.search+location.hash;
+  const dest=new URL('/login',location.origin);
+  dest.searchParams.set('next',next);dest.searchParams.set('lang',lang);
+  location.replace(dest);
+}
 export async function api(path, opts = {}) {
   const res = await fetch('/api/v1' + path, opts);
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
     const error = new Error(data.message || t('request-error', {status: res.status}));
     error.status = res.status;
+    const headers=new Headers(opts.headers);
+    // Pairing proofs authorize their own anonymous sender. A rejected proof must stay on the transfer screen.
+    if(res.status===401 && !path.startsWith('/auth/') && !headers.has('x-transfer-key') && !headers.has('x-transfer-code'))requestLogin();
     throw error;
   }
   if (res.status === 204) return null;
@@ -47,8 +61,9 @@ export function exitPage() {
   if (window.parent !== window) { window.parent.postMessage({type:'back'},location.origin); return; }
   location.assign('/');
 }
+export const errorText = err => err instanceof TypeError ? t('connection-error') : err.message;
 export function showError(err, dest = $('status')) {
-  dest.textContent = err instanceof TypeError ? t('connection-error') : err.message;
+  dest.textContent = errorText(err);
   dest.hidden = false;
 }
 export const dateTime = epoch => new Intl.DateTimeFormat(lang,{hour:'2-digit',minute:'2-digit'}).format(epoch * 1000);

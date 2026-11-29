@@ -1,11 +1,11 @@
-import {$,api,button,dateTime,el,json,lang,showError,t} from './common.js';
+import './register-offline.js';
+import {$,api,button,dateTime,el,json,lang,setLoginReturn,showError,t} from './common.js';
 const root=$('contents'), area=$('status');
-const proof=new URLSearchParams(location.hash.slice(1));
-if(proof.has('id'))history.replaceState(null,'',location.pathname+location.search);
-let pending, timer, qrUrl;
+let proof=new URLSearchParams(location.hash.slice(1));
+if(proof.has('id')){setLoginReturn(location.pathname+location.search+location.hash);history.replaceState(null,'',location.pathname+location.search);}
+let pending, timer, qrUrl, ui, unmountForm;
 const senderHeaders=()=>({'x-transfer-key':pending.sender_key});
-const make=(field,type)=>{const l=el('label',t(field)),input=el('input');input.type=type;input.name=field;input.required=true;l.append(input);return [l,input];};
-function change(...nodes){root.replaceChildren(...nodes);area.textContent='';}
+function change(...nodes){unmountForm?.();unmountForm=null;root.replaceChildren(...nodes);area.textContent='';}
 function stopPolling(){clearTimeout(timer);if(qrUrl){URL.revokeObjectURL(qrUrl);qrUrl=null;}}
 function endScreen(message){stopPolling();sessionStorage.removeItem('lampbean.transfer');pending=null;change(el('h2',t(message)),button(t('new-transfer'),create,'primary'));}
 async function create(){
@@ -22,15 +22,14 @@ async function waiting(){
   const img=el('img',null,'qr');qrUrl=URL.createObjectURL(await qr.blob());img.src=qrUrl;img.alt=t('scan');
   const detail=el('div',null,'form');detail.append(el('h2',t('scan')),el('p',t('expires',{time:dateTime(pending.expires)}),'subtle'),el('span',pending.code,'code'));
   const row=el('div',null,'two-col');row.append(img,detail);
-  const manual=el('details'),summary=el('summary',t('enter-code')),form=el('form',null,'form'),label=el('label',t('short-code')),input=el('input'),submit=el('button',t('review-transfer'),'primary');
-  Object.assign(input,{inputMode:'numeric',required:true,maxLength:8,pattern:'[0-9]{8}',autocomplete:'one-time-code'});label.append(input);form.append(label,submit);manual.append(summary,form);
-  form.onsubmit=async e=>{
-    e.preventDefault();try{
-      const code=input.value,info=await api('/transfer/code',json('POST',{code}));
-      stopPolling();proof.set('id',info.id);proof.set('code',code);await approveScreen();
-    }catch(error){showError(error);}
-  };
+  const manual=el('details'),form=el('div');
+  manual.append(el('summary',t('enter-code')),form);
   change(row,el('p',t('scan-hint')),manual,button(t('end-transfer'),close));
+  unmountForm=ui.form(form,{fields:[{name:'code',label:t('short-code'),attrs:{inputMode:'numeric',maxLength:8,pattern:'[0-9]{8}',autoComplete:'one-time-code'}}],
+    label:t('review-transfer'),onError:showError,async submit({code}){
+      const info=await api('/transfer/code',json('POST',{code}));
+      stopPolling();proof.set('id',info.id);proof.set('code',code);await approveScreen();
+    }});
   poll();
 }
 async function poll(){
@@ -45,13 +44,9 @@ async function poll(){
 }
 async function close(){try{await api('/transfer/sessions/'+pending.id,{method:'DELETE',headers:senderHeaders()});endScreen('ended');}catch(e){showError(e);}}
 function uploadScreen(){
-  stopPolling();const input=el('input');input.type='file';input.multiple=true;input.hidden=true;
-  const dir=input.cloneNode();dir.setAttribute('webkitdirectory','');
-  const drop=el('div',null,'drop');drop.append(el('h2',t('approved')),el('p',t('formats'),'subtle'),button(t('upload'),()=>input.click(),'primary'),input);
-  if('webkitdirectory' in dir){drop.append(button(t('choose-folder'),()=>dir.click()),dir);dir.onchange=()=>{sendFiles([...dir.files]);dir.value='';};}
-  change(drop,button(t('end-transfer'),close));
-  input.onchange=()=>{sendFiles([...input.files]);input.value='';};
-  drop.ondragover=e=>e.preventDefault();drop.ondrop=e=>{e.preventDefault();sendFiles([...e.dataTransfer.files]);};
+  stopPolling();const host=el('div');
+  change(host,button(t('end-transfer'),close));
+  unmountForm=ui.dropArea(host,{t,title:'approved',upload:sendFiles,directories:'webkitdirectory' in document.createElement('input')});
 }
 async function sendFiles(files){
   for(const f of files){
@@ -72,10 +67,11 @@ async function sendFiles(files){
       await api('/transfer/uploads/'+id+'/finish',{method:'POST',headers:senderHeaders()});
       number.textContent=t('uploaded');sessionStorage.removeItem(key);
     };
-    try{await send();}catch(e){number.textContent=e.message;row.append(button(t('retry'),()=>{row.remove();sendFiles([f]);}));}
+    try{await send();}catch(e){showError(e,number);row.append(button(t('retry'),()=>{row.remove();sendFiles([f]);}));}
   }
 }
 async function approveScreen(){
+  setLoginReturn(location.pathname+location.search+'#'+proof);
   $('heading').textContent=t('authorize');
   const id=proof.get('id'),code=proof.get('code');
   const info=await api('/transfer/sessions/'+encodeURIComponent(id),{headers:{'x-transfer-code':code}});
@@ -86,23 +82,24 @@ async function approveScreen(){
     try{await api('/transfer/sessions/'+encodeURIComponent(id)+'/approve',json('POST',{code}));change(el('p',t('approval-done')));}
     catch(e){showError(e);act.disabled=false;}
   },'primary');
-  try{await api('/me');change(dl,el('p',t('expires',{time:dateTime(info.expires)}),'subtle'),act);}
-  catch(e){
-    if(e.status!==401)throw e;
-    const form=el('form',null,'form'),[ln,name]=make('name','text'),[lp,pw]=make('password','password'),submit=el('button',t('signin'),'primary');
-    name.autocomplete='username';pw.autocomplete='current-password';form.append(ln,lp,submit);
-    form.onsubmit=async ev=>{ev.preventDefault();try{await api('/auth/login',json('POST',{name:name.value,password:pw.value}));await approveScreen();}catch(error){showError(error);}};
-    change(dl,form);
-  }
+  await api('/me');
+  change(dl,el('p',t('expires',{time:dateTime(info.expires)}),'subtle'),act);
 }
 async function init(){
-  document.title=t('transfer')+' · Lampbean';
   if(proof.has('id'))return approveScreen();
   const config=await api('/status');
   if(config.mode==='local'){
-    await (await import('./lan.js')).initLan();return;
+    await (await import('./lan.js')).initLan(ui);return;
   }
   pending=JSON.parse(sessionStorage.getItem('lampbean.transfer')||'null');
   if(pending&&pending.expires>Date.now()/1000)await waiting();else await create();
 }
-init().catch(e=>{showError(e);root.append(button(t('retry'),()=>location.reload()));});
+export function startUtility(controls){
+  ui=controls;
+  window.addEventListener('hashchange',()=>{
+    const incoming=new URLSearchParams(location.hash.slice(1));
+    if(!incoming.has('id'))return;
+    proof=incoming;setLoginReturn(location.pathname+location.search+location.hash);history.replaceState(null,'',location.pathname+location.search);
+    stopPolling();approveScreen().catch(e=>showError(e));
+  });
+  init().catch(e=>{showError(e);root.append(button(t('retry'),()=>location.reload()));});}

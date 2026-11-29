@@ -75,6 +75,13 @@ def package_app(target, manifest, output):
     if not any(line.split() == ["platform", macho_platform] for line in build.splitlines()):
         raise SystemExit(f"{executable} is missing the {macho_platform} Mach-O build command.")
     resources = contents / "Resources" if target == "macos" else app
+    translations = manifest.get("macos" if target == "macos" else "ios", {}).get("infoPlistStrings", {})
+    for language, strings in translations.items():
+        path = resources / f"{language}.lproj" / "InfoPlist.strings"
+        actual = plistlib.loads(subprocess.check_output(["plutil", "-convert", "xml1", "-o", "-", path]))
+        for key, expected_value in strings.items():
+            if actual.get(key) != expected_value:
+                raise SystemExit(f"{path} has {key}={actual.get(key)!r}, expected {expected_value!r}.")
     if (resources / "nsh/bundle.nshc").stat().st_size == 0:
         raise SystemExit(f"{app} has empty NSH bytecode.")
     if target != "ios" or signed_device:

@@ -596,6 +596,9 @@ export interface Schemas {
     folder_id: string | null;
     doc_ids: Array<string>;
   };
+  TrashSelection: {
+    doc_ids: Array<string>;
+  };
 }
 
 export interface Operations {
@@ -889,6 +892,20 @@ export interface Operations {
       "401": Schemas["ApiError"] | string;
       "403": Schemas["ApiError"] | string;
       "413": Schemas["ApiError"] | string;
+      "500": Schemas["ApiError"] | string;
+    };
+  };
+  trashDocuments: {
+    body: Schemas["TrashSelection"];
+    responses: {
+      "204": void;
+      "400": Schemas["ApiError"] | string;
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "404": Schemas["ApiError"] | string;
+      "413": Schemas["ApiError"] | string;
+      "415": Schemas["ApiError"] | string;
+      "422": Schemas["ApiError"] | string;
       "500": Schemas["ApiError"] | string;
     };
   };
@@ -1976,7 +1993,7 @@ export interface Operations {
       "303": void;
       "401": Schemas["ApiError"] | string;
       "500": Schemas["ApiError"] | string;
-      "503": Schemas["ApiError"] | string;
+      "503": string;
     };
   };
   openReader: {
@@ -2045,7 +2062,7 @@ export interface Operations {
       "200": Uint8Array;
       "404": Schemas["ApiError"] | string;
       "500": Schemas["ApiError"] | string;
-      "503": Schemas["ApiError"] | string;
+      "503": string;
     };
   };
   getHealth: {
@@ -2150,6 +2167,82 @@ export interface Operations {
       "500": Schemas["ApiError"] | string;
     };
   };
+  openSetup: {
+    query?: {
+      lang?: "en" | "zh-CN";
+      next?: string;
+    };
+    responses: {
+      "200": string;
+      "503": string;
+    };
+  };
+  openLogin: {
+    query?: {
+      lang?: "en" | "zh-CN";
+      next?: string;
+    };
+    responses: {
+      "200": string;
+      "503": string;
+    };
+  };
+  openRegistration: {
+    query?: {
+      lang?: "en" | "zh-CN";
+      next?: string;
+      invite?: string;
+    };
+    responses: {
+      "200": string;
+      "503": string;
+    };
+  };
+  openNotes: {
+    query?: {
+      lang?: "en" | "zh-CN";
+    };
+    responses: {
+      "200": string;
+      "503": string;
+    };
+  };
+  openStats: {
+    query?: {
+      lang?: "en" | "zh-CN";
+    };
+    responses: {
+      "200": string;
+      "503": string;
+    };
+  };
+  openSettings: {
+    query?: {
+      lang?: "en" | "zh-CN";
+    };
+    responses: {
+      "200": string;
+      "503": string;
+    };
+  };
+  openAdmin: {
+    query?: {
+      lang?: "en" | "zh-CN";
+    };
+    responses: {
+      "200": string;
+      "503": string;
+    };
+  };
+  openLibraryIndex: {
+    query?: {
+      lang?: "en" | "zh-CN";
+    };
+    responses: {
+      "200": string;
+      "503": string;
+    };
+  };
 }
 
 export interface Paths {
@@ -2214,6 +2307,7 @@ export interface Paths {
   "/api/v1/docs": {
     get: Operations["listDocuments"];
     post: Operations["importDocument"];
+    delete: Operations["trashDocuments"];
   };
   "/api/v1/samples": {
     post: Operations["importSamples"];
@@ -2464,6 +2558,30 @@ export interface Paths {
   "/api/v1/folders/books": {
     put: Operations["moveBooksToFolder"];
   };
+  "/setup": {
+    get: Operations["openSetup"];
+  };
+  "/login": {
+    get: Operations["openLogin"];
+  };
+  "/join": {
+    get: Operations["openRegistration"];
+  };
+  "/notes": {
+    get: Operations["openNotes"];
+  };
+  "/stats": {
+    get: Operations["openStats"];
+  };
+  "/settings": {
+    get: Operations["openSettings"];
+  };
+  "/admin": {
+    get: Operations["openAdmin"];
+  };
+  "/index.html": {
+    get: Operations["openLibraryIndex"];
+  };
 }
 
 export type EndpointPath = keyof Paths;
@@ -2522,6 +2640,8 @@ export const endpoints = {
   listDocuments: { method: "GET", path: "/api/v1/docs", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"], ["ReadKey"]] },
   /** Import one publication into your library */
   importDocument: { method: "POST", path: "/api/v1/docs", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
+  /** Move selected books to the 30-day trash atomically */
+  trashDocuments: { method: "DELETE", path: "/api/v1/docs", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
   /** Import bundled demonstration publications */
   importSamples: { method: "POST", path: "/api/v1/samples", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
   /** Read document metadata and latest progress */
@@ -2716,4 +2836,20 @@ export const endpoints = {
   deleteFolder: { method: "DELETE", path: "/api/v1/folders/{id}", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
   /** Move selected books into a folder or back to root */
   moveBooksToFolder: { method: "PUT", path: "/api/v1/folders/books", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
+  /** Open first administrator setup */
+  openSetup: { method: "GET", path: "/setup", servers: ["/"], security: [] },
+  /** Open the sign-in page */
+  openLogin: { method: "GET", path: "/login", servers: ["/"], security: [] },
+  /** Open public or invited registration */
+  openRegistration: { method: "GET", path: "/join", servers: ["/"], security: [] },
+  /** Open the notes page */
+  openNotes: { method: "GET", path: "/notes", servers: ["/"], security: [] },
+  /** Open reading statistics */
+  openStats: { method: "GET", path: "/stats", servers: ["/"], security: [] },
+  /** Open reader settings */
+  openSettings: { method: "GET", path: "/settings", servers: ["/"], security: [] },
+  /** Open account administration */
+  openAdmin: { method: "GET", path: "/admin", servers: ["/"], security: [] },
+  /** Open the browser library entry page */
+  openLibraryIndex: { method: "GET", path: "/index.html", servers: ["/"], security: [] },
 } as const;

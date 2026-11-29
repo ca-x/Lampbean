@@ -8,7 +8,7 @@ import enamel from "../assets/shelf-enamel.png";
 import { columns, materials, type Book, type Material } from "./model";
 import * as s from "./service";
 import { tr } from "./strings";
-import { inset, phone, SelectFace, touchLayout } from "./ui";
+import { inset, menuEdge, menuSurface, phone, SelectFace, touchLayout } from "./ui";
 
 const surfaces = {
   oak: {image:oak, back:"oak-back"}, walnut: {image:walnut, back:"walnut-back"},
@@ -17,17 +17,24 @@ const surfaces = {
 } as const;
 const ratio = 0.71;
 
+function MaterialSwatch(p:{material:Material}) {
+  return <View accessible={false} class="rounded-sm overflow-hidden" style={{width:23,height:14,borderColor:token("floating-edge"),borderWidth:1}}>
+    <Image src={surfaces[p.material].image} style={{width:128,height:14.4,objectFit:"fill"}}/>
+  </View>;
+}
 export function StyleChoice() {
   return <Select accessibilityLabel={tr("shelfStyle")} testID="shelf-style" value={s.material()}
     items={materials.map(value=>({value,title:tr(value)}))}
     onChange={e=>{const pick=materials.find(m=>m===e.value);if(pick)s.chooseMaterial(pick);}}
-    popupClass="bg-popover rounded-lg border border-border p-1"
-    itemClass="justify-center px-3 text-popover-foreground hover:bg-muted selected:bg-accent" itemStyle={{minHeight:touchLayout()?44:36}}
-    trigger={<SelectFace label={tr(s.material())} preview={
-      <View class="rounded-sm overflow-hidden" style={{width:18,height:14}}>
-        <Image src={surfaces[s.material()].image} style={{width:128,height:14.4,objectFit:"contain"}}/>
-      </View>
-    }/>} />;
+    popupStyle={menuSurface(190)} popupStartingStyle={menuEdge()} popupEndingStyle={menuEdge()}
+    itemClass="group justify-center rounded-lg px-3 hover:bg-muted focus:bg-muted selected:bg-accent"
+    itemStyle={{minHeight:touchLayout()?44:38}}
+    renderItem={item=><View class="flex-row items-center gap-3">
+      <MaterialSwatch material={item.value as Material}/>
+      <Text class="flex-1 text-sm text-popover-foreground">{item.title}</Text>
+      <Text accessible={false} class="font-semibold text-accent-foreground opacity-0 group-selected:opacity-100">✓</Text>
+    </View>}
+    trigger={<SelectFace label={tr(s.material())} preview={<MaterialSwatch material={s.material()}/>}/>} />;
 }
 
 export function Cover(p:{book:Book;width:number;height?:number}) {
@@ -67,14 +74,14 @@ function Caption(p:{book:Book;dense?:boolean}) {
     <Text class="text-xs text-muted-foreground" style={{lineHeight:17,minHeight:17,numberOfLines:1}}>{p.book.authors || tr("unknownAuthor")}</Text>
   </View>;
 }
-function Progress(p:{book:Book;details:(b:Book)=>void}) {
+function Progress(p:{book:Book;compact?:boolean;details:(b:Book)=>void}) {
   const percent=()=>Math.max(0,Math.min(100,Math.round(p.book.percent)));
   return <View class="flex-row items-center gap-1">
     <Text class="text-xs text-muted-foreground">{p.book.format.toUpperCase()}</Text>
-    <View class="flex-1 rounded-full bg-muted overflow-hidden" style={{height:3}}>
+    <If when={!p.compact} else={<View class="flex-1"/>}><View class="flex-1 rounded-full bg-muted overflow-hidden" style={{height:3}}>
       <View class="bg-ring" style={{height:3,width:(percent()+"%") as `${number}%`}}/>
     </View>
-    <Text class="text-xs text-muted-foreground">{percent()}%</Text>
+    <Text class="text-xs text-muted-foreground">{percent()}%</Text></If>
     <Button accessibilityLabel={tr("record")+" · "+p.book.title} onPress={()=>p.details(p.book)}
       class="items-center justify-center rounded-md hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
       style={{minWidth:touchLayout()?44:32,minHeight:touchLayout()?44:28}}><Text class="font-semibold text-muted-foreground">···</Text></Button>
@@ -93,7 +100,7 @@ function Board(p:{width:number; material:Material}) {
 }
 interface ShelfProps extends Actions {books:Book[];width:number;header:JSX.Element;empty:JSX.Element}
 export function BookShelf(p:ShelfProps) {
-  const edge=()=>phone()?6:12, gap=()=>phone()?12:20, count=()=>columns(p.width);
+  const edge=()=>phone()?6:12, gap=()=>phone()?12:20, count=()=>columns(p.width,phone());
   const jacket=()=>Math.max(24,(p.width-2*edge()-gap()*(count()-1))/count());
   const rows=computed(()=>{
     const books=p.books, size=count(), grouped:Book[][]=[];
@@ -125,9 +132,15 @@ export function BookShelf(p:ShelfProps) {
               <View role="button" accessible focusable accessibilityLabel={readLabel(book(),p)} testID={"book-"+book().id}
                 onPress={()=>p.open(book())} onLongPress={()=>p.hold(book())} onContextMenu={()=>p.details(book())}
                 accessibilityState={{selected:p.selected(book().id)}}
-                class="rounded-sm focus-visible:ring-2 focus-visible:ring-ring active:opacity-80"
-                style={{width:jacket(),height:jacket()/ratio,boxShadow:[{x:1,y:3,blur:4,color:token("shelf-shadow")}]}}>
+                class="rounded-sm origin-bottom focus-visible:ring-2 focus-visible:ring-ring active:opacity-90 motion-safe:transition-transform duration-150 ease-out motion-safe:pointer-fine:hover:-translate-y-0.5 motion-safe:active:scale-[0.975]"
+                style={{width:jacket(),height:jacket()/ratio,boxShadow:[{x:1,y:2,blur:2,color:token("shelf-shadow")},{x:2,y:6,blur:9,color:token("ambient-shadow")}]}}>
                 <Cover book={book()} width={jacket()}/>
+                <View accessible={false} style={{pointerEvents:"none",position:"absolute",top:0,bottom:0,left:2,width:4,
+                  backgroundImage:"linear-gradient(90deg, rgba(255,255,255,0.26), rgba(29,22,16,0.13), transparent)"}}/>
+                <If when={book().percent>0 && !p.choosing}><View class="absolute bottom-2 left-2 rounded-md px-2 py-1"
+                  style={{backgroundColor:token("ink-label"),pointerEvents:"none"}}>
+                  <Text class="text-xs font-medium" style={{color:token("ink-label-text")}}>{book().percent>=100?tr("finished"):tr("coverProgress",{n:Math.min(99,Math.max(1,Math.round(book().percent)))})}</Text>
+                </View></If>
                 <If when={p.choosing}><View class="absolute right-2 top-2 items-center justify-center rounded-full border-2"
                   classList={{"bg-primary border-primary":p.selected(book().id),"bg-card border-ring":!p.selected(book().id)}}
                   style={{width:24,height:24}}><Text class="font-semibold text-primary-foreground">{p.selected(book().id)?"✓":""}</Text></View></If>
@@ -139,7 +152,7 @@ export function BookShelf(p:ShelfProps) {
           <Each of={row()} key={b=>b.id}>{book=><View style={{width:jacket()}}>
             <Button accessibilityLabel={book().title} onPress={()=>p.open(book())}
               class="rounded-sm focus-visible:ring-2 focus-visible:ring-ring"><Caption book={book()}/></Button>
-            <Progress book={book()} details={p.details}/>
+            <Progress book={book()} details={p.details} compact/>
           </View>}</Each>
         </View>
       </View>}

@@ -54,7 +54,7 @@ jobs:
           nsh test client/web/App.test.tsx
           nsh test client/web/Folders.test.tsx
       - name: Archive generated assets
-        run: tar -czf "$RUNNER_TEMP/web.tar.gz" client/dist-web web/assets/pdf web/assets/fluent.js
+        run: tar -czf "$RUNNER_TEMP/web.tar.gz" client/dist-web web/assets/pdf web/assets/fluent.js web/assets/app
       - uses: actions/upload-artifact@v4
         with:
           name: compiled-web
@@ -98,6 +98,19 @@ jobs:
         run: cargo test --locked --workspace -- --include-ignored
         env:
           QT_QPA_PLATFORM: offscreen
+      - if: runner.os == 'Linux'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - if: runner.os == 'Linux'
+        name: Exercise the embedded browser against real local and server libraries
+        run: |
+          npm ci --prefix web --no-audit --no-fund
+          cargo build --locked -p rd-api --bins
+          CHROME_BIN="$(command -v google-chrome)"
+          export CHROME_BIN
+          node web/tests/browser.mjs target/debug
+          node web/tests/reader-interactions.mjs target/debug/rd-local
       - if: runner.os != 'Linux'
         run: cargo test --locked --workspace
       - run: python scripts/package.py binary --prepared --rust-target ${{ matrix.target }}
@@ -199,6 +212,8 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
       - run: |
           sudo apt-get update
           sudo apt-get install -y clang libclang-dev
@@ -328,7 +343,10 @@ jobs:
           docker run -d --name reader -p 127.0.0.1:8080:8080 "lampbean:$version"
           curl -fsS --retry 15 --retry-connrefused http://127.0.0.1:8080/health
           curl -fsS http://127.0.0.1:8080/ -o "$RUNNER_TEMP/shelf.html"
-          grep -q nsh-app "$RUNNER_TEMP/shelf.html"
+          grep -q '/assets/app/library.js' "$RUNNER_TEMP/shelf.html"
+          curl -fsS http://127.0.0.1:8080/assets/app/library.js -o /dev/null
+          curl -fsS http://127.0.0.1:8080/setup -o "$RUNNER_TEMP/setup.html"
+          cmp "$RUNNER_TEMP/shelf.html" "$RUNNER_TEMP/setup.html"
       - uses: actions/upload-artifact@v4
         with:
           name: release-docker

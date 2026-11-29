@@ -14,6 +14,11 @@ test("a returning native server reader signs in and can use the desktop menu",as
     }});
   await app.waitFor("label:Username");await app.type("label:Username","Lin");await app.type("label:Password","fixture-password");
   await app.press("Sign in");await app.waitFor("Your shelf is ready");
+  await app.waitFor("label:Server library · Open library connection settings");
+  expect(app.shows("text:"+origin)).toBe(false);
+  await app.press("id:sidebar-connection");
+  await app.waitFor("text:"+origin);
+  expect(app.shows("id:library-connection")).toBe(true);
   await app.keyboard.press("mod+2");await app.waitFor("No notes yet");
   await app.press("id:menu-view");await app.chooseMenuItem("Transfer");await app.waitFor("Send books to this library");
   await app.keyboard.press("mod+5");await app.waitFor("Preferences");

@@ -28,6 +28,10 @@ async fn first_admin_race_keys_invites_and_revocation() {
     assert_eq!(signed["user"]["role"], "admin");
     let tok = text(&signed, "token");
     assert_eq!(
+        a.store.session_user(tok).await.unwrap().id,
+        signed["user"]["id"]
+    );
+    assert_eq!(
         first.headers[header::SET_COOKIE],
         rd_store::session_cookie(tok)
     );
@@ -64,6 +68,10 @@ async fn first_admin_race_keys_invites_and_revocation() {
         .post("/keys", tok, json!({"name":"script","scope":"read"}))
         .await;
     let kt = text(&key, "token");
+    assert_eq!(
+        a.store.session_user(kt).await.unwrap_err().status,
+        S::UNAUTHORIZED
+    );
     assert_eq!(a.get("/docs", kt).await, json!([]));
     assert!(a.get("/keys", tok).await[0].get("token").is_none());
     for (method, path) in [
@@ -130,6 +138,10 @@ async fn first_admin_race_keys_invites_and_revocation() {
     a.call("GET", "/me", mt, Value::Null)
         .await
         .expect(S::UNAUTHORIZED);
+    assert_eq!(
+        a.store.session_user(mt).await.unwrap_err().status,
+        S::UNAUTHORIZED
+    );
     a.call("GET", "/opds", ot, Value::Null)
         .await
         .expect(S::UNAUTHORIZED);
@@ -146,6 +158,96 @@ async fn first_admin_race_keys_invites_and_revocation() {
     a.call("GET", "/me", text(&login, "token"), Value::Null)
         .await
         .expect(S::UNAUTHORIZED);
+    assert_eq!(
+        a.store
+            .session_user(text(&login, "token"))
+            .await
+            .unwrap_err()
+            .status,
+        S::UNAUTHORIZED
+    );
+}
+
+#[tokio::test]
+async fn environment_and_http_registration_compete_for_one_admin() {
+    let root = TempDir::new().unwrap();
+    let env = Store::open(root.path(), Mode::Server).await.unwrap();
+    let http = Api::new(Store::open(root.path(), Mode::Server).await.unwrap());
+    let (provisioned, registration) = tokio::join!(
+        env.bootstrap_admin("from-env", "from-env-password".into()),
+        http.call("POST", "/auth/register", "", credentials("from-web"))
+    );
+    let (owner_name, credentials) = if provisioned.unwrap() {
+        registration.expect(S::FORBIDDEN);
+        (
+            "from-env",
+            json!({"name":"from-env","password":"from-env-password"}),
+        )
+    } else {
+        registration.expect(S::OK);
+        ("from-web", credentials("from-web"))
+    };
+    let session = http.post("/auth/login", "", credentials).await;
+    let users = http.get("/users", text(&session, "token")).await;
+    assert_eq!(users.as_array().unwrap().len(), 1);
+    assert_eq!(users[0]["name"], owner_name);
+    assert_eq!(users[0]["role"], "admin");
+}
+
+#[tokio::test]
+async fn environment_bootstrap_claims_local_data_and_requires_a_fresh_login() {
+    let (root, local, token, owner) = local().await;
+    let book = local
+        .store
+        .import(&owner.id, book("local shelf", 4))
+        .await
+        .unwrap();
+    assert_eq!(
+        local
+            .store
+            .bootstrap_admin("server", "from-env-password".into())
+            .await
+            .unwrap_err()
+            .status,
+        S::FORBIDDEN
+    );
+    let server = Api::new(Store::open(root.path(), Mode::Server).await.unwrap());
+    assert!(!server.store.status().await.unwrap().registered);
+    assert!(
+        server
+            .store
+            .bootstrap_admin("server", "from-env-password".into())
+            .await
+            .unwrap()
+    );
+    assert!(
+        !server
+            .store
+            .bootstrap_admin("replacement", "different-password".into())
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        server.store.session_user(&token).await.unwrap_err().status,
+        S::UNAUTHORIZED
+    );
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM auth_sessions")
+        .fetch_one(server.store.pool())
+        .await
+        .unwrap();
+    assert_eq!(count, 0);
+    let login = server
+        .post(
+            "/auth/login",
+            "",
+            json!({"name":"server","password":"from-env-password"}),
+        )
+        .await;
+    assert_eq!(login["user"]["id"], owner.id);
+    assert_eq!(
+        server.get("/docs", text(&login, "token")).await[0]["id"],
+        book.id
+    );
 }
 
 #[tokio::test]

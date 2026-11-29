@@ -2,6 +2,20 @@ import { locale } from "nsh";
 import { addTranslations, t } from "nsh/i18n";
 
 const words = {
+  readingState: ["Reading status", "阅读状态"], allStates: ["All reading states", "全部进度"],
+  unread: ["Unread", "未读"], inProgress: ["Reading", "在读"], halfway: ["Past halfway", "已读过半"],
+  finished: ["Finished", "读完"], coverProgress: ["Reading %{n}%", "在读 %{n}%"],
+  contents: ["Contents", "目录"], hideContents: ["Hide contents", "收起目录"], showContents: ["Browse contents", "浏览目录"],
+  chapterPosition: ["Section %{n}", "第 %{n} 节"], fixedPosition: ["Page %{n}", "第 %{n} 页"],
+  currentChapter: ["Current chapter", "上次读到"], findChapter: ["Find a chapter", "查找章节"],
+  noChapters: ["This book has no chapter headings.", "这本书没有章节目录。"],
+  noChapterMatch: ["No matching chapter", "没有匹配的章节"],
+  contentsUnavailable: ["Contents could not be loaded.", "暂时无法载入目录。"],
+  countChapters: ["%{n} entries", "%{n} 项"],
+  appName: ["Lampbean", "灯豆阅读"],
+  openConnection: ["%{library} · Open library connection settings", "%{library} · 打开书库连接设置"],
+  offlineConnection: ["%{library} · Offline · Open library connection settings", "%{library} · 离线 · 打开书库连接设置"],
+  webConnectionHint: ["To use another library, open its address in your browser.", "要切换书库，请在浏览器中打开另一个书库的网址。"],
   collections: ["Categories", "分类"], shelfName: ["Category name", "分类名称"], newShelf: ["New category", "新建分类"], createShelf: ["Create category", "创建分类"],
   deleteShelf: ["Delete category", "删除分类"], deleteShelfHint: ["Books keep their folders and other categories.", "书籍会保留原有文件夹和其他分类。"],
   addToShelf: ["Add category", "添加分类"], removeFromShelf: ["Remove category", "移除此分类"],
@@ -44,7 +58,7 @@ const words = {
   firstAccount: ["Create the first administrator account for this library.", "为这个书库创建第一个管理员账号。"],
   loginHint: ["Sign in to open your library.", "登录后即可打开你的书库。"],
   localHint: ["Books and notes are stored on this device.", "书籍和笔记保存在这台设备上。"],
-  remoteHint: ["Connect to your Lampbean server to read its books on this device.", "连接 Lampbean 服务端，在这台设备上阅读服务端的藏书。"],
+  remoteHint: ["Connect to your Lampbean server to read its books on this device.", "连接灯豆阅读服务端，在这台设备上阅读服务端的藏书。"],
   admin: ["Administrator", "管理员"], member: ["Reader", "读者"], newAccount: ["Add reader", "添加读者"],
   collected: ["All books", "全部藏书"], oneBook: ["1 book", "1 本书"], manyBooks: ["%{n} books", "%{n} 本书"],
   search: ["Search", "搜索"], findBook: ["Title, author or format", "书名、作者或格式"], fullText: ["Full text", "全文搜索"],
@@ -85,7 +99,7 @@ const words = {
   openLibrary: ["Open library", "打开书架"], copyJson: ["Copy JSON", "复制 JSON"], signOutHint: ["Signed out", "已退出登录"],
   uploading: ["Import in progress", "正在导入"], sections: ["%{n} sections", "%{n} 节"], pages: ["%{n} pages", "%{n} 页"],
   unavailable: ["File unavailable. Use Choose files to select it again.", "文件暂不可用，请重新选择文件。"],
-  returnLibrary: ["Back to shelf", "返回书架"], syncAt: ["Updated %{time}", "%{time} 已刷新"], libraryName: ["Personal library", "个人书库"]
+  returnLibrary: ["Back to shelf", "返回书架"], syncAt: ["Updated %{time}", "%{time} 已刷新"]
 } as const;
 
 export type Word = keyof typeof words;

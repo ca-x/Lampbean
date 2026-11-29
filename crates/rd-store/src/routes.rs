@@ -91,7 +91,7 @@ pub fn router() -> Router<Store> {
             "/collections/{id}/docs/{doc_id}",
             put(collections::add_one).delete(collections::remove_one),
         )
-        .route("/docs", get(library::list))
+        .route("/docs", get(library::list).delete(library::remove_many))
         .route(
             "/docs/{id}",
             get(library::detail)

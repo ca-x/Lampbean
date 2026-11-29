@@ -14,16 +14,35 @@ const core={
 test("phone, pad and desktop keep the library navigable as the window resizes",async()=>{
   const app=await open("./App.tsx",{platform:"web",modules:{"nsh":{"UrlScheme.url":origin+"/"}},locale:"en",width:390,height:844,network:core});
   await app.waitFor("id:bottom-navigation");
+  expect(app.shows("id:sidebar-connection")).toBe(false);
   await app.waitFor("id:book-b1");
   await app.setViewport(820,1024);
   await app.waitFor("id:side-navigation");
   expect(app.count("id:bottom-navigation")).toBe(0);
+  expect(app.shows("text:"+origin)).toBe(false);
+  await app.press("label:Server library · Open library connection settings");
+  await app.waitFor("text:"+origin);
+  await app.waitFor("To use another library, open its address in your browser.");
+  await app.press("id:nav-shelf");
   await app.setViewport(1200,780);
   await app.press("List");
   await app.type("id:shelf-search","unmatched");
   await app.waitFor("No matches");
   await app.press("Clear");
   await app.waitFor("id:book-b1");
+});
+
+test("the local web library opens its connection settings in Chinese and keeps the same shelf",async()=>{
+  const app=await open("./App.tsx",{platform:"web",locale:"zh-CN",width:1140,height:760,
+    modules:{nsh:{"UrlScheme.url":origin+"/"}},network:{...core,[origin+"/api/v1/status"]:{body:{mode:"local",registered:true}}}});
+  await app.waitFor("text:灯豆阅读");
+  await app.waitFor("label:本机书库 · 打开书库连接设置");
+  expect(app.shows("text:"+origin)).toBe(false);
+  await app.press("id:sidebar-connection");
+  await app.waitFor("书籍和笔记保存在这台设备上。");
+  await app.waitFor("text:"+origin);
+  await app.press("id:nav-shelf");await app.waitFor("id:book-b1");
+  expect(app.openedUrls()).toEqual([]);
 });
 
 test("Chinese empty shelf imports real sample endpoint and opens the same-origin reader",async()=>{
@@ -101,7 +120,7 @@ test("only a selected origin can receive native credentials and reader handoffs"
 });
 
 test("a saved shelf survives transport failures at status, profile and document loading",async()=>{
-  const options={platform:"web" as const,locale:"en",modules:{nsh:{"UrlScheme.url":origin+"/"}}};
+  const options={platform:"web" as const,locale:"en",width:1180,height:760,modules:{nsh:{"UrlScheme.url":origin+"/"}}};
   const online=await open("./App.tsx",{...options,network:core});
   await online.waitFor("id:book-b1");
   await online.waitUntil(()=>JSON.stringify(online.storage()).includes("A field notebook"));
@@ -109,6 +128,8 @@ test("a saved shelf survives transport failures at status, profile and document 
   for (const network of [{},{[statusUrl]:core[statusUrl]},{[statusUrl]:core[statusUrl],[meUrl]:core[meUrl]}]) {
     const app=await open("./App.tsx",{...options,network,storage});
     await app.waitFor("Offline · Saved bookshelf");await app.waitFor("id:book-b1");
+    await app.press("label:Server library · Offline · Open library connection settings");
+    await app.waitFor("text:"+origin);await app.press("id:nav-shelf");await app.waitFor("id:book-b1");
   }
 });
 

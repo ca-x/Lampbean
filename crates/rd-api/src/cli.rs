@@ -3,8 +3,8 @@ use anyhow::{Context, Result, bail};
 use clap::Parser;
 use directories::ProjectDirs;
 use rd_store::{Mode, Store};
-use std::{net::SocketAddr, path::PathBuf};
-use tokio::net::TcpListener;
+use std::{env, net::SocketAddr, path::PathBuf};
+use tokio::{io::AsyncReadExt, net::TcpListener};
 
 #[derive(Parser)]
 #[command(version, about = "Lampbean personal document reader")]
@@ -52,6 +52,9 @@ pub async fn run(mode: Mode) -> Result<()> {
         .await
         .context("binding reader listener")?;
     let store = Store::open(&root, mode).await?;
+    if !local {
+        provision_first_admin(&store).await?;
+    }
     let bootstrap = store.local_token().map(str::to_owned);
     let app = crate::application(store, u64::from(opts.cache_mib) * 1024 * 1024).await?;
     let host = listener.local_addr()?;
@@ -68,6 +71,58 @@ pub async fn run(mode: Mode) -> Result<()> {
     .await?;
     Ok(())
 }
+
+async fn provision_first_admin(store: &Store) -> Result<()> {
+    const USERNAME: &str = "LAMPBEAN_ADMIN_USERNAME";
+    const PASSWORD: &str = "LAMPBEAN_ADMIN_PASSWORD";
+    const PASSWORD_FILE: &str = "LAMPBEAN_ADMIN_PASSWORD_FILE";
+
+    if store.status().await?.registered {
+        return Ok(());
+    }
+    let setting = |key| env::var_os(key).filter(|value| !value.is_empty());
+    let username = setting(USERNAME);
+    let password = setting(PASSWORD);
+    let file = setting(PASSWORD_FILE);
+    if username.is_none() && password.is_none() && file.is_none() {
+        return Ok(());
+    }
+    let username = username
+        .with_context(|| format!("set {USERNAME} to provision the first administrator"))?
+        .into_string()
+        .map_err(|_| anyhow::anyhow!("{USERNAME} must be UTF-8"))?;
+    let password = match (password, file) {
+        (Some(value), None) => value
+            .into_string()
+            .map_err(|_| anyhow::anyhow!("{PASSWORD} must be UTF-8"))?,
+        (None, Some(path)) => {
+            let file = tokio::fs::File::open(path)
+                .await
+                .with_context(|| format!("could not open {PASSWORD_FILE}"))?;
+            let mut value = String::new();
+            // The credential permits 1024 bytes, plus one optional LF or CRLF.
+            // Read one extra byte so an oversized file always fails validation.
+            file.take(1027)
+                .read_to_string(&mut value)
+                .await
+                .with_context(|| format!("could not read a UTF-8 secret from {PASSWORD_FILE}"))?;
+            if value.ends_with('\n') {
+                value.pop();
+                if value.ends_with('\r') {
+                    value.pop();
+                }
+            }
+            value
+        }
+        _ => bail!("set exactly one of {PASSWORD} and {PASSWORD_FILE} with {USERNAME}"),
+    };
+    store
+        .bootstrap_admin(&username, password)
+        .await
+        .context("could not provision the first administrator from LAMPBEAN_ADMIN_USERNAME and the configured password")?;
+    Ok(())
+}
+
 async fn shutdown() {
     #[cfg(unix)]
     if let Ok(mut term) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())

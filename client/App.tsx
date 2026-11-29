@@ -91,7 +91,7 @@ function DesktopCommands() {
     effect(() => {
       const items = menuItems();
       Menu.setApplicationMenu([
-        {label: "Lampbean", submenu: [{role: "about"}, {role: "quit"}]},
+        {label: tr("appName"), submenu: [{role: "about"}, {role: "quit"}]},
         ...groups.map(group => ({label: tr(group), submenu: items[group]}))
       ]);
     });
@@ -105,4 +105,4 @@ function DesktopCommands() {
   </View>;
 }
 
-mount(() => <Window id="main" title="Lampbean">{DesktopCommands}</Window>);
+mount(() => <Window id="main" title={tr("appName")}>{DesktopCommands}</Window>);

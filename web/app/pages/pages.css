@@ -1,0 +1,50 @@
+.lb-page { width: min(100%, 64rem); min-width: 0; margin-inline:auto; display:grid; align-content:start; gap:1.5rem; color:var(--ink); font-size:14px; }
+.lb-page h1,.lb-page h2,.lb-page h3,.lb-page p,.lb-dialog h2,.lb-dialog p { margin:0; }
+.lb-page h1 { font-family:var(--display,inherit); font-size:clamp(1.65rem, 3vw, 2.15rem); line-height:1.2; font-weight:600; }
+.lb-page h2,.lb-dialog h2 { font-size:1.2rem; font-weight:600; line-height:1.35; }
+.lb-page h3 { font-size:1rem; font-weight:600; }
+.lb-page .lb-header,.lb-row,.lb-actions {display:flex;align-items:center;flex-wrap:wrap;gap:.65rem;}
+.lb-page .lb-header,.lb-between {justify-content:space-between;}
+.lb-page a { color:var(--brand); text-underline-offset:.16em; }
+.lb-section {display:grid;min-width:0;align-content:start;gap:.85rem;}
+.lb-surface {background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:clamp(14px,2vw,22px);}
+.lb-lines {list-style:none;margin:0;padding:0;}
+.lb-lines>li {padding:.85rem 0;border-bottom:1px solid var(--line);}
+.lb-lines>li:last-child {border-bottom:0;}
+.lb-subtle,.lb-page small,.lb-dialog small {color:var(--muted);font-size:14px;}
+.lb-row-text {min-width:0;flex:1 1 10rem;overflow-wrap:anywhere;}
+.lb-row-text strong {font-weight:600;}
+.lb-actions {justify-content:flex-end;}
+.lb-field {display:grid;gap:.35rem;min-width:0;align-content:start;}
+.lb-grid {display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr)); align-items:start;}
+.lb-page input:not([type=checkbox]),.lb-page textarea,.lb-dialog input:not([type=checkbox]),.lb-dialog textarea {max-width:100%;min-width:0;}
+.lb-dialog {display:grid;gap:1rem;padding:1.35rem;background:var(--panel);color:var(--ink);width:min(31rem,calc(100vw - 2rem));max-height:85dvh;overflow:auto;}
+.lb-form {display:grid;gap:.85rem;}
+.lb-feedback {display:flex;align-items:center;gap:.65rem;flex-wrap:wrap;border-inline-start:3px solid currentColor;padding:.55rem .8rem;overflow-wrap:anywhere;}
+.lb-notice {color:var(--brand);}
+.lb-empty {padding:1.35rem 0;color:var(--muted);}
+.lb-page :focus-visible,.lb-dialog :focus-visible {outline:2px solid var(--brand);outline-offset:3px;}
+.lb-tabs {display:flex;flex-wrap:wrap;gap:.4rem;}
+.lb-tools {display:flex;align-items:end;gap:.75rem;flex-wrap:wrap;}
+.lb-tools .lb-search {min-width:min(100%,15rem);flex:1;}
+.lb-notes li {display:grid;gap:.6rem;}
+.lb-notes h2 {font-family:var(--display,inherit);}
+.lb-notes blockquote {border-inline-start:3px solid var(--line);margin:0;padding:.25rem .85rem;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere;}
+.lb-note-text {white-space:pre-wrap;overflow-wrap:anywhere;}
+.lb-metrics {display:flex;flex-wrap:wrap;gap:.8rem 2rem;}
+.lb-metrics>div {display:grid;gap:.2rem;}
+.lb-metrics strong {font-size:1.45rem;line-height:1.3;font-variant-numeric:tabular-nums;font-weight:600;}
+.lb-chart {display:flex;align-items:flex-end;gap:clamp(2px,.6vw,7px);height:8.5rem;border-bottom:1px solid var(--line);margin-top:.85rem;}
+.lb-chart>span {flex:1;min-width:0;background:var(--brand);border-radius:3px 3px 0 0;min-height:2px;}
+.lb-chart>span[data-empty=true] {background:var(--line);}
+.lb-axis {display:flex;justify-content:space-between;color:var(--muted);font-variant-numeric:tabular-nums;}
+.lb-page progress {display:block;width:100%;accent-color:var(--brand);height:.55rem;}
+.lb-table {overflow-x:auto;max-width:100%;font-variant-numeric:tabular-nums;}
+.lb-page .lb-connection {overflow-wrap:anywhere;scroll-margin-top:1rem;}
+.lb-page .lb-connection:focus {outline:2px solid var(--brand);outline-offset:3px;}
+@media(max-width:600px) {.lb-page{gap:1.1rem}.lb-dialog{padding:1rem}.lb-actions{justify-content:flex-start}.lb-table th,.lb-table td{padding-inline:.45rem;}}
+@media(pointer:coarse),(max-width:960px) {
+  .lb-page button:not([data-kumo-component=Switch]),.lb-dialog button:not([data-kumo-component=Switch]),.lb-page input:not([type=checkbox]),.lb-dialog input:not([type=checkbox]) {min-height:44px;}
+  :is(.lb-page,.lb-dialog) [data-kumo-component=Switch]::after {content:"";position:absolute;inset:-12px -5px;}
+  .lb-links a {display:inline-flex;align-items:center;min-height:44px;}
+}

@@ -37,6 +37,7 @@ case "$target" in
   linux)
     pkg-config --exists webkitgtk-6.0 || { echo 'Install the WebKitGTK 6.0 development files to build the embedded reader.' >&2; exit 1; }
     "$cli" package "$client" --target linux --out "$out" "$@"
+    python3 "$client/scripts/desktop_names.py" linux "$out"
     install -m644 "$out/Lampbean.tar.gz" "$dist/Lampbean-$version-linux-$(uname -m).tar.gz"
     if command -v makepkg >/dev/null && [ "$(uname -m)" = x86_64 ]; then
       stage=$(mktemp -d "$client/.nsh/arch.XXXXXX")
@@ -51,8 +52,8 @@ case "$target" in
       case "$arg" in --abi|--abi=*) has_abi=true ;; esac
     done
     if [ "$has_abi" = false ]; then set -- --abi arm64-v8a,x86_64 "$@"; fi
-    "$cli" package "$client" --target android --out "$out" "$@"
-    apk="$out/Lampbean.apk"
+    "$cli" package "$client" --target android --out "$out" "$@" --name @string/app_name
+    apk="$out/@string/app_name.apk"
     abis=$(python3 - "$apk" <<'PY'
 import sys, zipfile
 with zipfile.ZipFile(sys.argv[1]) as apk:
@@ -63,6 +64,7 @@ PY
     ;;
   windows)
     "$cli" package "$client" --target windows --out "$out" "$@"
+    python3 "$client/scripts/desktop_names.py" windows "$out"
     install -m644 "$out/Lampbean.zip" "$dist/Lampbean-$version-windows-x86_64.zip"
     ;;
   ios|ios-simulator|macos)

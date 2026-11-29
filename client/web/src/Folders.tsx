@@ -1,4 +1,4 @@
-import { batch, cleanup, computed, effect, Scroll, signal, Text, untracked, View } from "nsh";
+import { batch, cleanup, computed, effect, Scroll, signal, Text, token, untracked, View } from "nsh";
 import { Button, Select } from "nsh/base";
 import type { Schemas } from "./generated-api";
 import type { Book, Connection } from "./model";
@@ -6,7 +6,7 @@ import * as s from "./service";
 import * as cache from "./shelf-cache";
 import { ft } from "./folder-strings";
 import { language, tr } from "./strings";
-import { Action, Field, Muted, Row, SelectFace, touchLayout } from "./ui";
+import { Action, Field, menuEdge, menuSurface, Muted, Row, SelectFace, touchLayout } from "./ui";
 
 type Folder = Schemas["Folder"];
 const root = "root", all = "all";
@@ -122,9 +122,12 @@ function FolderPicker(p: {browser:Browser; value:string; change:(id:string)=>voi
     onChange={e => { if (e.value !== null) p.change(e.value); }}
     searchable={items().length > 7} searchPlaceholder={ft("search")} searchAccessibilityLabel={ft("search")}
     style={{minWidth:0,maxWidth:p.compact?220:undefined,flexShrink:1}}
-    popupStyle={{minWidth:240}} popupClass="rounded-lg border border-border bg-popover p-1"
+    popupStyle={menuSurface(240)} popupStartingStyle={menuEdge()} popupEndingStyle={menuEdge()}
     itemClass="justify-center rounded-md px-3 py-2 text-popover-foreground hover:bg-muted focus:bg-muted selected:bg-accent"
     itemStyle={{minHeight:touchLayout()?44:36}}
+    renderItem={entry=><View class="flex-row items-center gap-2" style={{paddingLeft:Math.min(4,Math.max(0,(p.browser.paths().find(f=>f.value===entry.value)?.trail.length??1)-1))*8}}>
+      <FolderMark/><Text class="flex-1 text-sm text-popover-foreground" style={{minWidth:0}}>{entry.title}</Text>
+    </View>}
     trigger={<SelectFace label={title()}/>} />;
 }
 
@@ -134,9 +137,12 @@ export function FolderChoice(p: {browser:Browser}) {
 }
 
 function FolderMark() {
-  return <View accessible={false} style={{width:18,height:15}}>
-    <View class="absolute rounded-sm bg-ring" style={{left:1,top:1,width:8,height:6}}/>
-    <View class="absolute rounded-sm border border-ring bg-accent" style={{left:0,top:4,width:18,height:11}}/>
+  return <View accessible={false} style={{width:21,height:18}}>
+    <View class="absolute rounded-sm bg-ring" style={{left:1,top:2,width:9,height:7}}/>
+    <View class="absolute rounded-sm bg-ring" style={{left:1,top:5,width:19,height:11}}/>
+    <View class="absolute rounded-sm bg-card" style={{left:3,top:6,width:15,height:10}}/>
+    <View class="absolute rounded-sm border border-ring bg-folder-paper"
+      style={{left:0,top:8,width:20,height:9,boxShadow:[{x:0,y:1,blur:2,color:token("ambient-shadow")}]}}/>
   </View>;
 }
 export function FolderNavigation(p: {browser:Browser}) {
@@ -157,7 +163,7 @@ export function FolderNavigation(p: {browser:Browser}) {
             accessibilityLabel={ft("open")+" · "+folder().name}
             class="justify-center rounded-sm px-1 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
             style={{minWidth:touchLayout()?44:34,minHeight:touchLayout()?44:34,maxWidth:200}}>
-            <Text class="text-sm text-foreground" style={{numberOfLines:1}}>{folder().name}</Text>
+            <Text class="text-sm" classList={{"font-semibold text-foreground":folder().id===b.scope(),"text-muted-foreground":folder().id!==b.scope()}} style={{numberOfLines:1}}>{folder().name}</Text>
           </Button>
         </View>}</Each>
       </Scroll>
@@ -165,7 +171,7 @@ export function FolderNavigation(p: {browser:Browser}) {
     <If when={b.children().length}><Scroll horizontal scrollbar={false} contentClass="flex-row items-center gap-2" style={{height:touchLayout()?44:36}}>
       <Each of={b.children()} key={folder=>folder.id}>{folder=><Button testID={"open-folder-"+folder().id}
         accessibilityLabel={ft("open")+" · "+folder().name} onPress={()=>b.select(folder().id)}
-        class="flex-row items-center justify-start gap-2 rounded-md bg-muted px-3 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+        class="flex-row items-center justify-start gap-2 rounded-lg border border-border bg-card px-3 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring motion-safe:transition-transform duration-100 motion-safe:active:scale-[0.98]"
         style={{minHeight:touchLayout()?44:34,maxWidth:224}}>
         <FolderMark/><Text class="text-sm font-medium text-foreground" style={{numberOfLines:1,flexShrink:1}}>{folder().name}</Text>
       </Button>}</Each>

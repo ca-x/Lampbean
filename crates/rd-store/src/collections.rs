@@ -17,6 +17,7 @@ use crate::{
         collection_documents as members, collections, documents, store_collections as visible,
         store_documents,
     },
+    library::{BookSelection, MAX_SELECTION},
     new_id,
     routes::Body,
 };
@@ -151,10 +152,6 @@ pub(super) async fn books(
     tx.commit().await?;
     Ok(Json(rows.into_iter().map(Into::into).collect()))
 }
-#[derive(Deserialize)]
-pub(super) struct Selection {
-    doc_ids: Vec<String>,
-}
 #[derive(PartialEq)]
 enum Membership {
     Add,
@@ -167,7 +164,7 @@ async fn change(
     selection: Vec<String>,
     op: Membership,
 ) -> Result<StatusCode> {
-    if selection.len() > 256 {
+    if selection.len() > MAX_SELECTION {
         return Err(ApiError::bad("at most 256 books per selection"));
     }
     let tx = store.write().await?;
@@ -231,7 +228,7 @@ pub(super) async fn add_books(
     user: User,
     State(store): State<Store>,
     Path(id): Path<String>,
-    Body(input): Body<Selection>,
+    Body(input): Body<BookSelection>,
 ) -> Result<StatusCode> {
     change(&store, &user.id, &id, input.doc_ids, Membership::Add).await
 }
@@ -239,7 +236,7 @@ pub(super) async fn remove_books(
     user: User,
     State(store): State<Store>,
     Path(id): Path<String>,
-    Body(input): Body<Selection>,
+    Body(input): Body<BookSelection>,
 ) -> Result<StatusCode> {
     change(&store, &user.id, &id, input.doc_ids, Membership::Remove).await
 }

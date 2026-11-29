@@ -63,6 +63,9 @@ def operations(doc):
             actual = {p["name"] for p in params if p["in"] == "path" and p.get("required")}
             if expected != actual or not op.get("responses"):
                 raise ValueError(f"missing path parameter or response on {name}")
+            no_content = op["responses"].get("204")
+            if no_content and resolve(doc, no_content).get("content"):
+                raise ValueError(f"204 response on {name} must have an empty body")
             for requirement in op.get("security", doc.get("security", [])):
                 if requirement.keys() - doc["components"]["securitySchemes"].keys():
                     raise ValueError(f"unknown credential scheme on {name}")

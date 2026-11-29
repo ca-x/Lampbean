@@ -1857,7 +1857,7 @@ dependencies = [
 
 [[package]]
 name = "lampbean-native"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nsh-core",
  "rd-api",
@@ -2867,7 +2867,7 @@ dependencies = [
 
 [[package]]
 name = "rd-api"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -2910,7 +2910,7 @@ dependencies = [
 
 [[package]]
 name = "rd-format"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "blake3",
@@ -2936,7 +2936,7 @@ dependencies = [
 
 [[package]]
 name = "rd-store"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "argon2",
  "axum",

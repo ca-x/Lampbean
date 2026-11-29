@@ -157,7 +157,8 @@ pub async fn start(store: &Store, svc: &Services) -> anyhow::Result<()> {
         .truncate(false)
         .open(store.root().join("worker.lock"))?;
     if let Err(e) = fs2::FileExt::try_lock_exclusive(&lock) {
-        if e.kind() == std::io::ErrorKind::WouldBlock {
+        // Another server can serve requests while the lock holder runs OCR.
+        if e.raw_os_error() == fs2::lock_contended_error().raw_os_error() {
             return Ok(());
         }
         return Err(e.into());

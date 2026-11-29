@@ -6,6 +6,107 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 
 #[tokio::test]
+async fn bulk_trash_validates_the_entire_selection_and_publishes_each_delete_once() {
+    let root = TempDir::new().unwrap();
+    let a = Api::new(Store::open(root.path(), Mode::Server).await.unwrap());
+    let b = Api::new(Store::open(root.path(), Mode::Server).await.unwrap());
+    let owner = a.register("owner").await;
+    let token = text(&owner, "token");
+    let owner_id = text(&owner["user"], "id");
+    let other = a.member(token, "other").await;
+    let first = a.store.import(owner_id, book("first", 14)).await.unwrap();
+    let second = a.store.import(owner_id, book("second", 9)).await.unwrap();
+    let foreign = a
+        .store
+        .import(text(&other["user"], "id"), book("first", 14))
+        .await
+        .unwrap();
+    let cursor = a.store.pull(owner_id, 0, 100).await.unwrap().cursor;
+    let batch = json!({"doc_ids":[second.id, first.id, first.id]});
+
+    let key = a
+        .post("/keys", token, json!({"name":"reader","scope":"read"}))
+        .await;
+    for (auth, status) in [("", S::UNAUTHORIZED), (text(&key, "token"), S::FORBIDDEN)] {
+        a.call("DELETE", "/docs", auth, batch.clone())
+            .await
+            .expect(status);
+    }
+    for (body, status) in [
+        (json!({}), S::UNPROCESSABLE_ENTITY),
+        (json!({"doc_ids":"book"}), S::UNPROCESSABLE_ENTITY),
+        (json!({"doc_ids":[]}), S::BAD_REQUEST),
+        (json!({"doc_ids":vec![&first.id; 257]}), S::BAD_REQUEST),
+        (json!({"doc_ids":[first.id, ""]}), S::BAD_REQUEST),
+        (json!({"doc_ids":[first.id, "missing"]}), S::NOT_FOUND),
+        (json!({"doc_ids":[first.id, foreign.id]}), S::NOT_FOUND),
+    ] {
+        a.call("DELETE", "/docs", token, body).await.expect(status);
+    }
+    // Fail the second update after the first document and its sync entry were written.
+    sqlx::raw_sql(
+        "CREATE TRIGGER fail_second_trash BEFORE UPDATE OF deleted_at ON documents
+        WHEN NEW.deleted_at IS NOT NULL AND EXISTS (
+            SELECT 1 FROM documents WHERE user_id = NEW.user_id AND deleted_at IS NOT NULL
+        ) BEGIN SELECT RAISE(ABORT, 'simulated write failure'); END;",
+    )
+    .execute(a.store.pool())
+    .await
+    .unwrap();
+    a.call("DELETE", "/docs", token, batch.clone())
+        .await
+        .expect(S::INTERNAL_SERVER_ERROR);
+    sqlx::query("DROP TRIGGER fail_second_trash")
+        .execute(a.store.pool())
+        .await
+        .unwrap();
+    assert!(
+        a.store
+            .pull(owner_id, cursor, 100)
+            .await
+            .unwrap()
+            .changes
+            .is_empty()
+    );
+    assert_eq!(a.get("/trash", token).await, json!([]));
+
+    let (one, two) = tokio::join!(
+        a.call("DELETE", "/docs", token, batch.clone()),
+        b.call("DELETE", "/docs", token, batch.clone()),
+    );
+    let (success, repeated) = if one.status.is_success() {
+        (one, two)
+    } else {
+        (two, one)
+    };
+    assert!(success.expect(S::NO_CONTENT).text.is_empty());
+    repeated.expect(S::NOT_FOUND);
+    let changes = a.store.pull(owner_id, cursor, 100).await.unwrap().changes;
+    assert_eq!(changes.len(), 2);
+    assert!(changes.iter().all(|c| c.op == rd_store::ChangeOp::Delete));
+    assert_ne!(changes[0].doc_id, changes[1].doc_id);
+    assert_eq!(a.get("/docs", token).await, json!([]));
+    assert_eq!(
+        a.get("/docs", text(&other, "token")).await[0]["id"],
+        foreign.id
+    );
+    a.post(&format!("/trash/{}/restore", first.id), token, Value::Null)
+        .await;
+    a.call("DELETE", "/docs", token, batch)
+        .await
+        .expect(S::NOT_FOUND);
+    assert!(a.store.document(owner_id, &first.id).await.is_ok());
+    a.call(
+        "DELETE",
+        "/docs",
+        token,
+        json!({"doc_ids":vec![&first.id; 256]}),
+    )
+    .await
+    .expect(S::NO_CONTENT);
+}
+
+#[tokio::test]
 async fn owner_scoping_applies_to_every_domain_and_admin_data() {
     let root = TempDir::new().unwrap();
     let api = Api::new(Store::open(root.path(), Mode::Server).await.unwrap());

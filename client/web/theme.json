@@ -30,7 +30,16 @@
       "walnut-back": "#EEE8E2",
       "metal-back": "#E9ECEA",
       "glass-back": "#DFEBE9",
-      "enamel-back": "#E7EBE3"
+      "enamel-back": "#E7EBE3",
+      "floating": "#FFFCF4ED",
+      "floating-edge": "#D8CDB9",
+      "ambient-shadow": "#331F121C",
+      "contact-shadow": "#33241433",
+      "paper-edge": "#FFFFFFBF",
+      "ink-label": "#21303DEB",
+      "ink-label-text": "#FFF9E9",
+      "track": "#EAE4D8",
+      "folder-paper": "#F2D69A"
     },
     "dark": {
       "background": "#191F28",
@@ -59,7 +68,16 @@
       "walnut-back": "#2C292A",
       "metal-back": "#293033",
       "glass-back": "#263738",
-      "enamel-back": "#28332F"
+      "enamel-back": "#28332F",
+      "floating": "#28313FF5",
+      "floating-edge": "#50545B",
+      "ambient-shadow": "#070B1466",
+      "contact-shadow": "#02050A80",
+      "paper-edge": "#DED4BB42",
+      "ink-label": "#19232FEC",
+      "ink-label-text": "#FFF2CE",
+      "track": "#343B43",
+      "folder-paper": "#9C713D"
     }
   }
 }

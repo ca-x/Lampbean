@@ -103,6 +103,8 @@ pub(crate) async fn import(
                 .map_err(ApiError::internal)?;
             serde_json::to_writer(&manifest, &p).map_err(ApiError::internal)?;
             manifest.sync_all().map_err(ApiError::internal)?;
+            // Windows requires all children of a directory to be closed before renaming it.
+            drop(manifest);
             std::fs::rename(stage.path(), &dir).map_err(ApiError::internal)?;
             p
         };

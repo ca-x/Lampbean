@@ -1,8 +1,8 @@
-# Lampbean · 灯豆阅读器
+# 灯豆阅读 · Lampbean
 
 [English](README.en.md)
 
-Lampbean 是一款可以自托管的个人文档阅读器。用它打开自己的 PDF、EPUB 和漫画，在原文上划线，切换设备时继续阅读。桌面、手机和平板客户端都包含本地 Rust 服务，第一次启动即可建立自己的离线书库。要在几台设备上读同一本书，可以在「设置 → 书库连接」登录同一个服务端账号。
+灯豆阅读是一款可以自托管的个人文档阅读器。用它打开自己的 PDF、EPUB 和漫画，在原文上划线，切换设备时继续阅读。桌面、手机和平板客户端都包含本地 Rust 服务，第一次启动即可建立自己的离线书库。要在几台设备上读同一本书，可以在「设置 → 书库连接」登录同一个服务端账号。浏览器可以直接打开服务器上的书架、笔记和阅读统计。
 
 ![摆着三本随附样书的中文浅橡木书架](docs/screenshots/shelf-desktop-zh.png)
 
@@ -11,12 +11,12 @@ Lampbean 是一款可以自托管的个人文档阅读器。用它打开自己�
 从 [GitHub Releases](https://github.com/ca-x/Lampbean/releases/latest) 下载桌面端、Android APK、Apple 移动端构建和命令行包。自托管时可以直接运行官方镜像。
 
 ```sh
-docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/lampbean:0.1.0
+docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/lampbean:0.2.0
 ```
 
 | 使用方式 | 第一次打开 |
 | --- | --- |
-| 桌面或移动客户端 | 启动 Lampbean，选择「导入书籍」或「导入示例书」。本机书库保存在应用数据目录。 |
+| 桌面或移动客户端 | 启动灯豆阅读，选择「导入书籍」或「导入示例书」。本机书库保存在应用数据目录。 |
 | 用浏览器打开本机书库 | 运行 `rd-local`，打开终端打印的一次性链接。程序默认只监听本机随机端口。 |
 | 自托管多人书库 | 运行 `rd-server --data-dir ./library`，访问 `http://localhost:8080` 创建首个管理员。其他设备填写这台服务器的地址。 |
 | Docker | 在本仓库运行 `docker compose up --build -d`。Compose 把数据库和原文件保存在命名卷中。 |
@@ -24,12 +24,26 @@ docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/l
 也可以直接加载打包好的镜像，然后创建数据卷并启动服务。
 
 ```sh
-gzip -dc dist/docker/lampbean-0.1.0-linux-amd64.tar.gz | docker load
+gzip -dc dist/docker/lampbean-0.2.0-linux-amd64.tar.gz | docker load
 docker run -d --name lampbean -p 8080:8080 \
-  -v lampbean-data:/data lampbean:0.1.0
+  -v lampbean-data:/data lampbean:0.2.0
 ```
 
-第一次注册会创建管理员，后续成员可通过管理员创建的账号或邀请加入。公网部署时由反向代理提供 HTTPS。移动设备填写服务器可达的域名或局域网地址。切回「本机书库」可继续使用原有的本地书籍和笔记，切换连接不会搬移两边的文件。
+### 初始化服务端
+
+空书库第一次打开时会进入 `/setup` 设置向导。创建管理员后，其他人通过独立的 `/login` 页面登录。管理员可以创建成员账号或发放一次性邀请码。
+
+自动部署也可以在第一次启动前指定管理员。将初始密码写入只有服务进程可读的 UTF-8 文件，然后运行以下命令。
+
+```sh
+LAMPBEAN_ADMIN_USERNAME=admin \
+LAMPBEAN_ADMIN_PASSWORD_FILE="$PWD/admin-password" \
+  rd-server --data-dir ./library
+```
+
+密码也可通过 `LAMPBEAN_ADMIN_PASSWORD` 传入，两种密码来源任选其一。已初始化的书库使用数据库里的账号，修改初始化变量不会重置密码。用容器部署时，可将密码文件只读挂载到 `/run/secrets/lampbean-admin`，将该容器内路径传给 `LAMPBEAN_ADMIN_PASSWORD_FILE`。
+
+公网部署时由反向代理提供 HTTPS。手机和平板填写所在网络可以访问的服务器地址。点击客户端侧栏的书库连接状态可以查看地址，切回「本机书库」可继续使用这台设备原有的书籍和笔记。
 
 ## 书架和阅读
 
@@ -38,8 +52,9 @@ docker run -d --name lampbean -p 8080:8080 \
 - 导入 PDF、EPUB、TXT、Markdown、FB2、图片和 CBZ。桌面或服务端安装相应转换器后还可导入 DjVu、MOBI 和 AZW3。原文件按 BLAKE3 去重，每个账号分别保存书籍、笔记和进度。
 - PDF 保留原版式和可选文字层，支持缩放、双页、自动裁边、分栏、对比度和实验性文字重排。扫描页识别后也可选词。EPUB 可以修改字体、字号、段间距、行距、页边距、对齐和书写方向。
 - 选中文字后划线或写想法，加入书签，从目录或搜索结果跳到原文。单书与全库笔记均可导出。阅读工具中的「保存以供离线阅读」会把内容保存到当前浏览器；在同一账号重新联网后重放待提交的修改。浏览器的离线能力需要 HTTPS 或 localhost。
+- 阅读正文默认收起工具栏。点击中间三分之一可呼出目录、进度和排版设置，顶部书签可以直接保存当前位置。用书架上的阅读状态可以筛选未读、在读、读到一半和读完的书。
 - 手机使用底部导航；平板以侧栏和更宽的阅读区域利用屏幕空间，横屏可看双页。桌面支持键盘翻页、查找和拖入文件。界面语言可在设置中切换。
-- 在服务端的 `/transfer` 打开一张临时二维码。用另一台设备扫码、检查请求设备并授权后，发送端即可分块上传。独立模式在「传书」中主动开启十分钟接收，发送方通过本机 Lampbean 校验配对证书。已登录同一服务端的设备也可扫描阅读工具中的书籍二维码继续阅读。
+- 在服务端的 `/transfer` 打开一张临时二维码。用另一台设备扫码、检查请求设备并授权后，发送端即可分块上传。独立模式在「传书」中主动开启十分钟接收，发送方通过本机的灯豆阅读校验配对证书。已登录同一服务端的设备也可扫描阅读工具中的书籍二维码继续阅读。
 
 ![同一书封下的五种层板局部，从左到右为浅橡木、胡桃木、哑光钢、磨砂玻璃和馆藏绿漆](docs/screenshots/shelf-finishes.png)
 
@@ -48,13 +63,26 @@ docker run -d --name lampbean -p 8080:8080 \
 | ![平板尺寸的中文书架](docs/screenshots/shelf-tablet-zh.png) | ![手机尺寸的中文阅读页](docs/screenshots/reader-phone-zh.png) |
 
 <details>
-<summary>查看 Android 客户端在手机和平板上的书架</summary>
+<summary>Android 原生书架的手机和平板布局（v0.2.0，Android 15 模拟器）</summary>
 
 ![同一 APK 在 Android 手机和平板模拟器中运行，手机使用底栏，平板使用侧栏](docs/screenshots/shelf-android.png)
+
+[手机原图](docs/screenshots/android-phone-zh.png) · [平板原图](docs/screenshots/android-pad-zh.png)
 
 </details>
 
 ![打开目录的英文 EPUB 阅读页](docs/screenshots/reader-en.png)
+
+<details>
+<summary>查看独立登录页与书架上的章节目录</summary>
+
+| 登录自托管书库 | 从书籍详情跳到某一章 |
+| --- | --- |
+| ![简体中文登录表单与三本随附样书](docs/screenshots/login-zh.png) | ![英文书籍详情，目录标出当前章节](docs/screenshots/book-contents-en.png) |
+
+</details>
+
+完整需求及各项实现进度见[阅读功能清单](docs/reading-features.md)。
 
 ## 数据和运行参数
 
@@ -69,7 +97,7 @@ docker run -d --name lampbean -p 8080:8080 \
 
 备份整个书库时先退出使用该目录的进程，再复制整个数据目录。书籍上传上限为 256 MiB，单个字体为 32 MiB。OCR、转换和原始文档的本机缓存需要额外磁盘空间。
 
-PDF.js 随阅读页一起打包。桌面或服务端安装 Poppler 后可生成页面图和精确文字框，安装 Tesseract 及相应语言模型后可处理扫描件并导出可搜索 PDF。Docker 配置包含英语、简体中文及日语模型。Calibre 的 `ebook-convert` 和 DjVuLibre 的 `ddjvu` 分别处理旧式电子书和 DjVu。手机独立模式可以导入和阅读原生支持的格式；需要外部 OCR 工具时可连接服务端。
+阅读页内置 Mozilla PDF.js 和 Readium CSS，分别处理 PDF 页面与流式内容排版。可调五档字重和字距，支持连字、衬线、无衬线与圆体。安装包也附带 Helix Mono、霞鹜文楷和 Maple Mono CN，离线时同样可用。桌面或服务端安装 Poppler 后可生成页面图和精确文字框，安装 Tesseract 及相应语言模型后可处理扫描件并导出可搜索 PDF。Docker 配置包含英语、简体中文及日语模型。Calibre 的 `ebook-convert` 和 DjVuLibre 的 `ddjvu` 分别处理旧式电子书和 DjVu。手机独立模式可以导入和阅读原生支持的格式；需要外部 OCR 工具时可连接服务端。
 
 ## 构建与打包
 
@@ -86,17 +114,17 @@ python3 scripts/package.py docker
 
 | 目标 | 命令或环境 |
 | --- | --- |
-| CLI / Web | `python3 scripts/package.py binary` 构建并嵌入 NSH Web 书架和阅读页，输出包含 `rd-local` 和 `rd-server` 的归档。 |
+| CLI / Web | `python3 scripts/package.py binary` 构建并嵌入 React + Kumo 浏览器界面与阅读资源，输出包含 `rd-local` 和 `rd-server` 的归档。 |
 | Linux / Windows / macOS 桌面 | 在相应系统运行 `python3 scripts/package.py linux`、`windows` 或 `macos`。Linux 需要 GTK4 和 WebKitGTK 6.0；Windows 与 macOS 分别使用系统 WebView2 和 WebKit。 |
-| Android 手机和平板 | `python3 scripts/package.py android` 生成支持 arm64-v8a 与 x86_64 的 APK。需要 Android SDK 36、build-tools 36、NDK 和 Rust Android 目标。分发签名通过 keystore 配置。 |
+| Android 手机和平板 | `python3 scripts/package.py android` 生成包含 arm64-v8a 与 x86_64 的 APK。工作流使用 JDK 21、Android SDK 36、Build Tools 36.0.0、NDK 27.2.12479018、Clang 和对应的两个 Rust Android 目标。分发签名通过 keystore 配置。 |
 | iPhone 和 iPad | 在 macOS 与 Xcode 上运行 `python3 scripts/package.py ios-simulator`。未签名的真机应用使用 `ios`。构建可安装的签名 IPA 时设置 `LAMPBEAN_IOS_IDENTITY` 与 `LAMPBEAN_IOS_PROFILE`。 |
-| 容器 | `docker build -t lampbean:0.1.0 .` 从源码构建服务端；容器以 UID 10001 使用 `/data`。 |
+| 容器 | `docker build -t lampbean:0.2.0 .` 从源码构建服务端；容器以 UID 10001 使用 `/data`。 |
 
-按平台生成的文件位于 `dist/`。GitHub Actions 的 Package and release Lampbean 工作流支持手动触发和版本标签，桌面任务使用各自操作系统的 runner，移动任务分别处理 Android 签名、iOS 模拟器及配置了证书的真机包。 [打包工作流](.github/workflows/package.yml)
+按平台生成的文件位于 `dist/`。GitHub Actions 的 Package and release Lampbean 工作流在各平台打包，发布页附有 `SHA256SUMS`。iOS 提供 Apple Silicon 模拟器 ZIP 和供自行签名的真机 ZIP；配置发行证书和描述文件后还会生成 IPA。[打包工作流](.github/workflows/package.yml)
 
 ## 开发
 
-`crates/rd-format` 解析文档、渲染页面和识别文字。`crates/rd-store` 管理 SQLite、账号、书库、笔记和同步。`crates/rd-api` 为 CLI 与原生宿主提供 HTTP 接口。`client/` 包含 NSH 原生与 Web 共用的 TSX 界面，`web/` 包含阅读和传书页面。
+`crates/rd-format` 解析文档、渲染页面和识别文字。`crates/rd-store` 管理 SQLite、账号、书库、笔记和同步。`crates/rd-api` 为 CLI 与原生宿主提供 HTTP 接口。`client/` 包含 NSH 桌面、手机和平板界面。`web/` 包含 React + Kumo 浏览器应用，以及浏览器和原生 WebView 共用的阅读、导入和传书页面。
 
 ```sh
 python3 scripts/package.py web

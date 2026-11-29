@@ -46,6 +46,13 @@ pub enum Mode {
     Server,
 }
 
+/// Public instance state used to route a reader to setup or login.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StoreStatus {
+    pub mode: Mode,
+    pub registered: bool,
+}
+
 #[derive(Clone)]
 pub struct Store {
     db: DatabaseConnection,

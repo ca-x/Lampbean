@@ -1,18 +1,18 @@
 use axum::{
     Json,
     extract::{Path, State},
-    http::StatusCode,
-    response::Response,
+    http::{StatusCode, header},
+    response::{IntoResponse, Response},
 };
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, EntityTrait, IntoActiveModel, PaginatorTrait, QueryFilter,
-    QueryOrder, Set,
+    ActiveModelTrait, ColumnTrait, ConnectionTrait, EntityTrait, IntoActiveModel, PaginatorTrait,
+    QueryFilter, QueryOrder, Set,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::{
-    ApiError, Mode, Result, Store, Tx, User,
+    ApiError, Mode, Result, Store, StoreStatus, Tx, User,
     auth::{self, Credentials},
     entities::{api_keys, invites, registration_settings, users},
     new_id, now,
@@ -40,16 +40,77 @@ impl Store {
         }
         Ok(())
     }
+
+    /// Reads the instance's setup state from SQLite. Local mode is ready on open.
+    pub async fn status(&self) -> Result<StoreStatus> {
+        Ok(StoreStatus {
+            mode: self.mode(),
+            registered: self.mode() == Mode::Local || registered(self.db()).await?,
+        })
+    }
+
+    /// Provisions a first server administrator without issuing a session.
+    /// Returns false when this or another process has already initialized the library.
+    pub async fn bootstrap_admin(&self, username: &str, password: String) -> Result<bool> {
+        if self.mode() != Mode::Server {
+            return Err(ApiError::forbidden());
+        }
+        if registered(self.db()).await? {
+            return Ok(false);
+        }
+        let username = name(username)?.to_owned();
+        let hash = auth::hash_password(password).await?;
+        let tx = self.write().await?;
+        let first = !registered(&tx).await?;
+        if first {
+            create_first_admin(&tx, username, hash).await?;
+        }
+        tx.commit().await?;
+        Ok(first)
+    }
 }
-pub(super) async fn status(State(store): State<Store>) -> Result<Json<Value>> {
-    let registered = users::Entity::find()
+
+async fn registered(db: &impl ConnectionTrait) -> Result<bool> {
+    Ok(users::Entity::find()
         .filter(users::Column::PasswordHash.is_not_null())
-        .count(store.db())
-        .await?
-        > 0;
-    Ok(Json(
-        json!({"mode":store.mode(),"registered":registered || store.mode()==Mode::Local}),
+        .exists(db)
+        .await?)
+}
+
+pub(super) async fn status(State(store): State<Store>) -> Result<impl IntoResponse> {
+    Ok((
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(store.status().await?),
     ))
+}
+
+fn password_account(username: String, hash: String, role: String) -> users::ActiveModel {
+    users::ActiveModel {
+        id: Set(new_id()),
+        name: Set(username),
+        password_hash: Set(Some(hash)),
+        role: Set(role),
+        ..Default::default()
+    }
+}
+
+async fn create_first_admin(tx: &Tx, username: String, hash: String) -> Result<users::Model> {
+    let implicit = users::Entity::find()
+        .filter(users::Column::PasswordHash.is_null())
+        .one(tx)
+        .await?;
+    if let Some(row) = implicit {
+        auth::revoke_credentials(tx, &row.id).await?;
+        let mut row = row.into_active_model();
+        row.name = Set(username);
+        row.password_hash = Set(Some(hash));
+        row.role = Set("admin".to_owned());
+        Ok(row.update(tx).await?)
+    } else {
+        Ok(password_account(username, hash, "admin".to_owned())
+            .insert(tx)
+            .await?)
+    }
 }
 
 pub(super) async fn register(
@@ -60,58 +121,33 @@ pub(super) async fn register(
         return Err(ApiError::forbidden());
     }
     let username = name(&input.name)?.to_owned();
-    let has_account = || users::Entity::find().filter(users::Column::PasswordHash.is_not_null());
     if input.invite.is_none()
-        && has_account().count(store.db()).await? > 0
+        && registered(store.db()).await?
         && !registration_open(store.db()).await?
     {
         return Err(ApiError::forbidden());
     }
     let hash = auth::hash_password(input.password).await?;
     let tx = store.write().await?;
-    let first = has_account().count(&tx).await? == 0;
-    let granted = if first {
-        "admin".to_owned()
-    } else if let Some(invite) = input.invite {
-        let row = invites::Entity::find()
-            .filter(invites::Column::SecretHash.eq(auth::digest(&invite)))
-            .filter(invites::Column::ExpiresAt.gt(now()))
-            .one(&tx)
-            .await?
-            .ok_or_else(ApiError::forbidden)?;
-        store.admin(&tx, &row.user_id).await?;
-        invites::Entity::delete_by_id(row.id).exec(&tx).await?;
-        row.role
-    } else if registration_open(&tx).await? {
-        "member".into()
+    let account = if !registered(&tx).await? {
+        create_first_admin(&tx, username, hash).await?
     } else {
-        return Err(ApiError::forbidden());
-    };
-    let implicit = if first {
-        users::Entity::find()
-            .filter(users::Column::PasswordHash.is_null())
-            .one(&tx)
-            .await?
-    } else {
-        None
-    };
-    let account = if let Some(row) = implicit {
-        auth::revoke_credentials(&tx, &row.id).await?;
-        let mut row = row.into_active_model();
-        row.name = Set(username);
-        row.password_hash = Set(Some(hash));
-        row.role = Set(granted);
-        row.update(&tx).await?
-    } else {
-        users::ActiveModel {
-            id: Set(new_id()),
-            name: Set(username),
-            password_hash: Set(Some(hash)),
-            role: Set(granted),
-            ..Default::default()
-        }
-        .insert(&tx)
-        .await?
+        let role = if let Some(invite) = input.invite {
+            let row = invites::Entity::find()
+                .filter(invites::Column::SecretHash.eq(auth::digest(&invite)))
+                .filter(invites::Column::ExpiresAt.gt(now()))
+                .one(&tx)
+                .await?
+                .ok_or_else(ApiError::forbidden)?;
+            store.admin(&tx, &row.user_id).await?;
+            invites::Entity::delete_by_id(row.id).exec(&tx).await?;
+            row.role
+        } else if registration_open(&tx).await? {
+            "member".into()
+        } else {
+            return Err(ApiError::forbidden());
+        };
+        password_account(username, hash, role).insert(&tx).await?
     };
     let token = auth::mint(&tx, &account.id).await?;
     tx.commit().await?;

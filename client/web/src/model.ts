@@ -4,6 +4,19 @@ export type Section = "shelf" | "notes" | "stats" | "transfer" | "settings";
 export type Sort = "recent" | "added" | "title" | "progress";
 export const materials = ["oak", "walnut", "metal", "glass", "enamel"] as const;
 export type Material = typeof materials[number];
+export type ReadingState = "allStates" | "unread" | "inProgress" | "halfway" | "finished";
+export const readingStates: ReadingState[] = ["allStates", "inProgress", "halfway", "unread", "finished"];
+
+export function matchesReadingState(book: Book, state: ReadingState, lastOpened?: number): boolean {
+  const started = book.percent > 0 || !!lastOpened;
+  switch (state) {
+    case "unread": return !started;
+    case "inProgress": return started && book.percent < 100;
+    case "halfway": return book.percent >= 50 && book.percent < 100;
+    case "finished": return book.percent >= 100;
+    default: return true;
+  }
+}
 export type Layout = "grid" | "list";
 export type Locale = "system" | "zh-CN" | "en";
 export type Appearance = "system" | "light" | "dark";
@@ -59,6 +72,7 @@ export function shelfSize(width: number, idiom = "desktop"): "phone" | "pad" | "
   if (idiom === "pad") return width < 600 ? "phone" : "pad";
   return width < 640 ? "phone" : width < 1024 ? "pad" : "desktop";
 }
-export function columns(content: number): number {
-  return Math.max(2, Math.min(6, Math.floor((content + 12) / 192)));
+export function columns(content: number, compact = false): number {
+  if (compact) return Math.max(2, Math.min(5, Math.floor((content + 12) / 109)));
+  return Math.max(2, Math.min(6, Math.floor((content + 12) / 174)));
 }

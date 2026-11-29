@@ -1,6 +1,6 @@
-# Lampbean client
+# 灯豆阅读 · Lampbean clients
 
-Lampbean is a Chinese and English ebook library for desktop, phones, tablets and browsers. The app follows the system language and appearance until you change them in Settings. Import your own files or choose **Import sample books** to read three complete original texts.
+Lampbean has two interfaces for the same Rust library API. Installed desktop, phone and tablet apps use **Native Shell (NSH)** with Rust and TSX in this directory. The **public browser app uses React 19 and Cloudflare Kumo** in the repository's `web/app/` directory. Open a library in either interface to import your files or read the three complete original sample books. Settings offers Chinese and English, and light, dark and system appearance.
 
 ## Organize the shelf
 
@@ -14,16 +14,25 @@ Lampbean is a Chinese and English ebook library for desktop, phones, tablets and
 
 - **Native** opens a library in the platform's private app data directory on the first launch. The mixed Rust/TSX host starts the same reader API inside the app on a random loopback port. It exchanges the startup token once at `POST /api/v1/auth/local`. Local reading works without a network connection.
 - **Server library** under Settings accepts an HTTP(S) origin and the account credentials for that server. The app remembers the server address. Its Bearer stays in process memory. Use **On this device** to return to the separate local library.
-- **Web** opens the server's own origin and uses its HttpOnly session cookie. On an empty server the first account becomes the administrator. A local server's private startup link can also open the web shell.
-- Web and native server mode save the signed-in owner's shelf metadata and folder tree in NSH Storage under that origin. If the server becomes unreachable, you can browse the saved shelf. The browser can reopen a previously cached reader. The native app needs a connection for a new server reader handoff, and can switch to its independent on-device library. Signing out or receiving an authorization error clears the saved shelf.
+- **Web** opens the React app on the server's origin and uses its HttpOnly session cookie. On an empty server the first account becomes the administrator. A local server's private startup link also opens the browser app. The connection row opens Settings, where you can view the active address.
+- In native server mode, NSH Storage keeps the signed-in owner's shelf metadata and folder tree under the selected origin. If the server becomes unreachable, you can browse the saved shelf. The native app needs a connection for a new server reader handoff and can switch to its independent on-device library. Signing out or receiving an authorization error clears the saved shelf. The browser uses its own owner-scoped storage and can reopen a cached book.
 - Select a cover to read. Native readers, import and transfer pages receive a single-use cookie through `POST /api/v1/bridge`. The selected origin must match the returned handoff. The browser opens these pages directly under its current session. Returning to the shelf refreshes progress.
 - Settings includes file-based font upload, OCR language and document selection, background task controls, device naming, sign-in session revocation, trash and account creation for administrators. OCR availability follows the installed engines and languages on the connected API host.
 
-Phones keep bottom navigation in both orientations. On a short landscape phone, the shelf controls scroll with the books. Tablets use a sidebar in portrait and landscape and switch to the phone layout in split windows narrower than 600 logical points. Both keep touch targets at least 44 points. Desktop and mouse-driven browser windows switch layout at 640 and 1024 points. Covers use contain inside a 0.71 portrait frame. Grid titles have space for two lines. Desktop integrates the File, Edit and View menus, platform file-open events, and drag and drop. Use Cmd/Ctrl+O to import, Cmd/Ctrl+F to search, Cmd/Ctrl+1–5 for the five sections, and Cmd/Ctrl+R to refresh.
+Native phones keep bottom navigation in both orientations. On a short landscape phone, the shelf controls scroll with the books. Tablets use a sidebar in portrait and landscape and switch to the phone layout in split windows narrower than 600 logical points. Both keep touch targets at least 44 points. Native desktop windows switch layout at 640 and 1024 points. Covers fit inside a 0.71 portrait frame. Grid titles have space for two lines. Desktop integrates the File, Edit and View menus, platform file-open events and drag and drop. Use Cmd/Ctrl+O to import, Cmd/Ctrl+F to search, Cmd/Ctrl+1–5 for the five sections, and Cmd/Ctrl+R to refresh.
 
 ## Build
 
-Use **NSH 0.7.2** and its matching platform components. Lampbean's app version is **0.1.0**. Run commands from the repository root with a Rust toolchain supporting edition 2024. The script accepts `NSH=/path/to/nsh` when the CLI is outside PATH.
+Run commands from the repository root. The native app uses **NSH 0.7.2** and its matching platform components. Lampbean's app version is **0.2.0**, build **2**. Use Node 22 and a Rust toolchain supporting edition 2024. Set `NSH=/path/to/nsh` when the CLI is outside PATH.
+
+Build the hosted browser UI, reader and NSH companion assets before building the server on a fresh checkout.
+
+```sh
+python3 scripts/package.py web
+cargo build --release --locked -p rd-api --bin rd-server
+```
+
+The npm build in `web/` produces the public React app in `web/assets/app/`. The NSH tooling also packages `client/web/App.tsx` into `client/dist-web/` for native development and compatibility tests. Both directories are generated. To check the native TSX app and rebuild its NSH browser test bundle, run the following.
 
 ```sh
 nsh check client/web
@@ -32,10 +41,7 @@ nsh test client/web/Folders.test.tsx
 nsh check client
 nsh test client/App.test.tsx
 client/scripts/package.sh web
-cargo build --release --locked -p rd-api --bin rd-server
 ```
-
-The pure TSX entry is `client/web/App.tsx`. The command regenerates `client/dist-web/` with the NSH runtime, content-addressed application code, icons, browser host and compressed variants. Regenerate it before compiling the server that embeds it. The browser host clears the standalone reader's offline owner when signing out. Generated output is ignored by Git.
 
 ### Linux
 
@@ -46,7 +52,7 @@ client/scripts/package.sh linux
 client/.nsh/out/linux/Lampbean/Lampbean
 ```
 
-The Linux archive is `dist/Lampbean-0.1.0-linux-x86_64.tar.gz` relative to this README. On x86_64 Arch Linux, the script also builds `dist/lampbean-0.1.0-1-x86_64.pkg.tar.zst` with makepkg. Install it using `sudo pacman -U client/dist/lampbean-0.1.0-1-x86_64.pkg.tar.zst` from the repository root. The package installs the desktop entry, icon and launcher.
+The Linux archive is `dist/Lampbean-0.2.0-linux-x86_64.tar.gz` relative to this README. On x86_64 Arch Linux, the script also builds `dist/lampbean-0.2.0-1-x86_64.pkg.tar.zst` with makepkg. Install it using `sudo pacman -U client/dist/lampbean-0.2.0-1-x86_64.pkg.tar.zst` from the repository root. The package installs the desktop entry, icon and launcher.
 
 ### Android
 
@@ -57,7 +63,7 @@ export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
 rustup target add aarch64-linux-android x86_64-linux-android
 nsh component add android
 client/scripts/package.sh android
-adb install -r client/dist/Lampbean-0.1.0-android-arm64-v8a-x86_64.apk
+adb install -r client/dist/Lampbean-0.2.0-android-arm64-v8a-x86_64.apk
 ```
 
 The default package contains both ABIs. For custom signing pass `--abi arm64-v8a,x86_64 --keystore FILE --key-alias ALIAS` and supply `NSH_KEYSTORE_PASSWORD` through the environment. NSH uses the Android debug key when no release key is supplied. The APK targets API 36, with API 26 as its minimum.
@@ -72,8 +78,10 @@ On macOS with Xcode and the iOS SDK installed, install the `aarch64-apple-ios` t
 | --- | --- |
 | `App.tsx`, `ReaderSession.tsx` | Native entry, desktop commands, local binding and WebView session cleanup |
 | `ext/lampbean-native/` | Long-lived Tokio runtime, local server bootstrap and file-open streaming |
-| `web/App.tsx`, `web/browser-host.js` | Browser entry and same-origin reader sign-out |
-| `web/src/` | Shared shelf, account, notes, statistics, transfer and settings screens, localization and typed API access |
+| `../web/app/` | Hosted React and Kumo app, shelf, access flows, notebook, statistics, settings and administration |
+| `../web/assets/app/` | Generated public browser application embedded by the Rust service |
+| `web/App.tsx`, `web/browser-host.js` | NSH browser test entry and same-origin reader sign-out |
+| `web/src/` | Native NSH screens shared with the TSX test entry, localization and typed API access |
 | `web/src/generated-api.ts` | Types generated from the server's OpenAPI schema |
 | `web/assets/`, `web/theme.json` | Product logo, section icons and semantic light/dark theme |
-| `dist-web/`, `dist/` | Generated static site and local installable artifacts |
+| `dist-web/`, `dist/` | Generated NSH site and local installable artifacts |

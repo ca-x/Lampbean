@@ -1,14 +1,16 @@
-import { activeOwner, cached, remember, setOwner, signOut } from '/assets/offline.js';
+import { activeOwner, cached, remember, setOwner, signOut, rememberSession } from '/assets/offline.js';
 
-const cacheName = 'lampbean-reading-v4';
+import { version } from '/assets/app/version.js';
+
+const cacheName = 'lampbean-reading-v6-' + version;
 const readerAssets = [
-  '/reader', '/logo.png', '/assets/register-offline.js', '/assets/reader.css', '/assets/base.css',
-  '/assets/reader.js', '/assets/common.js', '/assets/icons.js', '/assets/fluent.js',
+  '/reader', '/import', '/transfer', '/assets/import.js', '/assets/transfer.js', '/assets/lan.js', '/logo.png', '/assets/register-offline.js', '/assets/reader.css', '/assets/base.css',
+  '/assets/reader.js', '/assets/reader-type.js', '/assets/common.js', '/assets/icons.js', '/assets/fluent.js',
   '/assets/en.ftl', '/assets/zh-CN.ftl', '/assets/offline.js', '/assets/pdf-page.js',
   '/assets/pdf/pdf.mjs', '/assets/pdf/worker.mjs'
 ];
 const shelfPaths = new Set(['/me', '/docs', '/annotations', '/collections', '/folders', '/stats/books', '/stats/daily', '/stats/goal']);
-const shelfResource = /^\/(?:docs\/[^/]+\/cover|collections\/[^/]+\/docs)$/;
+const shelfResource = /^\/(?:docs\/[^/]+\/(?:cover|toc)|collections\/[^/]+\/docs)$/;
 const authPaths = new Set(['/auth/login', '/auth/register', '/auth/local']);
 let shellPaths;
 
@@ -55,7 +57,7 @@ async function shelf(request, path) {
         owner = (await res.clone().json()).id;
         await setOwner(owner);
       }
-      if (owner || path==='/status') await remember(key(), await res.clone().blob());
+      if (path === '/status' || owner && owner === await activeOwner()) await remember(key(), await res.clone().blob());
     } else if (path==='/me' && res.status===401) await signOut();
     return res;
   } catch (error) {
@@ -93,7 +95,13 @@ self.addEventListener('fetch',event=>{
     event.respondWith(fetch(req).then(async res=>{if(res.ok)await notifyLogout();return res;}));
   } else if(req.method==='POST' && authPaths.has(path)){
     event.respondWith(fetch(req).then(async res=>{
-      if(res.ok){const data=await res.clone().json();if(data.user?.id)await setOwner(data.user.id);}
+      if(res.ok){
+        const data=await res.clone().json();
+        if(data.user?.id){
+          const status={mode:path==='/auth/local'?'local':'server',registered:true};
+          await rememberSession(status,data.user).catch(()=>{});
+        }
+      }
       return res;
     }));
   } else if(req.method==='GET' && (shelfPaths.has(path)||path==='/status'||shelfResource.test(path))){

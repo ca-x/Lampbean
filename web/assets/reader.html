@@ -1,7 +1,26 @@
-<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Lampbean</title><link rel="icon" href="/logo.png"><link rel="stylesheet" href="/assets/base.css"><link rel="stylesheet" href="/assets/reader.css"></head><body class="reader">
-<header class="bar top"><button class="ico" data-back data-icon="back" data-label="back"></button><div class="book-id"><strong id="title">Lampbean</strong><span id="author"></span></div><nav><button class="ico" id="find" data-icon="find" data-label="find"></button><button class="ico" id="bookmark" data-icon="bookmark" data-label="bookmark"></button><button class="ico" id="tools" data-icon="more" data-label="layout-tools"></button></nav></header>
-<main id="reading-space"><aside id="side" hidden><div class="panel-head"><h2 data-msg="contents"></h2><button class="ico" id="close-side" data-icon="close" data-label="close"></button></div><div class="list" id="side-items"></div></aside><div id="viewport" tabindex="0" role="region" data-label="reader"><article id="article"></article></div></main>
-<div id="notice" role="status" hidden></div><div id="selection" class="actions" role="toolbar" data-label="quote" hidden><button id="highlight" data-msg="highlight"></button><button id="note" data-msg="note"></button><button id="copy" data-msg="copy"></button></div>
-<footer class="bar bottom"><button class="ico" id="toc" data-icon="contents" data-label="contents"></button><button class="type-control" id="settings" data-label="appearance">Aa</button><button class="ico" id="prev" data-icon="prev" data-label="previous"></button><label class="progress"><input id="progress" type="range" min="0" max="0" value="0" data-label="position"></label><button class="ico" id="next" data-icon="next" data-label="next"></button><span id="position" aria-live="polite"></span></footer>
-<dialog id="dialog"><header><h2 id="panel-title"></h2><button id="dismiss" class="ico" data-icon="close" data-label="close"></button></header><section id="panel"></section></dialog>
-<script type="module" src="/assets/reader.js"></script></body></html>
+<!doctype html>
+<html><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title data-page-title="reader">Lampbean</title><link rel="icon" href="/logo.png"><link rel="stylesheet" href="/assets/app/ui.css"><link rel="stylesheet" href="/assets/base.css"><link rel="stylesheet" href="/assets/reader.css">
+</head><body class="reader immersive">
+<button id="reveal" class="focus-action" data-msg="show-controls" hidden></button>
+<header class="bar top">
+  <button class="ico" data-back data-icon="back" data-label="back"></button>
+  <div class="book-id"><strong id="title" data-msg="app-name"></strong><span id="author"></span></div>
+  <nav data-label="layout-tools">
+    <button class="ico" id="find" data-icon="find" data-label="find"></button>
+    <button class="ico" id="review" data-icon="notes" data-label="notebook"></button>
+    <button class="ico" id="bookmark" data-icon="bookmark" data-label="bookmark" aria-pressed="false"></button>
+    <button class="ico" id="tools" data-icon="more" data-label="layout-tools"></button>
+  </nav>
+</header>
+<main id="reading-space">
+  <div id="viewport" tabindex="0" role="region" data-label="reader"><article id="article"></article></div>
+</main>
+<div id="notice" role="status" hidden></div>
+<div id="selection" class="actions" role="group" data-label="quote" hidden>
+  <button id="highlight" data-msg="highlight"></button><button id="note" data-msg="note"></button><button id="copy" data-msg="copy"></button>
+</div>
+<footer class="bar bottom"></footer>
+<dialog id="dialog" aria-labelledby="panel-title"><header><div><h2 id="panel-title"></h2><p id="panel-context" hidden></p></div><button id="dismiss" class="ico" data-icon="close" data-label="close"></button></header><section id="panel"></section></dialog>
+<script type="module" src="/assets/app/reader-controls.js"></script></body></html>

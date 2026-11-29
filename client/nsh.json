@@ -1,10 +1,17 @@
 {
   "name": "Lampbean",
   "id": "io.github.cax.lampbean",
-  "version": "0.1.0",
-  "build": 1,
+  "version": "0.2.0",
+  "build": 2,
   "appearance": "system",
-  "icon": "web/assets/lampbean.png",
+  "icon": {
+    "android": "web/assets/lampbean.png",
+    "ios": "ios/AppIcon.png",
+    "linux": "web/assets/lampbean.png",
+    "macos": "web/assets/lampbean.png",
+    "web": "web/assets/lampbean.png",
+    "windows": "web/assets/lampbean.png"
+  },
   "theme": "web/theme.json",
   "capabilities": {
     "network": {
@@ -73,6 +80,29 @@
         "NSAllowsLocalNetworking": true
       },
       "NSLocalNetworkUsageDescription": "Connect to the Lampbean library you select on your local network."
+    },
+    "infoPlistStrings": {
+      "en": {
+        "CFBundleDisplayName": "Lampbean",
+        "CFBundleName": "Lampbean"
+      },
+      "zh-Hans": {
+        "CFBundleDisplayName": "灯豆阅读",
+        "CFBundleName": "灯豆阅读",
+        "NSLocalNetworkUsageDescription": "连接你在局域网中选择的灯豆阅读书库。"
+      }
+    }
+  },
+  "macos": {
+    "infoPlistStrings": {
+      "en": {
+        "CFBundleDisplayName": "Lampbean",
+        "CFBundleName": "Lampbean"
+      },
+      "zh-Hans": {
+        "CFBundleDisplayName": "灯豆阅读",
+        "CFBundleName": "灯豆阅读"
+      }
     }
   },
   "fileTypes": [

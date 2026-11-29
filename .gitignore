@@ -32,3 +32,5 @@ rustc-ice-*.txt
 
 .nightshift/
 __pycache__/
+
+/web/assets/app/
