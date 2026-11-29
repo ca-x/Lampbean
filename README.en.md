@@ -17,6 +17,7 @@ docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/l
 | Edition | Getting started |
 | --- | --- |
 | Desktop or mobile app | Open Lampbean and choose **Import books** or **Import sample books**. The app stores the local library in its private data directory. |
+| LazyCat | Open the [Lampbean LPK](https://github.com/lazycat-contrib/lampbean-lzcapp/releases/latest) in the LazyCat client. Set the administrator credentials during deployment or use the wizard when you first open the library. |
 | Standalone browser | Run `rd-local` and open the one-time URL printed in the terminal. It listens on a random loopback port. |
 | Multi-user server | Run `rd-server --data-dir ./library` and visit `http://localhost:8080` to create the first administrator. Enter the server address on other devices. |
 | Docker | Run `docker compose up --build -d` in the repository. Compose keeps the library in a named volume. |
@@ -63,9 +64,11 @@ Use a reverse proxy for public HTTPS. On phones and tablets, enter a domain or L
 | ![Chinese bookshelf at tablet size](docs/screenshots/shelf-tablet-zh.png) | ![Chinese EPUB at phone size](docs/screenshots/reader-phone-zh.png) |
 
 <details>
-<summary>Native Android phone and tablet layouts (v0.2.0 on Android 15 emulators)</summary>
+<summary>Phone and tablet bookshelves in the signed v0.2.0 APK on Android 15 emulators</summary>
 
 ![The same APK running in Android phone and tablet emulators, with bottom navigation on the phone and a sidebar on the tablet](docs/screenshots/shelf-android.png)
+
+After a cold start, both layouts show the saved 50% reading position in *A Lunar Almanac*.
 
 [Full-size phone screenshot](docs/screenshots/android-phone-zh.png) · [Full-size tablet screenshot](docs/screenshots/android-pad-zh.png)
 

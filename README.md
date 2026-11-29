@@ -17,6 +17,7 @@ docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/l
 | 使用方式 | 第一次打开 |
 | --- | --- |
 | 桌面或移动客户端 | 启动灯豆阅读，选择「导入书籍」或「导入示例书」。本机书库保存在应用数据目录。 |
+| 懒猫微服 | 用微服客户端打开 [灯豆阅读 LPK 安装包](https://github.com/lazycat-contrib/lampbean-lzcapp/releases/latest)。可在部署时设置管理员，也可在首次打开书库时按向导创建。 |
 | 用浏览器打开本机书库 | 运行 `rd-local`，打开终端打印的一次性链接。程序默认只监听本机随机端口。 |
 | 自托管多人书库 | 运行 `rd-server --data-dir ./library`，访问 `http://localhost:8080` 创建首个管理员。其他设备填写这台服务器的地址。 |
 | Docker | 在本仓库运行 `docker compose up --build -d`。Compose 把数据库和原文件保存在命名卷中。 |
@@ -63,9 +64,11 @@ LAMPBEAN_ADMIN_PASSWORD_FILE="$PWD/admin-password" \
 | ![平板尺寸的中文书架](docs/screenshots/shelf-tablet-zh.png) | ![手机尺寸的中文阅读页](docs/screenshots/reader-phone-zh.png) |
 
 <details>
-<summary>Android 原生书架的手机和平板布局（v0.2.0，Android 15 模拟器）</summary>
+<summary>正式签名 APK 的手机和平板书架（v0.2.0，Android 15 模拟器）</summary>
 
 ![同一 APK 在 Android 手机和平板模拟器中运行，手机使用底栏，平板使用侧栏](docs/screenshots/shelf-android.png)
+
+将《A Lunar Almanac》读到 50% 后重新启动应用，两种布局都保留了阅读进度。
 
 [手机原图](docs/screenshots/android-phone-zh.png) · [平板原图](docs/screenshots/android-pad-zh.png)
 
