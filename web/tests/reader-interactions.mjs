@@ -63,8 +63,33 @@ try {
     const notes=await response.json();
     return notes.length===2&&notes.some(a=>a.type==='bookmark')&&notes.some(a=>a.note==='Return to this passage.'&&a.locator_start.anchor?.quote&&!a.conflict_of);
   },book.id);
+  // Switching an already loaded chapter to paged layout must finish before the next keypress.
+  const paragraphs = Array.from({length: 40}, (_,i) => i + '. ' + 'Along the coast the light slowly changed. '.repeat(12));
+  const upload = await context.request.post(origin+'/api/v1/docs?name=Long%20chapter.txt', {
+    data: Buffer.from(paragraphs.join('\n\n')+'\fA second chapter.'),
+    headers: {'Content-Type':'application/octet-stream'},
+  });
+  assert(upload.ok());
+  const longBook = await upload.json();
+  assert.equal(longBook.pages, 2);
+  await page.goto(origin+'/reader?id='+longBook.id+'&lang=en');
+  await page.locator('.reader.ready.immersive').waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('#settings').click();
+  await page.getByText('Detailed settings', {exact:true}).click();
+  const requests = [];
+  page.on('request', request => {
+    if (new URL(request.url()).pathname.includes('/sections/')) requests.push(request.url());
+  });
+  await page.getByLabel('Page layout', {exact:true}).selectOption('paged');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.querySelector('dialog').open);
+  await page.keyboard.press('PageDown');
+  await page.waitForFunction(() => Math.abs(document.querySelector('#viewport').scrollLeft) > 100);
+  assert.equal(await page.locator('#position').innerText(), '1 / 2');
+  assert.deepEqual(requests, [], 'Changing layout must reuse the loaded chapter.');
   assert.deepEqual(errors,[]);
-  console.log('Reader passed immersive entry, keyboard TOC, focus return, typography, bookmark, offline highlight and note replay.');
+  console.log('Reader passed immersive entry, keyboard TOC, focus return, typography, bookmark, offline note replay and immediate paged navigation.');
 }finally{
   await browser?.close();
   if(host.exitCode===null&&host.signalCode===null){const exited=once(host,'exit');host.kill();await exited;}
