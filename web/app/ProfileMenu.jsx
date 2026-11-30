@@ -39,6 +39,13 @@ function ProfileFields({ user, status, t, offline, api, refreshUser }) {
       running.current = false; setBusy(false);
     }
   }
+  function choosePhoto() {
+    if (window.lampbeanNativeAvatar === true && typeof window.nsh?.postMessage === 'function') {
+      window.nsh.postMessage(JSON.stringify({type:'pickProfileAvatar'}));
+    } else {
+      picker.current.click();
+    }
+  }
   async function pickAvatar(event) {
     const file = event.target.files[0];
     event.target.value = '';
@@ -84,7 +91,7 @@ function ProfileFields({ user, status, t, offline, api, refreshUser }) {
       <div className="profile-person"><Avatar user={user}/><div><strong>{user.nickname || user.name}</strong>
         <p>{t('登录名', 'Sign-in name')} · {user.name}</p></div></div>
       <div className="profile-photo-actions">
-        <Button variant="secondary" disabled={locked} onClick={() => picker.current.click()}>{t('更换头像','Change photo')}</Button>
+        <Button variant="secondary" disabled={locked} data-lampbean-avatar-picker="" onClick={choosePhoto}>{t('更换头像','Change photo')}</Button>
         {user.avatar_url && <Button variant="ghost" disabled={locked} onClick={() => change('avatar', async () =>
           refreshUser(await api('/me/avatar', {method:'DELETE'})), t('头像已移除。','Profile photo removed.'))}>{t('移除头像','Remove photo')}</Button>}
         <input type="file" ref={picker} accept="image/png,image/jpeg,image/webp" hidden disabled={locked} onChange={pickAvatar}/>

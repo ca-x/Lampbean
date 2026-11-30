@@ -30,6 +30,7 @@ const words = {
   qrUnreadable: ["Choose a clear image with one server QR code.", "请选择只含一个服务端二维码的清晰图片。"],
   cameraDenied: ["Camera access is disabled. Allow it in system settings or choose a QR image.", "相机权限已关闭。可在系统设置中授权，或选择二维码图片。"],
   profile: ["Personal profile", "个人资料"], currentSession: ["This session", "当前会话"],
+  avatarImage: ["Could not update the profile photo. Retry with a PNG, JPEG or WebP image.", "未能更新头像。请重新选择 PNG、JPEG 或 WebP 图片。"],
   connected: ["Connected", "已连接"], disconnected: ["Offline", "离线"],
   general: ["General", "常规"],
   openConnection: ["%{library} · Open library connection settings", "%{library} · 打开书库连接设置"],

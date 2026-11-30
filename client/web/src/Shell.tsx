@@ -1,9 +1,10 @@
-import { cleanup, effect, Image, lifecycle, signal, Text, untracked, View, WebView } from "nsh";
+import { cleanup, effect, Image, lifecycle, platform, signal, Text, untracked, View, WebView, type WebViewRef } from "nsh";
 import { Button, createNavStack, NavPage, NavStack } from "nsh/base";
 import { Head } from "nsh/web";
 import type { NativeLibrary, Section } from "./model";
 import { sections } from "./model";
 import { Library } from "./Library";
+import { installPhotoPicker, pickProfilePhoto, profilePath } from "./ProfilePhoto";
 import { Notebook } from "./Notebook";
 import { Settings, SignIn, Statistics, Transfer } from "./Pages";
 import * as s from "./service";
@@ -56,7 +57,7 @@ function ProfileButton() {
     }).catch(()=>{});
   });
   return <Button testID="open-profile" accessibilityLabel={tr("profile")+" · "+name()} disabled={s.offline()}
-    onPress={()=>void s.openPage("/settings#account",tr("profile"))}
+    onPress={()=>void s.openPage(profilePath,tr("profile"))}
     class="flex-row items-center gap-2 rounded-lg px-2 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
     style={{minHeight:44,maxWidth:phone()?176:240}}>
     <View class="items-center justify-center rounded-full bg-secondary overflow-hidden" style={{width:30,height:30}}>
@@ -112,13 +113,33 @@ function Workspace() {
 }
 type Page = {kind:"library"} | {kind:"web";url:string;path:string;title:string};
 function WebPage(p:{page:Extract<Page,{kind:"web"}>}) {
-  const failed=signal(false);
+  const failed=signal(false), photoError=signal("");
+  const origin=new URL(p.page.url).origin;
+  const androidProfile=platform.os==="android" && p.page.path===profilePath;
+  let view:WebViewRef|undefined, navigation=0, picking=false;
+  cleanup(()=>{view=undefined;});
+  async function pickPhoto() {
+    const conn=s.connection(), source=view, start=navigation;
+    if (!androidProfile || !source || !conn || conn.origin!==origin || picking) return;
+    const current=()=>view===source && start===navigation && s.destination()?.url===p.page.url;
+    picking=true;photoError.set("");
+    try {await pickProfilePhoto(source,conn,current);}
+    catch {if(current())photoError.set(tr("avatarImage"));}
+    finally {picking=false;}
+  }
   return <NavPage title={p.page.title} headerVisible={!p.page.path.startsWith("/reader?")} headerBackTitle={tr("shelf")} class="flex-1 bg-background"
     header={<View class="flex-row items-center gap-3 px-4 py-2 bg-sidebar border-b border-border">
       <Action label={tr("returnLibrary")} onPress={s.closePage}/><Text class="flex-1 font-semibold text-foreground" style={{numberOfLines:1}}>{p.page.title}</Text>
     </View>}>
-    <If when={failed()} else={<WebView class="flex-1" allowOrigin={new URL(p.page.url).origin} src={p.page.url} onError={()=>failed.set(true)} onMessage={e=>{
-      try { const m=JSON.parse(e.data); if(m.type==="back")s.closePage(); } catch { /* Other web content has no shell commands. */ }
+    <If when={photoError()}><View class="flex-row items-center gap-2 px-3 bg-muted"><Text role="alert" class="flex-1 text-destructive">{photoError()}</Text>
+      <Action quiet label={tr("close")} onPress={()=>photoError.set("")}/></View></If>
+    <If when={failed()} else={<WebView ref={v=>{view=v;}} class="flex-1" allowOrigin={origin} src={p.page.url}
+      injectedJavaScript={androidProfile?installPhotoPicker(origin):undefined} onLoadStart={()=>{navigation++;}} onError={()=>failed.set(true)} onMessage={e=>{
+      try {
+        const m=JSON.parse(e.data);
+        if(m.type==="back")s.closePage();
+        if(m.type==="pickProfileAvatar")void pickPhoto();
+      } catch { /* Other web content has no shell commands. */ }
     }}/>}>
       <View class="items-center gap-3 p-5"><Text class="text-foreground">{tr("viewError")}</Text>
         <Action label={tr("browser")} onPress={()=>void s.openPage(p.page.path,p.page.title,true)}/><Action label={tr("returnLibrary")} onPress={s.closePage}/></View>
