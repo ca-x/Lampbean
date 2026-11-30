@@ -76,7 +76,7 @@ export function Notebook() {
             <If when={n().type!=="bookmark"}><Swatch value={n().color}/><Muted>{colorName(n().color)}</Muted></If>
             <Muted>{tr(n().type)} · {tr(n().locator_start.kind==="fixed"?"page":"section",{n:1+locationIndex(n().locator_start)})}</Muted>
           </View>
-          <If when={n().quote}><Quote text={n().quote} color={n().color}/></If>
+          <If when={n().quote}><Text class="text-base text-foreground" style={{userSelect:"text"}}>{n().quote}</Text></If>
           <If when={n().note}><Text class="text-base text-foreground" style={{userSelect:"text"}}>{n().note}</Text></If>
           <If when={n().tags.length}><Muted>{n().tags.map(tag=>"#"+tag).join("  ")}</Muted></If>
           <If when={n().conflict_of}><Muted>{tr("conflict")}</Muted></If>

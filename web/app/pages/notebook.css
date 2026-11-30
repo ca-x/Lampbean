@@ -53,7 +53,6 @@
 :where(.nb-page, .nb-editor) [data-note-color] {
   --nb-sheet: var(--sheet-light, #f2eee6);
   --nb-accent: var(--pen, #786b58);
-  --nb-wash: var(--swatch, #ddd5c6);
   --nb-ink: #302e27;
   --nb-quiet: #575247;
 }
@@ -72,7 +71,6 @@
 [data-mode=dark] :where(.nb-page, .nb-editor) [data-note-color] {
   --nb-sheet: var(--sheet-dark, #3a3833);
   --nb-accent: var(--swatch, #cbbfae);
-  --nb-wash: color-mix(in srgb, var(--nb-sheet) 79%, var(--nb-accent));
   --nb-ink: #f5f2e9;
   --nb-quiet: #d4d1c7;
 }
@@ -166,12 +164,8 @@
 .nb-book-list .nb-slip-meta, .nb-book-list .nb-thought-label, .nb-book-list .nb-tags,
 .nb-book-list .nb-conflict, .nb-book-list .nb-slip-actions button { color: var(--muted); }
 .nb-book-list .nb-slip article { gap: .42rem; }
-.nb-book-list blockquote { font-size: 1rem; padding-inline-start: .65rem; }
-.nb-book-list blockquote span {
-  background: linear-gradient(transparent 52%, var(--nb-wash) 52%);
-  -webkit-box-decoration-break: clone; box-decoration-break: clone;
-}
-.nb-page .nb-book-list .nb-slip-actions a { color: var(--ink); }
+.nb-book-list blockquote { font-size: 1rem; padding:0; border:0; }
+.nb-page .nb-book-list .nb-slip-actions a { color: var(--ink); text-decoration-color:var(--line); }
 .nb-export { display: grid; justify-items: start; gap: .65rem; padding-top: 1rem; border-top: 1px solid var(--line); }
 .nb-export h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: .7rem; font-size: 1rem; line-height: 1.4; }
 .nb-export h2 span { font-weight: 400; }

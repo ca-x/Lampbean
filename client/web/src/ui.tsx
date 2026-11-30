@@ -1,4 +1,4 @@
-import { Image, platform, reduceMotion, Text, token, View, windowSize, type InputRef, type JSX, type ViewStyle } from "nsh";
+import { Image, platform, reduceMotion, Text, token, View, windowSize, type InputRef, type JSX, type ViewStyle, type ViewRef } from "nsh";
 import { Button, Input, Select } from "nsh/base";
 import type { Section } from "./model";
 import { shelfSize } from "./model";
@@ -42,8 +42,8 @@ export function menuSurface(minWidth?:number): ViewStyle {
 export function menuEdge(): ViewStyle | undefined {
   return reduceMotion() ? undefined : {opacity:0,transform:[{scale:0.985},{translateY:-3}]};
 }
-export function Action(p: {label:string; onPress:()=>void; primary?:boolean; quiet?:boolean; selected?:boolean; disabled?:boolean; id?:string}) {
-  return <Button onPress={p.onPress} disabled={p.disabled} selected={p.selected} testID={p.id} accessibilityLabel={p.label}
+export function Action(p: {label:string; onPress:()=>void; primary?:boolean; quiet?:boolean; selected?:boolean; disabled?:boolean; id?:string; buttonRef?:(view:ViewRef)=>void}) {
+  return <Button ref={p.buttonRef} onPress={p.onPress} disabled={p.disabled} selected={p.selected} testID={p.id} accessibilityLabel={p.label}
     class="items-center justify-center rounded-lg px-3 focus-visible:ring-2 focus-visible:ring-ring active:opacity-80 motion-safe:active:scale-[0.975] motion-safe:transition-transform duration-100 ease-out disabled:opacity-50"
     classList={{"bg-primary":!!p.primary, "bg-accent":!!p.selected && !p.primary,
       "bg-card border border-border":!p.primary && !p.selected && !p.quiet, "hover:bg-muted":!p.primary && !p.selected}}

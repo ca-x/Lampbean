@@ -55,8 +55,13 @@ test("nested folder navigation intersects categories and survives transport fail
   const app=await open("./App.tsx",{...options,network});
   await app.waitFor("id:folder-scope");
   await choose(app,"folder-scope","Shelf root");
-  await app.waitFor("id:open-folder-coast"); await app.press("id:open-folder-coast");
-  await app.waitFor("id:open-folder-logs");await app.press("id:open-folder-logs");
+  await app.waitFor("label:Open folder · 沿岸书房 · 1 folder");
+  await app.waitFor("label:Open folder · Studio · 0 books");
+  await app.press("id:open-folder-coast");
+  await app.waitFor("label:Open folder · 航海记录 · 1 book");
+  expect(app.shows("No books in this folder")).toBe(false);
+  expect(app.shows("0 books")).toBe(false);
+  await app.press("id:open-folder-logs");
   await app.waitFor("id:book-nested");expect(app.shows("id:book-root-book")).toBe(false);
   await app.press("id:folder-up");await app.waitFor("id:open-folder-logs");
   expect(app.shows("id:book-nested")).toBe(false);

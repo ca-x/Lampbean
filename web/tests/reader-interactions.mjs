@@ -9,6 +9,7 @@ import {chromium} from 'playwright';
 import {offlineBookFonts} from './reader-fonts.mjs';
 import {checkTapZones} from './reader-taps.mjs';
 import {checkPdfToolbar} from './pdf-toolbar.mjs';
+import {checkPdfOutlineAndMarks} from './pdf-outline-marks.mjs';
 import {checkOfflinePdf} from './pdf-offline.mjs';
 import {seedBooks} from './book-fixtures.mjs';
 
@@ -138,6 +139,7 @@ try {
   await offlineBookFonts(context,page,origin,data);
   await checkTapZones(browser,context,origin,longBook.id);
   await checkPdfToolbar(browser,context,origin);
+  await checkPdfOutlineAndMarks(browser,context,origin);
   await checkOfflinePdf(browser,context,origin,data);
   // A collection changing pages must restore keyboard focus to the newly mounted row.
   const sections=Array.from({length:165},(_,i)=>'Coastal observations '+(i+1));

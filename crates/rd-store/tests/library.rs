@@ -525,3 +525,130 @@ async fn expired_trash_reimport_clears_attachments_and_preserves_blob_identity()
         Value::Null
     );
 }
+
+#[tokio::test]
+async fn permanent_removal_keeps_session_totals_tombstones_and_a_fresh_reimport() {
+    let (_root, api, token, user) = local().await;
+    let source = book("A private reading journal", 40);
+    let doc = api.store.import(&user.id, source.clone()).await.unwrap();
+    let resource = format!("/docs/{}", doc.id);
+    let old_note = api
+        .post(
+            &format!("{resource}/annotations"),
+            &token,
+            note("margin", "purge-this-phrase"),
+        )
+        .await;
+    api.call(
+        "PUT",
+        &format!("{resource}/progress"),
+        &token,
+        json!({"device_id":"phone","locator":loc(1),"percent":62}),
+    )
+    .await
+    .expect(S::OK);
+    let session = json!({"device_id":"phone","changes":[{"op_id":"reading","entity":"session",
+        "id":"actual-session","doc_id":doc.id,"op":"upsert","data":{"started_at":1704067200,"last_at":1704067242,"active_secs":42}}]});
+    api.post("/sync/push", &token, session).await;
+    let before = api.get("/stats/books", &token).await;
+    assert_eq!(before[0]["seconds"], 42);
+    api.call("DELETE", &resource, &token, Value::Null)
+        .await
+        .expect(S::NO_CONTENT);
+    let since = api.store.pull(&user.id, 0, 100).await.unwrap().cursor;
+    let hashes = api
+        .store
+        .purge_trash(&user.id, vec![doc.id.clone(), doc.id.clone()])
+        .await
+        .unwrap();
+    assert_eq!(hashes, std::slice::from_ref(&doc.hash));
+    assert_eq!(api.get("/trash", &token).await, json!([]));
+    api.call(
+        "POST",
+        &format!("/trash/{}/restore", doc.id),
+        &token,
+        Value::Null,
+    )
+    .await
+    .expect(S::NOT_FOUND);
+    assert_eq!(api.get("/stats/books", &token).await, before);
+    let pull = api.post("/sync/pull", &token, json!({"since":since})).await;
+    let changes = pull["changes"].as_array().unwrap();
+    for entity in ["annotation", "progress", "document"] {
+        assert!(
+            changes
+                .iter()
+                .any(|c| c["entity"] == entity && c["op"] == "delete" && c["doc_id"] == doc.id)
+        );
+    }
+    assert!(
+        !api.post("/sync/pull", &token, json!({}))
+            .await
+            .to_string()
+            .contains("purge-this-phrase")
+    );
+    let mark = changes
+        .iter()
+        .find(|c| c["entity"] == "annotation")
+        .unwrap();
+    let deleted: rd_store::Annotation = serde_json::from_value(mark["data"].clone()).unwrap();
+    assert_eq!(deleted.id, "margin");
+    assert!(deleted.deleted_at.is_some());
+    assert!(deleted.note.is_empty() && deleted.quote.is_empty());
+    let reimported = api.store.import(&user.id, source).await.unwrap();
+    assert_ne!(reimported.id, doc.id);
+    assert_eq!(reimported.hash, doc.hash);
+    // Late edits still receive receipts, so another book's queued edit can run.
+    let queued = json!({"device_id":"phone", "changes":[
+        {"op_id":"late-note","entity":"annotation","id":"margin","doc_id":doc.id,"op":"upsert","base_seq":old_note["seq"],"data":{"note":"late edit"}},
+        {"op_id":"late-doc","entity":"document","id":doc.id,"doc_id":doc.id,"op":"upsert","data":{"title":"resurrected"}},
+        {"op_id":"live-doc","entity":"document","id":reimported.id,"doc_id":reimported.id,"op":"upsert","data":{"title":"fresh"}}]});
+    let result = api.post("/sync/push", &token, queued.clone()).await;
+    assert_eq!(result["results"].as_array().unwrap().len(), 3);
+    assert_eq!(api.post("/sync/push", &token, queued).await, result);
+    assert_eq!(api.get("/annotations", &token).await, json!([]));
+    assert_eq!(
+        api.get(&format!("/docs/{}/progress", reimported.id), &token)
+            .await,
+        Value::Null
+    );
+    assert_eq!(api.get("/docs", &token).await[0]["title"], "fresh");
+    assert_eq!(api.get("/stats/books", &token).await, before);
+    api.call("DELETE", "/stats", &token, Value::Null)
+        .await
+        .expect(S::NO_CONTENT);
+    assert_eq!(api.get("/stats/books", &token).await, json!([]));
+}
+
+#[tokio::test]
+async fn concurrent_restore_and_purge_have_one_winner() {
+    let (root, a, token, user) = local().await;
+    let b = Api::new(Store::open(root.path(), Mode::Local).await.unwrap());
+    let book = a
+        .store
+        .import(&user.id, book("Concurrent restore", 20))
+        .await
+        .unwrap();
+    a.call("DELETE", &format!("/docs/{}", book.id), &token, Value::Null)
+        .await
+        .expect(S::NO_CONTENT);
+    let restore = format!("/trash/{}/restore", book.id);
+    let (restore, purge) = tokio::join!(
+        a.call("POST", &restore, &token, Value::Null),
+        b.store.purge_trash(&user.id, vec![book.id.clone()]),
+    );
+    match purge {
+        Ok(_) => {
+            restore.expect(S::NOT_FOUND);
+            assert!(a.store.document(&user.id, &book.id).await.is_err());
+        }
+        Err(error) => {
+            assert_eq!(error.status, S::NOT_FOUND);
+            restore.expect(S::OK);
+            assert_eq!(
+                a.store.document(&user.id, &book.id).await.unwrap().id,
+                book.id
+            );
+        }
+    }
+}

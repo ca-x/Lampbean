@@ -1,0 +1,118 @@
+import assert from 'node:assert/strict';
+
+export async function checkPdfOutlineAndMarks(browser, session, origin, capture = async () => {}) {
+  const page = await session.newPage();
+  const api = origin + '/api/v1/docs';
+  const passage = ['Along the river, we stopped to watch the evening light.',
+    'The next morning the water was still.'];
+  let phone;
+  try {
+    const chapters=['Riverbank','Footbridge','Headwaters',...Array.from({length:33},(_,i)=>'River log '+(i+4))];
+    await page.setContent('<title>River journal</title><style>@page{margin:40px}section+section{break-before:page}body{font:14px Georgia}</style>' +
+      chapters.map(title => '<section><h1>' + title + '</h1><h2>Field notes</h2>' +
+        passage.map(line => '<p>' + line + '</p>').join('') + '</section>').join(''));
+    const pdf = await page.pdf({ width:'560px', height:'720px', outline:true, tagged:true });
+    const upload = await session.request.post(api + '?name=River%20journal.pdf', {data:pdf, headers:{'Content-Type':'application/octet-stream'}});
+    assert.ok(upload.ok());
+    const book = await upload.json(), notes = api + '/' + book.id + '/annotations';
+    assert.equal(book.pages,36);
+    const reader = origin + '/reader?id=' + book.id + '&lang=zh-CN';
+    await page.goto(reader);
+    await page.locator('body.ready.pdf-workspace').waitFor();
+    const toggle = page.getByRole('button',{name:'展开 PDF 目录'});
+    await toggle.click();
+    const outline = page.getByRole('dialog',{name:'PDF 目录'}), current = outline.locator('[aria-current="location"]');
+    const view = page.locator('#viewport');
+    await outline.waitFor();
+    assert.ok((await outline.boundingBox()).x < 1);
+    assert.ok((await view.boundingBox()).x >= (await outline.boundingBox()).width - 1);
+    await outline.getByRole('row',{name:/Footbridge/}).click();
+    await page.waitForFunction(()=>document.querySelector('#position').textContent==='2 / 36');
+    assert.equal(await current.count(),1);
+    assert.match(await current.innerText(),/Footbridge/);
+    await outline.getByRole('row',{name:/Headwaters/}).click();
+    await page.waitForFunction(()=>document.querySelector('#position').textContent==='3 / 36');
+    await page.locator('#prev').click();
+    await page.waitForFunction(()=>document.querySelector('#pdf-outline [aria-current]')?.textContent.includes('Footbridge'));
+    await capture('pdf-outline',page);
+    await current.press('End');
+    await page.waitForFunction(()=>document.activeElement?.querySelector('.folio')?.textContent==='36');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>document.querySelector('#position').textContent==='36 / 36');
+    const filter=outline.locator('input[type=search]');
+    await filter.fill('Footbridge');
+    await outline.getByRole('row',{name:/Footbridge/}).click();
+    await page.waitForFunction(()=>document.querySelector('#position').textContent==='2 / 36');
+    assert.equal(await filter.inputValue(),'Footbridge');
+    await page.reload();
+    await outline.waitFor();
+    await outline.getByRole('button',{name:'收起 PDF 目录'}).press('Enter');
+    await toggle.waitFor();
+    assert.ok(await toggle.evaluate(el=>el===document.activeElement));
+    await page.waitForFunction(()=>document.querySelector('#viewport').getBoundingClientRect().left===0);
+    await page.locator('#pdf-page-number').fill('1');
+    await page.locator('#pdf-page-number').press('Enter');
+    const firstPage=page.locator('.pdfViewer [data-page="0"]');
+    await firstPage.locator('.textLayer span[role=presentation]').filter({hasText:passage[1]}).waitFor();
+    const {quote,selectedText}=await firstPage.evaluate((node,lines)=>{
+      const spans=[...node.querySelectorAll('.textLayer span[role=presentation]')];
+      const first=spans.find(s=>s.textContent===lines[0]),last=spans.find(s=>s.textContent===lines[1]);
+      const range=new Range();range.setStart(first.firstChild,0);range.setEnd(last.lastChild,last.lastChild.length);
+      const selection=getSelection();selection.removeAllRanges();selection.addRange(range);
+      return {quote:range.toString(),selectedText:selection.toString()};
+    },passage);
+    await page.locator('#highlight').click();
+    const pin=page.locator('.mark-pin').first(), card=page.locator('#note-preview');
+    await pin.waitFor();
+    const id=await pin.getAttribute('data-mark-id');
+    assert.equal(await page.locator('.mark-pin').count(),1);
+    assert.ok(await firstPage.locator('mark').count()>=2);
+    await pin.click();
+    await card.getByRole('button',{name:'改样式'}).click();
+    await page.locator('label.mark-option').filter({hasText:'波浪线'}).click();
+    await page.locator('label.mark-option').filter({hasText:'玫红'}).click();
+    await page.getByRole('button',{name:'保存',exact:true}).click();
+    await page.locator('#dialog').waitFor({state:'hidden'});
+    await pin.click();
+    await card.getByRole('button',{name:'选中原文'}).click();
+    assert.equal(await page.evaluate(()=>getSelection().toString()),selectedText);
+    assert.equal(await page.evaluate(()=>getSelection().getRangeAt(0).toString()),quote);
+    assert.ok(await page.locator('#highlight').isHidden());
+    await page.locator('#note').click();
+    await page.getByRole('textbox').fill('记录河边的光线。');
+    await page.getByRole('button',{name:'保存',exact:true}).click();
+    await page.locator('#dialog').waitFor({state:'hidden'});
+    await pin.click();await card.getByText('记录河边的光线。').waitFor();
+    let rows=await (await session.request.get(notes)).json();
+    assert.equal(rows.length,1);
+    assert.equal(rows[0].id,id);
+    assert.equal(rows[0].style,'wavy');
+    assert.equal(rows[0].color,'rose');
+    assert.equal(rows[0].quote,quote);
+    await capture('pdf-mark',page);
+    await card.getByRole('button',{name:'删除',exact:true}).click();
+    await pin.waitFor({state:'hidden'});
+    await page.getByRole('button',{name:'撤销',exact:true}).click();
+    await pin.waitFor();
+    await page.getByText('已恢复划线',{exact:true}).waitFor();
+    rows=await (await session.request.get(notes)).json();
+    assert.equal(rows.length,1);assert.equal(rows[0].id,id);assert.equal(rows[0].note,'记录河边的光线。');
+
+    phone=await browser.newContext({storageState:await session.storageState(),viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
+    const mobile=await phone.newPage();
+    await mobile.goto(reader.replace('zh-CN','en'));
+    await mobile.locator('body.ready').waitFor();
+    if(await mobile.locator('body.immersive').count())await mobile.keyboard.press('Escape');
+    const button=mobile.getByRole('button',{name:'Expand PDF outline'});
+    await button.tap();
+    assert.ok(await mobile.locator('#pdf-outline').evaluate(el=>el.matches(':modal')));
+    await capture('pdf-outline-phone',mobile);
+    await mobile.keyboard.press('Escape');await button.waitFor();
+    assert.ok(await button.evaluate(el=>el===document.activeElement));
+    await button.tap();await mobile.getByRole('row',{name:/Headwaters/}).tap();
+    await mobile.waitForFunction(()=>document.querySelector('#position').textContent==='3 / 36'&&!document.querySelector('#pdf-outline').open);
+    await button.tap();await mobile.getByRole('row',{name:/Riverbank/}).tap();
+    await mobile.locator('.mark-pin').first().tap();
+    await mobile.locator('#note-preview').getByRole('button',{name:'Change style'}).waitFor();
+  } finally { await phone?.close();await page.close(); }
+}

@@ -365,16 +365,15 @@ pub(super) async fn apply(
         return Err(ApiError::bad("negative base_seq"));
     }
     let key = Key::new(owner, &m.doc_id, m.entity, &m.id);
-    let doc = if m.entity == Entity::Document {
-        if m.id != m.doc_id {
-            return Err(ApiError::bad("document id mismatch"));
-        }
-        library::including_trash(tx, owner, &m.doc_id).await?
-    } else if m.entity == Entity::Session && m.op == ChangeOp::Delete {
-        library::including_trash(tx, owner, &m.doc_id).await?
-    } else {
-        library::owned(tx, owner, &m.doc_id).await?
-    };
+    if m.entity == Entity::Document && m.id != m.doc_id {
+        return Err(ApiError::bad("document id mismatch"));
+    }
+    let doc = library::including_trash(tx, owner, &m.doc_id).await?;
+    let forget_session = m.entity == Entity::Session && m.op == ChangeOp::Delete;
+    let purged = doc.hash.starts_with(library::PURGED_PREFIX);
+    if doc.deleted_at.is_some() && !purged && m.entity != Entity::Document && !forget_session {
+        return Err(ApiError::missing());
+    }
     if m.entity == Entity::Progress && m.id != device {
         return Err(ApiError::bad("progress belongs to the writing device"));
     }
@@ -392,6 +391,11 @@ pub(super) async fn apply(
         seq,
         conflict_of: None,
     };
+    // A retired book acknowledges queued edits so unrelated offline work can
+    // still sync. A user may independently erase its recorded reading sessions.
+    if purged && !forget_session {
+        return Ok(receipt);
+    }
     // A cleared session is retired. Old cursors and fresh retry ids must not be
     // able to reconstruct its erased data, even after the historical log is gone.
     if m.entity == Entity::Session && head.as_ref().is_some_and(|h| h.op == ChangeOp::Delete) {

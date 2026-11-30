@@ -39,7 +39,7 @@ export function StyleChoice() {
     trigger={<SelectFace label={tr(s.material())} preview={<MaterialSwatch material={s.material()}/>}/>} />;
 }
 
-export function Cover(p:{book:Book;width:number;height?:number}) {
+export function Cover(p:{book:Book;width:number;height?:number;miniature?:boolean}) {
   const src=signal("");
   effect(()=>{
     const b=p.book, conn=s.connection(), path="/api/v1/docs/"+encodeURIComponent(b.id)+"/cover";
@@ -52,9 +52,11 @@ export function Cover(p:{book:Book;width:number;height?:number}) {
     }).catch(()=>{});
   });
   return <View class="bg-muted overflow-hidden" style={{width:p.width,height:p.height??p.width/ratio,borderRadius:3}}>
-    <If when={src()} else={<View class="flex-1 justify-between border-l-4 border-ring p-3">
-      <Text class="text-xs text-muted-foreground">{p.book.format.toUpperCase()}</Text>
-      <Text class="font-semibold text-foreground" style={{numberOfLines:3}}>{p.book.title}</Text>
+    <If when={src()} else={<View class="flex-1 border-ring"
+      classList={{"justify-center border-l-2 px-1":!!p.miniature,"justify-between border-l-4 p-3":!p.miniature}}>
+      <If when={!p.miniature}><Text class="text-xs text-muted-foreground">{p.book.format.toUpperCase()}</Text></If>
+      <Text class="font-semibold text-foreground" classList={{"text-xs":!!p.miniature}}
+        style={{numberOfLines:p.miniature?1:3}}>{p.miniature?Array.from(p.book.title)[0]:p.book.title}</Text>
     </View>}>
       <Image accessibilityLabel={p.book.title} src={src()} style={{width:"100%",height:"100%",objectFit:"contain"}} onError={()=>src.set("")}/>
     </If>

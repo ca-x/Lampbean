@@ -6,7 +6,7 @@ import * as s from "./service";
 import { AddBooksToCategory, CategoryIndex, Membership, ShelfEditor, shelfBooks } from "./Collections";
 import { createFolderBrowser, FilingDialogs, FolderChoice, FolderEditor, FolderNavigation, MoveBooks } from "./Folders";
 import { createShelfDrag, parentDrop, type ShelfDrag } from "./ShelfDrag";
-import { ft } from "./folder-strings";
+import { folderContentsCount, ft } from "./folder-strings";
 import { SearchScope, ShelfSearch } from "./ShelfSearch";
 import { BookContents } from "./BookContents";
 import { BookShelf, Cover, readingProgress, StyleChoice } from "./BookShelf";
@@ -74,7 +74,7 @@ export function Library() {
   function ShelfControls() {
     return <View class="gap-2 pb-3" style={{paddingHorizontal:shortPhone()?0:inset()}}>
         <View class="flex-row items-center justify-between gap-2">
-          <View class="flex-1 gap-1" style={{minWidth:0}}><Heading>{tr("shelf")}</Heading><Muted>{countBooks(source().length)}</Muted></View>
+          <View class="flex-1 gap-1" style={{minWidth:0}}><Heading>{tr("shelf")}</Heading><Muted>{folderCards()?folderContentsCount(source().length,folders.children().length):countBooks(source().length)}</Muted></View>
           <If when={!s.offline()}><Row><Action quiet label={tr("organize")} onPress={()=>{finishSelection();panel.set(folders.supported()?"folders":"categories");}}/>
             <Action label={tr("importBooks")} primary onPress={()=>void s.importFiles()} disabled={s.working()}/></Row></If>
         </View>
@@ -103,19 +103,21 @@ export function Library() {
         </View></If>
       </View>;
   }
+  const showFolders=()=>folders.supported() && (folders.scope()!=="all" || !s.books().length) && (!q().trim() || choosing());
+  const folderCards=()=>showFolders() && !choosing() && !active() && reading()==="allStates" && folders.children().length>0;
   function EmptyResults() {
-    return <If when={!s.books().length} else={<If when={!q() && !active() && reading()==="allStates" && folders.scope()!=="all"} else={
+    return <If when={!folderCards()}><If when={!s.books().length} else={<If when={!q() && !active() && reading()==="allStates" && folders.scope()!=="all"} else={
             <Empty title={tr(!q()&&active()?"emptyCollection":"noMatches")} hint={tr(!q()&&active()?"emptyCollectionHint":"noMatchesHint")}>
               <If when={!q().trim()}><Action label={tr("clear")} onPress={clearScope}/></If></Empty>
           }><Empty title={tr("emptyFolder")} hint={s.offline()?undefined:tr("emptyFolderHint")}/></If>}>
             <Empty illustration title={tr("emptyShelf")} hint={tr("emptyHint")}/>
-          </If>;
+          </If></If>;
   }
   function ResultHeader() {
     return <View class="gap-2">
       <If when={shortPhone()}><ShelfControls/></If>
       <If when={q().trim() && !choosing() && !members.loading()}><SearchScope scope={scope()} hidden={titles().length-result().length} clearScope={clearScope}/></If>
-      <If when={folders.scope()!=="all" && folders.supported() && (!q().trim() || choosing())}><FolderNavigation browser={folders} drag={drag}/></If>
+      <If when={showFolders()}><FolderNavigation browser={folders} drag={drag} preview={folderCards()}/></If>
       <If when={!choosing()&&!q()&&!s.offline()?lead():undefined}>{get=>
         <Button accessibilityLabel={tr("resume")+" · "+get().title} onPress={()=>s.openBook(get().id,get().title)}
           class="flex-row items-center gap-2 border-b border-border pb-2 mb-1 focus-visible:ring-2 focus-visible:ring-ring" style={{minHeight:touchLayout()?44:undefined}}>

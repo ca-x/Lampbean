@@ -55,6 +55,14 @@ export async function noteCards(page, origin, capture = async () => {}) {
   await pick('卡片配图','无配图'); await preview(); const second=await download();
   assert.notDeepEqual(first.bytes,second.bytes);
   await role('button','完成').click(); assert.equal(new URL(page.url()).searchParams.has('card'),false);
+  await role('button','列表').click();
+  const listQuote=page.locator('.nb-book-list blockquote').filter({hasText:'雨停了'});
+  await listQuote.waitFor();
+  assert.ok(await listQuote.evaluate(el=>[el,...el.children].every(n=>{
+    const css=getComputedStyle(n);
+    return css.backgroundImage==='none'&&css.backgroundColor==='rgba(0, 0, 0, 0)'&&css.borderInlineStartWidth==='0px';
+  })));
+  await page.locator('.nb-book-list .nb-chip').first().waitFor();
   await page.locator('.nb-slip').filter({hasText:'再经过这段河岸'}).getByRole('button',{name:'书摘卡片'}).click();
   await role('combobox','卡片配图').getByText('My print').waitFor();
   await page.getByLabel('从设备选图',{exact:true}).setInputFiles({name:'One use.webp',mimeType:'image/webp',buffer:await readFile(photo)});

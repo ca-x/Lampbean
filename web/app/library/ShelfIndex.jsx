@@ -6,9 +6,9 @@ import { folderTrail, maxSelection } from './catalog.js';
 import useShelfDrop from './useShelfDrop.js';
 import { FolderPreview } from './BookDisplay.jsx';
 
-function Destination({ target, placement, onClick, children, label, active }) {
+function Destination({ target, placement, onClick, children, label, active, className = 'lb-index-item' }) {
   const {attach, dropProps, over} = useShelfDrop(target, placement);
-  return <Button {...dropProps} ref={attach} variant="ghost" className="lb-index-item"
+  return <Button {...dropProps} ref={attach} variant="ghost" className={className}
     data-kind={target.kind} data-drop-target={over || undefined} aria-pressed={active} aria-label={label} title={label}
     onClick={onClick || (() => placement.place(target, placement.selected))}>
     {children}
@@ -32,21 +32,21 @@ export function FolderExit({ folder, folders, t, placement, choosing, chooseFold
   </Button>;
 }
 
-export function ShelfIndex({ t, folders, categories, folder, category, chooseFolder, chooseCategory, total, create, placement }) {
+export function ShelfIndex({ t, folders, categories, folder, children, folderCards, layout, category, chooseFolder, chooseCategory, total, create, placement }) {
   const trail = folderTrail(folders, folder);
-  const children = folders.filter(f => (f.parent_id || 'root') === (trail.at(-1)?.id || 'root'));
   const root = t('书架根目录', 'Shelf root');
-  const miniatures = useMemo(() => {
-    const groups = new Map();
+  const contents = useMemo(() => {
+    const groups = new Map(folders.map(f => [f.id, { covers:[], books:0, folders:0 }]));
+    for (const f of folders) if (groups.has(f.parent_id)) groups.get(f.parent_id).folders++;
     for (const book of placement.byId.values()) {
-      if (!book.folder_id) continue;
-      const covers = groups.get(book.folder_id);
-      if (!covers) groups.set(book.folder_id, [book]);
-      else if (covers.length < 3) covers.push(book);
+      const group = groups.get(book.folder_id);
+      if (!group) continue;
+      group.books++;
+      if (group.covers.length < 3) group.covers.push(book);
     }
     return groups;
-  }, [placement.byId]);
-  return <div className="lb-shelf-index">
+  }, [folders, placement.byId]);
+  return <><div className="lb-shelf-index">
     <nav className="lb-index-row lb-category-index" aria-label={t('按分类浏览', 'Browse by category')}>
       <span className="lb-index-label"><TagIcon size={17}/>{t('分类', 'Categories')}</span>
       <Button variant="ghost" className="lb-index-item" aria-pressed={!category} onClick={() => chooseCategory('all')}>
@@ -73,16 +73,30 @@ export function ShelfIndex({ t, folders, categories, folder, category, chooseFol
           </Destination>
         </React.Fragment>)}
       </div>}
-      {!!children.length && <div className="lb-index-row">
+      {!folderCards && !!children.length && <div className="lb-index-row">
         <span className="lb-index-label"><FoldersIcon size={17}/>{t('文件夹', 'Folders')}</span>
         <div className="lb-index-scroll">{children.map(f => <Destination key={f.id} target={folderTarget(f.id,f.name)} placement={placement}
           onClick={() => chooseFolder(f.id)} label={f.name}>
-          {miniatures.has(f.id) ? <FolderPreview books={miniatures.get(f.id)}/> : <FolderIcon size={17} weight="duotone"/>}
+          {contents.get(f.id).books ? <FolderPreview books={contents.get(f.id).covers}/> : <FolderIcon size={17} weight="duotone"/>}
           <span className="lb-index-name">{f.name}</span>
         </Destination>)}</div>
       </div>}
     </nav>}
-  </div>;
+  </div>
+    {folderCards && <nav className="lb-folder-cards" data-layout={layout} aria-label={t('子文件夹', 'Subfolders')}>
+      {children.map(f => {
+        const { covers, books, folders:subfolders } = contents.get(f.id);
+        const count = [books || !subfolders ? t(books + ' 本书', books + (books === 1 ? ' book' : ' books')) : '',
+          subfolders ? t(subfolders + ' 个文件夹', subfolders + (subfolders === 1 ? ' folder' : ' folders')) : ''].filter(Boolean).join(' · ');
+        return <Destination key={f.id} className="lb-folder-card" target={folderTarget(f.id,f.name)} placement={placement}
+          label={f.name} onClick={() => chooseFolder(f.id)}>
+          <FolderPreview books={covers}/>
+          <span className="lb-folder-caption"><strong>{f.name}</strong><small>{count}</small></span>
+          <CaretRightIcon size={15} aria-hidden="true"/>
+        </Destination>;
+      })}
+    </nav>}
+  </>;
 }
 
 function NewTarget({ label, onClick }) {

@@ -4,7 +4,7 @@ import {PencilSimpleIcon, XIcon} from '@phosphor-icons/react';
 import {Action, mount} from '../standalone.jsx';
 
 const popupId = 'note-preview';
-const noteMark = 'mark.has-note[data-mark-id]';
+const noteMark = 'mark[data-mark-id]';
 
 function EditNote({t, onClick}) {
   return <Action className="note-icon" aria-label={t('note-pencil')} title={t('note-pencil')} onClick={onClick}>
@@ -24,7 +24,8 @@ export function noteList(target, {rows, t, open, owns, edit}) {
   </div>).unmount;
 }
 
-function NoteCard({detail, open, t, canEdit, pencil, close, stay, leave}) {
+function NoteCard({detail, open, t, canEdit, act, close, stay, leave}) {
+  const hasNote = !!detail?.note.note;
   return <Popover.Root open={open} modal={false} onOpenChange={next => { if (!next) close(); }}>
     <Popover.Portal>
       <Popover.Positioner anchor={detail?.anchor} side="bottom" align="start" sideOffset={5}
@@ -33,13 +34,19 @@ function NoteCard({detail, open, t, canEdit, pencil, close, stay, leave}) {
         <Popover.Popup id={popupId} className="note-preview" initialFocus={false} finalFocus={false}
           aria-labelledby="note-preview-title" onFocus={stay} onBlur={leave}>
           <header>
-            <Popover.Title id="note-preview-title">{t(canEdit ? 'note-preview-own' : 'note-preview-reader')}</Popover.Title>
-            {canEdit && <EditNote t={t} onClick={pencil}/>}
+            <Popover.Title id="note-preview-title">{t(hasNote ? canEdit ? 'note-preview-own' : 'note-preview-reader' : 'marked-passage')}</Popover.Title>
+            {canEdit && hasNote && <EditNote t={t} onClick={() => act('note')}/>}
             <Action className="note-icon" aria-label={t('close')} title={t('close')} onClick={() => close(true)}>
               <XIcon aria-hidden="true"/>
             </Action>
           </header>
-          <Popover.Description className="note-preview-text" dir="auto">{detail?.note.note}</Popover.Description>
+          <Popover.Description className={'note-preview-text' + (hasNote ? '' : ' mark-excerpt')} dir="auto">{hasNote ? detail.note.note : detail?.note.quote}</Popover.Description>
+          <div className="mark-card-actions">
+            {canEdit && <Action onClick={() => act('style')}>{t('mark-style-edit')}</Action>}
+            {canEdit && !hasNote && <Action onClick={() => act('note')}>{t('add-note')}</Action>}
+            <Action onClick={() => act('select')}>{t('select-passage')}</Action>
+            {canEdit && <Action className="remove-mark" onClick={() => act('remove')}>{t('delete')}</Action>}
+          </div>
         </Popover.Popup>
       </Popover.Positioner>
     </Popover.Portal>
@@ -58,7 +65,7 @@ function lineAnchor(mark, point) {
   };
 }
 
-export function notePreview({article, t, lookup, owns, edit, canOpen}) {
+export function notePreview({article, t, lookup, owns, edit, select, remove, canOpen}) {
   const host = document.createElement('div');
   document.body.append(host);
   let active = null, last = null, timer, ignoredFocus = null;
@@ -86,11 +93,13 @@ export function notePreview({article, t, lookup, owns, edit, canOpen}) {
     const detail = active || last;
     view.render(<NoteCard detail={detail} open={!!active} t={t}
       canEdit={!!detail && owns(detail.note)} close={close} stay={stay} leave={leave}
-      pencil={() => {
-        if (!active || !owns(active.note)) return;
+      act={action => {
+        if (!active || (action !== 'select' && !owns(active.note))) return;
         const {note, mark} = active;
         close();
-        edit(note, mark);
+        if (action === 'select') select(mark);
+        else if (action === 'remove') remove(note);
+        else edit(note, mark, action === 'style');
       }}/>);
   }
   function close(restore = false) {
@@ -116,7 +125,7 @@ export function notePreview({article, t, lookup, owns, edit, canOpen}) {
   }
   function updateCard(mark, mode, point) {
     const note = lookup(mark);
-    if (!note?.note || !canOpen()) return;
+    if (!note || !canOpen()) return;
     if (active?.mark !== mark) {
       active?.mark.setAttribute('aria-expanded', 'false');
       active?.mark.removeAttribute('aria-controls');
@@ -138,7 +147,8 @@ export function notePreview({article, t, lookup, owns, edit, canOpen}) {
   }
   article.addEventListener('pointerover', event => {
     const mark = event.target.closest(noteMark);
-    if (!mark || event.pointerType !== 'mouse' || event.buttons || !canOpen()) return;
+    if (!mark?.classList.contains('has-note') || event.pointerType !== 'mouse' || event.buttons || !canOpen()) return;
+    if (active && active.mode !== 'hover') return;
     if (active?.mark === mark) { stay(); return; }
     stay();
     const point = {x: event.clientX, y: event.clientY};

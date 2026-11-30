@@ -8,6 +8,7 @@ import { NoteCardSettings } from "./NoteCardPictures.jsx";
 import SettingsConnection from "./SettingsConnection.jsx";
 import SettingsFonts from "./SettingsFonts.jsx";
 import SettingsLibrary from "./SettingsLibrary.jsx";
+import SettingsAbout from "./SettingsAbout.jsx";
 import SettingsTimeZone from "./SettingsTimeZone.jsx";
 import { watchLibrary } from "../libraryEvents.js";
 import "./settings.css";
@@ -113,7 +114,7 @@ function General({ api, user, lang, t, navigate, refreshUser, status, appearance
 
 const tabs = [
   ["general", "通用", "General"], ["fonts", "字体管理", "Fonts"], ["library", "书库整理", "Library"],
-  ["connection", "连接与设备", "Connections"], ["ocr", "文字识别", "OCR"],
+  ["connection", "连接与设备", "Connections"], ["ocr", "文字识别", "OCR"], ["about", "关于", "About"],
 ];
 
 function SettingsPage(props) {
@@ -154,6 +155,7 @@ function SettingsPage(props) {
       <Tabs.Panel value="ocr" className="st-panel">{disconnected ?
         <p className="st-hint">{t("联网后可识别文字和管理任务。", "Connect to recognize text and manage tasks.")}</p> : <Recognition {...props}/>}
       </Tabs.Panel>
+      <Tabs.Panel value="about" className="st-panel"><SettingsAbout t={t} status={status}/></Tabs.Panel>
     </Tabs.Root>
   </section>;
 }

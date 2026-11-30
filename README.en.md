@@ -6,14 +6,14 @@ Lampbean is a self-hostable reader for your own PDFs, ebooks and comics. Highlig
 
 ![Desktop bookshelf with three imported books](docs/screenshots/shelf-desktop-en.png)
 
-The controls and runtime settings below follow the `main` development branch. For the published v0.4.0 build, use the versioned guide. [v0.4.0 English guide](https://github.com/ca-x/Lampbean/blob/v0.4.0/README.en.md)
+The controls and runtime settings below follow the `main` development branch. For the published v0.4.1 build, use the versioned guide. [v0.4.1 English guide](https://github.com/ca-x/Lampbean/blob/v0.4.1/README.en.md)
 
 ## Open a library
 
 Download the desktop apps, Android APK, Apple mobile builds and command-line tools from [GitHub Releases](https://github.com/ca-x/Lampbean/releases/latest). To host a library, start the published container image.
 
 ```sh
-docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/lampbean:0.4.0
+docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/lampbean:0.4.1
 ```
 
 | Edition | Getting started |
@@ -27,9 +27,9 @@ docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/l
 To start the packaged image directly, load the archive and mount a volume.
 
 ```sh
-gzip -dc dist/docker/lampbean-0.4.0-linux-amd64.tar.gz | docker load
+gzip -dc dist/docker/lampbean-0.4.1-linux-amd64.tar.gz | docker load
 docker run -d --name lampbean -p 8080:8080 \
-  -v lampbean-data:/data lampbean:0.4.0
+  -v lampbean-data:/data lampbean:0.4.1
 ```
 
 ### Set up the server
@@ -57,7 +57,7 @@ The same page lists your connected clients and identifies this device. Disconnec
 - Within a folder, drop books on the parent or shelf root to move them out. After moving the last book, choose whether to keep the empty folder. Lampbean checks for books and subfolders again before deleting it. New contents added by another device keep the folder in place. Deleting a folder explicitly in folder management moves its books and immediate subfolders up one level.
 - Import PDF, EPUB, TXT, Markdown, FB2, images and CBZ archives. Desktop and server installations can also use converters for DjVu, MOBI and AZW3. BLAKE3 deduplicates originals while each account owns its books, notes and progress.
 - PDF supports selectable text, zoom, facing pages, margin trimming, column reading, contrast and experimental text reflow. OCR makes scanned pages selectable. EPUB settings include typeface, size, paragraph and line spacing, margins, alignment and writing direction.
-- Select text to highlight it or add a solid, dashed, double or wavy underline. Choose a color and a stroke independently. Open a marked passage to see your reflection. The notebook groups entries by their last edit date in your reading time zone. Switch to the list or export your notes as Markdown or JSON.
+- Select text to highlight it or add a solid, dashed, double or wavy underline. Tap an underline or its margin marker to change its color or stroke, select the original passage, add a thought, or delete the mark. The notebook groups entries by their last edit date in your reading time zone. Switch to the list or export your notes as Markdown or JSON.
 - Choose **Quote card** below a note to preview and download a PNG. Select a built-in illustration, a personal picture or a plain text card. Long passages continue on additional cards. In **Settings → General → Quote cards**, add personal pictures and choose a default for this account on this device. A different picture selected in the export window applies to that export. On Android, the app opens card export and picture settings in the system browser so you can save the PNG.
 - **Save for offline reading** stores a copy in the current browser. EPUB books keep their publication styles and embedded fonts. Pending edits replay when that account reconnects. Browser offline support requires HTTPS or localhost.
 - Tap the middle of the page to show contents, progress, typography and bookmarks. Tap either side to turn. A first-read hint explains the zones on a phone. Under **Reading settings → Tap zones**, set the left and right zones independently to 15%–40% of the screen or restore equal thirds.
@@ -145,7 +145,7 @@ python3 scripts/package.py docker
 | Linux, Windows and macOS desktop | Run `python3 scripts/package.py linux`, `windows` or `macos` on the corresponding system. Linux requires GTK4 and WebKitGTK 6.0. Windows uses WebView2 and macOS uses WebKit. |
 | Android phones and tablets | `python3 scripts/package.py android` builds one APK with arm64-v8a and x86_64. The workflow uses JDK 21, Android SDK 36, Build Tools 36.0.0, NDK 27.2.12479018, Clang and both Rust Android targets. Configure a keystore for distribution signing. |
 | iPhone and iPad | Run `python3 scripts/package.py ios-simulator` on macOS with Xcode. Use `ios` for an unsigned device app. To produce an installable signed IPA, set `LAMPBEAN_IOS_IDENTITY` and `LAMPBEAN_IOS_PROFILE` and use `ios`. |
-| Docker | `docker build -t lampbean:0.4.0 .` builds the server from source. It runs as UID 10001 and stores its library under `/data`. |
+| Docker | `docker build -t lampbean:0.4.1 .` builds the server from source. It runs as UID 10001 and stores its library under `/data`. |
 
 Platform archives are written to `dist/`. The Package and release Lampbean workflow builds on the respective operating systems and publishes a `SHA256SUMS` file with the downloads. For iOS, choose the Apple Silicon simulator ZIP or the device ZIP for self-signing. A distribution certificate and provisioning profile enable the signed IPA. [Packaging workflow](.github/workflows/package.yml)
 

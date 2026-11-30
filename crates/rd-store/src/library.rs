@@ -5,20 +5,27 @@ use axum::{
 };
 use sea_orm::{
     ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, QueryOrder, QuerySelect, Set,
-    TransactionTrait, sea_query::OnConflict,
+    TransactionTrait,
+    sea_query::{Expr, OnConflict},
 };
 use serde::Deserialize;
 use std::collections::BTreeSet;
 
 use crate::{
     ApiError, Document, DocumentPatch, NewDocument, Result, Store, Tx, User, decode,
-    entities::{annotations, documents, progress, search_entries, store_documents, users},
+    entities::{
+        annotations, documents, progress, search_entries, store_documents, sync_log, users,
+    },
     folders, new_id, notes, now, reading,
     routes::{Body, Params},
     search,
     sync::{ChangeOp, Entity, Key, Stamp},
     valid_id,
 };
+
+// The legacy schema requires a unique, non-null hash. Retired rows keep their
+// primary key for statistics and sync foreign keys, but no longer own any bytes.
+pub(super) const PURGED_PREFIX: &str = "purged:";
 
 const TRASH_LIFETIME: i64 = 30 * 86400;
 pub(super) const MAX_SELECTION: usize = 256;
@@ -167,7 +174,7 @@ impl Store {
                 .deleted_at
                 .is_some_and(|t| t < now() - TRASH_LIFETIME)
             {
-                clear_expired(&tx, user_id, &previous.id).await?;
+                clear_attachments(&tx, user_id, &previous.id).await?;
                 previous.id
             } else {
                 let restored = apply(
@@ -230,6 +237,77 @@ impl Store {
         Ok(added)
     }
 
+    /// Remove exactly these recoverable entries and return their former content hashes.
+    /// A stale selection rolls back the entire operation, including its sync changes.
+    pub async fn purge_trash(&self, owner: &str, ids: Vec<String>) -> Result<Vec<String>> {
+        if ids.is_empty() {
+            return Err(ApiError::bad("select at least one trashed book"));
+        }
+        let ids: BTreeSet<_> = ids.into_iter().collect();
+        for id in &ids {
+            valid_id(id)?;
+        }
+        let tx = self.write().await?;
+        let cutoff = now() - TRASH_LIFETIME;
+        let mut hashes = Vec::with_capacity(ids.len());
+        for id in ids {
+            let doc = including_trash(&tx, owner, &id).await?;
+            if doc.deleted_at.is_none_or(|time| time < cutoff)
+                || doc.hash.starts_with(PURGED_PREFIX)
+            {
+                return Err(ApiError::missing());
+            }
+            clear_attachments(&tx, owner, &id).await?;
+            // Replicas still need deletion IDs and sequence numbers. Remove the
+            // old text and positions from their historical snapshots and tombstones.
+            use sync_log::Column as L;
+            sync_log::Entity::delete_many()
+                .filter(L::UserId.eq(owner))
+                .filter(L::DocId.eq(&id))
+                .filter(L::Entity.is_in(["annotation", "progress"]))
+                .filter(L::Op.eq("upsert"))
+                .exec(&tx)
+                .await?;
+            sync_log::Entity::update_many()
+                // Keep tombstones readable by clients expecting the original
+                // Annotation schema, while erasing quotations, anchors and tags.
+                .col_expr(
+                    L::Data,
+                    Expr::cust_with_values(
+                        "json_set(data, '$.quote', '', '$.note', '', '$.color', 'yellow',
+                      '$.tags', json_array(), '$.style', 'highlight', '$.locator_start', json(?),
+                      '$.locator_end', NULL, '$.conflict_of', NULL)",
+                        [crate::encode(&crate::Locator::at(&doc, 0))?],
+                    ),
+                )
+                .filter(L::UserId.eq(owner))
+                .filter(L::DocId.eq(&id))
+                .filter(L::Entity.eq("annotation"))
+                .filter(L::Op.eq("delete"))
+                .exec(&tx)
+                .await?;
+            annotations::Entity::delete_many()
+                .filter(annotations::Column::UserId.eq(owner))
+                .filter(annotations::Column::DocId.eq(&id))
+                .exec(&tx)
+                .await?;
+            record(&tx, owner, &doc, ChangeOp::Delete).await?;
+            documents::Entity::update_many()
+                .set(documents::ActiveModel {
+                    hash: Set(format!("{PURGED_PREFIX}{id}")),
+                    ..Default::default()
+                })
+                .filter(documents::Column::UserId.eq(owner))
+                .filter(documents::Column::Id.eq(&id))
+                .exec(&tx)
+                .await?;
+            hashes.push(doc.hash);
+        }
+        tx.commit().await?;
+        self.notify(owner, "sync.changed", serde_json::Value::Null);
+        Ok(hashes)
+    }
+
     /// Replace just the supplied OCR pages or sections, preserving all other index entries.
     pub async fn replace_parts(
         &self,
@@ -250,9 +328,8 @@ impl Store {
     }
 }
 
-// Reimporting the same bytes after trash expiry starts a fresh shelf entry. Keep
-// the immutable identity and reading history, and publish tombstones for old replicas.
-async fn clear_expired(tx: &Tx, owner: &str, doc: &str) -> Result<()> {
+// Clear shelf attachments and publish tombstones without erasing reading sessions.
+async fn clear_attachments(tx: &Tx, owner: &str, doc: &str) -> Result<()> {
     use crate::entities::collection_documents as memberships;
     folders::assign(tx, owner, &[doc], None).await?;
     memberships::Entity::delete_many()
@@ -304,7 +381,9 @@ pub(super) async fn apply(
             change.deleted_at = Set(Some(doc.deleted_at.unwrap_or_else(now)));
         }
         ChangeOp::Upsert => {
-            if doc.deleted_at.is_some_and(|t| t < now() - TRASH_LIFETIME) {
+            if doc.hash.starts_with(PURGED_PREFIX)
+                || doc.deleted_at.is_some_and(|t| t < now() - TRASH_LIFETIME)
+            {
                 return Err(ApiError::missing());
             }
             if doc.deleted_at.is_some() {
@@ -390,6 +469,7 @@ pub(super) async fn list(
 pub(super) async fn trash(user: User, State(store): State<Store>) -> Result<Json<Vec<Document>>> {
     let rows = shelf(&user.id)
         .filter(store_documents::Column::DeletedAt.gte(now() - TRASH_LIFETIME))
+        .filter(store_documents::Column::Hash.not_like(format!("{PURGED_PREFIX}%")))
         .order_by_desc(store_documents::Column::DeletedAt)
         .order_by_desc(store_documents::Column::Id)
         .all(store.db())

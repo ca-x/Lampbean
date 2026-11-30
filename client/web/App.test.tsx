@@ -200,3 +200,47 @@ test("authorization errors invalidate a cached owner and signed out shelves stay
   await switched.waitFor("Your shelf is ready");
   expect(JSON.stringify(switched.storage()).includes("A field notebook")).toBe(false);
 });
+
+test("About displays the installed version and opens only public release links",async()=>{
+  const app=await open("./App.tsx",{platform:"web",locale:"en",width:1000,height:1000,modules:{nsh:{"UrlScheme.url":origin+"/"}},network:core});
+  await app.waitFor("id:nav-settings"); await app.press("id:nav-settings"); await app.press("id:settings-about");
+  await app.waitFor("Phones and tablets");
+  const version=app.texts().map(value=>/^Version (.+) · Build (\d+)$/.exec(value)).find(match=>match)?.[1];
+  expect(!!version).toBe(true);
+  await app.press("Release notes");
+  const files=["windows-x86_64.zip","macos.zip","linux-x86_64.tar.gz","android-arm64-v8a-x86_64.apk","ios.zip","ios-simulator.zip"];
+  for (const file of files) await app.press("id:download-"+file);
+  expect(app.openedUrls()).toEqual(["https://github.com/ca-x/Lampbean/releases/tag/v"+version,
+    ...files.map(file=>"https://github.com/ca-x/Lampbean/releases/download/v"+version+"/Lampbean-"+version+"-"+file)]);
+  expect(app.requests().some(req=>req.url.endsWith("/bridge"))).toBe(false);
+});
+
+test("native trash freezes confirmations, handles stale selections and permits restore",async()=>{
+  let removed:string[][]=[], docs=[book,{...book,id:"later",title:"Another book"}];
+  const app=await open("./App.tsx",{platform:"web",locale:"en",width:1000,height:1000,modules:{nsh:{"UrlScheme.url":origin+"/"}},network:{
+    ...core,[origin+"/api/v1/trash"]:()=>({body:docs}),
+    ["DELETE "+origin+"/api/v1/trash"]:req=>{
+      const ids=JSON.parse(req.body!).doc_ids as string[];
+      removed.push(ids);
+      if (ids.some(id=>!docs.some(d=>d.id===id))) return {status:404};
+      docs=docs.filter(d=>!ids.includes(d.id)); return {status:204};
+    },
+    ["POST "+origin+"/api/v1/trash/extra/restore"]:()=>{docs=docs.filter(d=>d.id!=="extra");return {status:204};}
+  }});
+  await app.waitFor("id:nav-settings");await app.press("id:nav-settings");await app.press("id:settings-manage");await app.press("Trash");
+  await app.waitFor("id:trash-delete-b1");await app.press("id:trash-delete-b1");
+  await app.waitFor("Permanently delete “A field notebook”, including its notes and reading progress?");
+  await app.keyboard.press("Enter"); expect(app.shows("id:purge-dialog")).toBe(false); expect(removed).toEqual([]);
+  await app.press("id:trash-delete-b1");await app.press("id:purge-confirm");await app.waitUntil(()=>!app.shows("id:trash-delete-b1"));
+  expect(removed).toEqual([["b1"]]);
+  await app.press("id:trash-empty"); await app.waitFor("id:purge-dialog");
+  docs=[]; await app.press("id:purge-confirm"); await app.waitFor("The trash has changed. Cancel and choose the books again.");
+  expect(app.enabled("id:purge-confirm")).toBe(false);
+  await app.press("id:purge-cancel");
+  docs=[book,{...book,id:"second",title:"Second book"}];
+  await app.press("id:settings-general"); await app.press("id:settings-manage"); await app.waitFor("id:trash-empty");
+  await app.press("id:trash-empty");await app.waitFor("Permanently delete 2 books, including their notes and reading progress?");
+  docs=docs.concat({...book,id:"extra",title:"Newly trashed"}); await app.press("id:purge-confirm");
+  await app.waitFor("Newly trashed"); expect(removed).toEqual([["b1"],["later"],["b1","second"]]);
+  await app.press("Restore");await app.waitFor("Trash is empty");
+});

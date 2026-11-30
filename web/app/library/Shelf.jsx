@@ -146,6 +146,9 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
   const shownIds = new Set(shown.map(book => book.id));
   const selected = selection.filter(id => shownIds.has(id));
   const activeFolder = folders.find(f => f.id === currentFolder);
+  const children = useMemo(() => folders.filter(f => (f.parent_id || 'root') === (activeFolder?.id || 'root')), [folders, activeFolder]);
+  const folderCards = !choosing && !term && !currentCategory && reading === 'allStates' && !searchInside
+    && (currentFolder !== all || !books.length) && children.length > 0;
   const scope = [
     activeFolder ? t('文件夹「' + activeFolder.name + '」', 'Folder “' + activeFolder.name + '”') : currentFolder === 'root' ? t('书架根目录', 'Shelf root') : '',
     currentCategory && t('分类「' + currentCategory.name + '」', 'Category “' + currentCategory.name + '”'),
@@ -306,7 +309,7 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
       groupSelected={() => groupBooks(byId.get(selected[0]), selected.slice(1))}
       allSelected={!!shown.length && selected.length === shown.length}
       selectAll={() => setSelection(selected.length === shown.length ? [] : shown.map(b => b.id))}/>
-      : library.data && (!!books.length || !!categories.length || !!folders.length) && <ShelfIndex {...{ t, folders, categories, placement, create }}
+      : library.data && (!!books.length || !!categories.length || !!folders.length) && <ShelfIndex {...{ t, folders, categories, placement, create, children, folderCards, layout }}
         total={books.length} folder={currentFolder} category={currentCategory} chooseCategory={setCategory} chooseFolder={setFolder}/>}
     {activeFolder && <FolderExit folder={activeFolder} {...{folders, t, placement, choosing}} chooseFolder={setFolder}/>}
     {lead && !searchInside && <a className="lb-resume" href={readerPath(lead.id, lang)} onClick={() => remember(lead.id)}>
@@ -318,7 +321,7 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
       : currentCategory && !members.data ? !members.error && <p className="lb-muted" role="status">{t('正在打开分类…', 'Opening category…')}</p>
       : shown.length ? <BookDisplay books={shown} selection={selected} {...{ t, lang, choosing, layout, material, recent, toggle, remember, placement }} hold={id => organize([id])}
       onDetails={book => setPanel({ mode:'detail', book })}/>
-      : !books.length ? <Empty className="lb-shelf-empty" icon={<img src="/logo.png" width="96" height="96" alt=""/>}
+      : folderCards ? null : !books.length && currentFolder === all ? <Empty className="lb-shelf-empty" icon={<img src="/logo.png" width="96" height="96" alt=""/>}
         title={t('书架还是空的', 'Your bookshelf is empty')} description={t('导入你的第一本书，即可开始阅读。', 'Import your first book to start reading.')}/>
       : <Empty className="lb-shelf-empty" size="sm" icon={<BooksIcon size={32}/>} title={term
         ? scope.length ? t('当前范围内暂无匹配', 'No matches in this scope') : t('没有找到匹配书籍', 'No matching books')

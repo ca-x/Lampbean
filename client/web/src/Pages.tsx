@@ -8,6 +8,7 @@ import { Action, Choice, Empty, Field, Glyph, Heading, inset, Mark, Muted, phone
 
 import { ShelfEditor } from "./Collections";
 import { collection, Devices, Fonts, Jobs } from "./Tools";
+import { About, Trash } from "./SettingsLibrary";
 import { TimeZoneChoice } from "./TimeZone";
 
 function Pane(p:{children:JSX.Element}) {
@@ -144,22 +145,14 @@ function Accounts() {
     <Row><Action label={tr("newAccount")} disabled={!name().trim()||!password()||s.working()} onPress={()=>void submit()}/></Row>
   </View>;
 }
-function Trash() {
-  const items=collection("/trash");
-  return <View class="gap-2"><If when={!items.rows().length}><Muted>{tr(items.loading()?"loading":"emptyTrash")}</Muted></If>
-    <Each of={items.rows()} key={b=>b.id}>{b=><View class="flex-row gap-3 items-center">
-      <Text class="flex-1 text-foreground">{b().title}</Text><Action label={tr("restore")} disabled={s.working()} onPress={()=>void s.action(async()=>{
-        await s.api("/trash/"+encodeURIComponent(b().id)+"/restore","POST");await s.refresh();s.status.set(tr("saved"));
-      })}/></View>}</Each></View>;
-}
-type SettingsTab = "general" | "manage" | "connection" | "accounts";
+type SettingsTab = "general" | "manage" | "connection" | "accounts" | "about";
 export function Settings() {
   const current=signal<SettingsTab>(s.connectionRequested()?"connection":"general");
   const editServer=signal(false), fonts=signal(false), devices=signal(false);
   const tool=signal<"collections"|"ocr"|"trash">("collections");
   const connectionPanel=signal<ViewRef|null>(null);
   const admin=()=>!s.serverLocal() && s.connection()?.user.role==="admin" && !s.offline();
-  const tabs=computed<SettingsTab[]>(()=>admin()?["general","manage","connection","accounts"]:["general","manage","connection"]);
+  const tabs=computed<SettingsTab[]>(()=>admin()?["general","manage","connection","accounts","about"]:["general","manage","connection","about"]);
   effect(()=>{
     if (!s.connectionRequested()) return;
     current.set("connection");
@@ -227,6 +220,7 @@ export function Settings() {
         <Action label={tr("importPage")} disabled={s.offline()} onPress={()=>s.smallPage("import")}/>
       </Row></Group>
     </If>
+    <If when={current()==="about"}><About/></If>
     <If when={current()==="accounts" && admin()}><Group title={tr("accounts")}><Accounts/></Group></If>
   </Pane>;
 }

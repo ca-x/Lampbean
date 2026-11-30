@@ -6,14 +6,14 @@
 
 ![导入三本书后的中文浅橡木书架](docs/screenshots/shelf-desktop-zh.png)
 
-本文的交互和运行参数随 `main` 开发版更新。使用已发布的 v0.4.0 时，可查阅该版本的说明。[v0.4.0 中文指南](https://github.com/ca-x/Lampbean/blob/v0.4.0/README.md)
+本文的交互和运行参数随 `main` 开发版更新。使用已发布的 v0.4.1 时，可查阅该版本的说明。[v0.4.1 中文指南](https://github.com/ca-x/Lampbean/blob/v0.4.1/README.md)
 
 ## 开始阅读
 
 从 [GitHub Releases](https://github.com/ca-x/Lampbean/releases/latest) 下载桌面端、Android APK、Apple 移动端构建和命令行包。自托管时可以直接运行官方镜像。
 
 ```sh
-docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/lampbean:0.4.0
+docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/lampbean:0.4.1
 ```
 
 | 使用方式 | 第一次打开 |
@@ -27,9 +27,9 @@ docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/l
 也可以直接加载打包好的镜像，然后创建数据卷并启动服务。
 
 ```sh
-gzip -dc dist/docker/lampbean-0.4.0-linux-amd64.tar.gz | docker load
+gzip -dc dist/docker/lampbean-0.4.1-linux-amd64.tar.gz | docker load
 docker run -d --name lampbean -p 8080:8080 \
-  -v lampbean-data:/data lampbean:0.4.0
+  -v lampbean-data:/data lampbean:0.4.1
 ```
 
 ### 初始化服务端
@@ -57,7 +57,7 @@ LAMPBEAN_ADMIN_PASSWORD_FILE="$PWD/admin-password" \
 - 在文件夹中，把书拖到上一级或书架根目录可将它移出。移走最后一本书时可以保留或删除空夹。删除前会再次检查书和子文件夹，若其他设备已放入新内容，文件夹会保留。主动从文件夹管理中删除文件夹，会将其书籍和直接子文件夹移回上一级。
 - 导入 PDF、EPUB、TXT、Markdown、FB2、图片和 CBZ。桌面或服务端安装相应转换器后还可导入 DjVu、MOBI 和 AZW3。原文件按 BLAKE3 去重，每个账号分别保存书籍、笔记和进度。
 - PDF 保留原版式和可选文字层，支持缩放、双页、自动裁边、分栏、对比度和实验性文字重排。扫描页识别后也可选词。EPUB 可以修改字体、字号、段间距、行距、页边距、对齐和书写方向。
-- 选中文字后可高亮、划实线、虚线、双线或波浪线，颜色和笔触分别选择。点按带想法的标记可以查看笔记。时间轴按账号时区及笔记的最后编辑日期归档，也可切换列表并导出 Markdown 或 JSON。
+- 选中文字后可高亮、划实线、虚线、双线或波浪线。点按划线或旁边的标记点，可以改颜色和笔触、选中原文、写想法或删除。笔记时间轴按账号时区及最后编辑日期归档，也可切换列表并导出 Markdown 或 JSON。
 - 在笔记下点「书摘卡片」即可预览并下载 PNG。可用内置插画、个人图片或纯文字，长摘录可逐张保存。在「设置 → 通用 → 书摘卡片」添加个人配图并选择当前账号在这台设备上的默认配图。导出窗口里另选图片只用于本次。Android 客户端会用系统浏览器打开卡片与配图设置，方便保存 PNG。
 - 阅读工具中的「保存以供离线阅读」会把书籍保存到当前浏览器。EPUB 的样式与内嵌字体会随书保存。同一账号重新联网后，待提交的修改会自动同步。浏览器离线阅读需要 HTTPS 或 localhost。
 - 正文默认收起工具栏。轻触中部可呼出目录、进度、排版和书签，轻触两侧可前后翻页。手机首次阅读会提示操作。在「阅读设置 → 轻点区域」可分别设置左右热区为屏宽的 15% 至 40%，也可恢复三等分。
@@ -145,7 +145,7 @@ python3 scripts/package.py docker
 | Linux / Windows / macOS 桌面 | 在相应系统运行 `python3 scripts/package.py linux`、`windows` 或 `macos`。Linux 需要 GTK4 和 WebKitGTK 6.0；Windows 与 macOS 分别使用系统 WebView2 和 WebKit。 |
 | Android 手机和平板 | `python3 scripts/package.py android` 生成包含 arm64-v8a 与 x86_64 的 APK。工作流使用 JDK 21、Android SDK 36、Build Tools 36.0.0、NDK 27.2.12479018、Clang 和对应的两个 Rust Android 目标。分发签名通过 keystore 配置。 |
 | iPhone 和 iPad | 在 macOS 与 Xcode 上运行 `python3 scripts/package.py ios-simulator`。未签名的真机应用使用 `ios`。构建可安装的签名 IPA 时设置 `LAMPBEAN_IOS_IDENTITY` 与 `LAMPBEAN_IOS_PROFILE`。 |
-| 容器 | `docker build -t lampbean:0.4.0 .` 从源码构建服务端；容器以 UID 10001 使用 `/data`。 |
+| 容器 | `docker build -t lampbean:0.4.1 .` 从源码构建服务端；容器以 UID 10001 使用 `/data`。 |
 
 按平台生成的文件位于 `dist/`。GitHub Actions 的 Package and release Lampbean 工作流在各平台打包，发布页附有 `SHA256SUMS`。iOS 提供 Apple Silicon 模拟器 ZIP 和供自行签名的真机 ZIP；配置发行证书和描述文件后还会生成 IPA。[打包工作流](.github/workflows/package.yml)
 

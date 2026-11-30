@@ -17,11 +17,19 @@
   </nav>
 </header>
 <main id="reading-space">
+  <template id="outline-template">
+  <button id="outline-toggle" class="outline-arrow" aria-expanded="false" aria-controls="pdf-outline" data-label="expand-outline" hidden><img src="/assets/pdf-outline.svg" alt=""></button>
+  <dialog id="pdf-outline" aria-labelledby="outline-title">
+    <header><h2 id="outline-title" data-msg="pdf-outline"></h2><button id="outline-close" class="outline-arrow" data-label="collapse-outline" aria-expanded="true" aria-controls="pdf-outline"><img src="/assets/pdf-outline.svg" alt=""></button></header>
+    <div id="outline-body"></div>
+  </dialog>
+  </template>
   <div id="viewport" tabindex="0" role="region" data-label="reader"><article id="article"></article></div>
+  <div id="mark-pins"></div>
 </main>
 <div id="notice" role="status" hidden></div>
 <div id="selection" class="actions" role="group" data-label="quote" hidden>
-  <button id="highlight" data-msg="highlight"></button><button id="mark-style" data-msg="pen-tool" data-label="pen-options" aria-haspopup="dialog"></button><button id="note" data-msg="note"></button><button id="copy" data-msg="copy"></button>
+  <button id="highlight" data-msg="highlight"></button><button id="mark-style" data-msg="pen-tool" data-label="pen-options" aria-haspopup="dialog"></button><button id="note" data-msg="note"></button><button id="copy" data-msg="copy"></button><button id="remove-mark" data-msg="delete" hidden></button>
 </div>
 <footer class="bar bottom"></footer>
 <dialog id="dialog" aria-labelledby="panel-title"><header><div><h2 id="panel-title"></h2><p id="panel-context" hidden></p></div><button id="dismiss" class="ico" data-icon="close" data-label="close"></button></header><section id="panel"></section></dialog>

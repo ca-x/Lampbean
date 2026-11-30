@@ -176,6 +176,25 @@
 .lb-folder-miniatures .lb-book-cover:first-child { transform:rotate(-5deg); }
 .lb-folder-miniatures .lb-cover-fallback { border-left-width:2px; }
 .lb-folder-miniatures .lb-cover-fallback :is(strong, small, span) { display:none; }
+.lb-folder-cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,13.5rem),1fr)); gap:12px; }
+.lb-library .lb-folder-card {
+  display:grid; grid-template-columns:1fr auto; justify-items:start; align-items:center; gap:12px 6px;
+  height:auto; min-width:0; padding:16px; border:1px solid var(--line); border-radius:10px; background:var(--panel);
+  text-align:start; white-space:normal; color:var(--ink);
+}
+.lb-folder-card > .lb-folder-preview { grid-column:1 / -1; width:92px; margin:8px 0 0; }
+.lb-folder-card .lb-cover-fallback strong { display:block; font-size:8px; line-height:1.15; }
+.lb-folder-card .lb-folder-miniatures { transform:translateY(-6px); }
+.lb-folder-caption { display:grid; min-width:0; gap:3px; }
+.lb-folder-caption strong { overflow-wrap:anywhere; font-size:1rem; line-height:1.35; }
+.lb-folder-caption small, .lb-folder-card > svg { color:var(--muted); }
+.lb-folder-caption small { font-size:.83rem; font-weight:400; }
+.lb-folder-cards[data-layout=list] { grid-template-columns:1fr; gap:0; }
+.lb-folder-cards[data-layout=list] .lb-folder-card { grid-template-columns:auto 1fr auto; border-width:0 0 1px; border-radius:0; gap:16px; }
+.lb-folder-cards[data-layout=list] .lb-folder-preview { grid-column:auto; width:60px; margin:4px 0 0; }
+.lb-folder-card[data-drop-target=true] { outline:2px dashed var(--brand); outline-offset:-2px; }
+@media(max-width:600px) { .lb-folder-cards { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; } }
+@media (hover:hover) { .lb-library .lb-folder-card:hover { border-color:var(--brand); } }
 .lb-group-hover {
   position:absolute; inset:0; pointer-events:none; display:grid; align-content:center; justify-items:center; gap:5px;
   border:2px dashed var(--brand); border-radius:6px; background:color-mix(in srgb,var(--panel) 95%,transparent);

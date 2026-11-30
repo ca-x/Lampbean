@@ -2,15 +2,58 @@ import React, { useEffect, useState } from "react";
 import { Button } from "@cloudflare/kumo/components/button";
 import { DropdownMenu } from "@cloudflare/kumo/components/dropdown";
 import { Input } from "@cloudflare/kumo/components/input";
-import { ArrowUpRightIcon, DotsThreeIcon, PlusIcon } from "@phosphor-icons/react";
+import { ArrowUpRightIcon, DotsThreeIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
+import { forgetCachedBooks } from "../../assets/offline.js";
 import { Feedback, Modal, jsonRequest, useAction, useResources } from "./PageParts.jsx";
 
 const trashPaths = ["/trash"], categoryPaths = ["/collections"];
 
-export default function SettingsLibrary({ api, t, lang, offline, status }) {
+function PurgeDialog({ books, bulk, api, owner, unavailable, dismiss, reload, t }) {
+  const action = useAction();
+  const [committed, setCommitted] = useState(false);
+  const label = bulk ? t("清空回收站", "Empty trash") : t("永久删除", "Delete permanently");
+  const count = books.length;
+  function confirm() {
+    if (unavailable && !committed) return;
+    action.run(async () => {
+      const ids = books.map(book => book.id);
+      if (!committed) try {
+        await api("/trash", jsonRequest("DELETE", { doc_ids: ids }));
+        setCommitted(true);
+      } catch (error) {
+        if (error.status === 404) {
+          reload();
+          throw new Error(t("回收站已更改。请取消并重新选择书籍。", "The trash has changed. Cancel and select the books again."));
+        }
+        throw error;
+      }
+      try {
+        if (globalThis.indexedDB) await forgetCachedBooks(owner, ids);
+      } catch {
+        throw new Error(t("书籍已永久删除。请重试以清理此设备的离线副本。", "The books were permanently deleted. Retry to clear this device’s offline copies."));
+      }
+      reload();
+      dismiss();
+    });
+  }
+  return <Modal open close={dismiss} busy={action.busy} title={bulk ? t("清空回收站？", "Empty trash?") : t("永久删除这本书？", "Permanently delete this book?")}>
+    <p>{bulk
+      ? t("将永久删除 " + count + " 本书及其笔记和阅读进度。", "Permanently delete " + count + (count === 1 ? " book" : " books") + ", including notes and reading progress?")
+      : t("将永久删除《" + books[0].title + "》及其笔记和阅读进度。", "Permanently delete “" + books[0].title + "”, including its notes and reading progress?")}</p>
+    <Feedback error={action.error} t={t}/>
+    <div className="lb-actions">
+      <Button autoFocus variant="secondary" onClick={dismiss} disabled={action.busy}>{t("取消", "Cancel")}</Button>
+      <Button variant="destructive" onClick={confirm} disabled={action.busy || (unavailable && !committed)}>{committed ? t("清理离线副本", "Clear offline copies") : label}</Button>
+    </div>
+  </Modal>;
+}
+
+export default function SettingsLibrary({ api, t, lang, offline, status, user }) {
   const trash = useResources(api, trashPaths), categories = useResources(api, categoryPaths);
   const action = useAction(), editing = useAction();
   const [dialog, setDialog] = useState(null), [draft, setDraft] = useState("");
+  const [purge, setPurge] = useState(null);
+  const books = trash.data?.[0] || [];
   const unavailable = offline && status.mode === "server";
   useEffect(() => {
     const reload = () => { categories.reload(); trash.reload(); };
@@ -64,17 +107,28 @@ export default function SettingsLibrary({ api, t, lang, offline, status }) {
         </div>
       </div>
     </section>
-    <section className="st-group"><h2>{t("回收站", "Trash")}</h2>
+    <section className="st-group">
+      <div className="st-heading-actions"><h2>{t("回收站", "Trash")}</h2>
+        {books.length > 0 && <Button variant="secondary" disabled={action.busy || unavailable}
+          onClick={() => setPurge({ books, bulk: true })}>{t("清空回收站", "Empty trash")}</Button>}
+      </div>
+      <Feedback error={action.error} notice={action.notice} t={t}/>
       <Feedback error={!unavailable && trash.error} retry={!unavailable && trash.error && trash.reload} t={t}/>
       {unavailable && <p className="st-hint">{t("联网后可查看回收站。", "Connect to view the trash.")}</p>}
-      {trash.data && !trash.data[0].length && <p className="st-empty">{t("回收站为空。", "Trash is empty.")}</p>}
-      {trash.data?.[0].length > 0 && <ul className="st-index">{trash.data[0].map(book => <li key={book.id}>
+      {trash.data && !books.length && <p className="st-empty">{t("回收站为空。", "Trash is empty.")}</p>}
+      {books.length > 0 && <ul className="st-index">{books.map(book => <li key={book.id}>
         <div className="st-item-text"><strong>{book.title}</strong></div>
-        <Button variant="secondary" disabled={action.busy || unavailable} onClick={() => action.run(async () => {
+        <div className="st-row-actions"><Button variant="secondary" disabled={action.busy || unavailable} onClick={() => action.run(async () => {
           await api("/trash/" + encodeURIComponent(book.id) + "/restore", { method: "POST" }); trash.reload();
         }, t("已恢复到书架", "Restored to shelf"))}>{t("恢复", "Restore")}</Button>
+          <Button shape="square" variant="ghost" icon={<TrashIcon size={18}/>} disabled={action.busy || unavailable}
+            title={t("永久删除", "Delete permanently")} aria-label={t("永久删除 · ", "Delete permanently · ") + book.title}
+            onClick={() => setPurge({ books: [book], bulk: false })}/>
+        </div>
       </li>)}</ul>}
     </section>
+    {purge && <PurgeDialog {...purge} api={api} owner={user.id} t={t} unavailable={unavailable}
+      dismiss={() => setPurge(null)} reload={trash.reload}/>}
     <Modal open={!!dialog} close={() => setDialog(null)} busy={editing.busy} title={dialog?.kind === "remove" ?
       t("删除分类？", "Delete category?") : dialog?.kind === "rename" ? t("重命名分类", "Rename category") : t("新建分类", "New category")}>
       <form className="lb-form" onSubmit={save}>

@@ -5,10 +5,10 @@ use crate::{
 };
 use axum::{
     Extension, Json, Router,
-    extract::{Path as Route, Query, Request, State},
-    http::{HeaderMap, header},
+    extract::{Path as Route, Query, Request, State, rejection::JsonRejection},
+    http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
-    routing::{get, post},
+    routing::{delete, get, post},
 };
 use rd_store::{ApiError, Document, NewDocument, Store, User};
 use serde::Deserialize;
@@ -20,6 +20,10 @@ pub fn router(max_body: usize) -> Router<Store> {
         .route(
             "/docs",
             post(upload).layer(axum::extract::DefaultBodyLimit::max(max_body)),
+        )
+        .route(
+            "/trash",
+            delete(purge).layer(axum::extract::DefaultBodyLimit::max(2 * 1024 * 1024)),
         )
         .route("/docs/{id}/file", get(original))
         .route("/docs/{id}/annotated.pdf", get(annotated_pdf))
@@ -136,25 +140,76 @@ pub(crate) async fn import(
             },
         )
         .await;
-    if saved.is_err() {
-        let referenced: Option<i32> =
-            sqlx::query_scalar("SELECT 1 FROM documents WHERE hash=? LIMIT 1")
-                .bind(&hash)
-                .fetch_optional(store.pool())
-                .await?;
-        if referenced.is_none() {
-            let _ = tokio::fs::remove_file(store.root().join("blobs").join(&hash)).await;
-            let _ = tokio::fs::remove_dir_all(store.root().join("parsed").join(&hash)).await;
-        }
-    }
     drop(lock);
-    let doc = saved?;
+    let doc = match saved {
+        Ok(doc) => doc,
+        Err(error) => {
+            reclaim(store, hash).await;
+            return Err(error);
+        }
+    };
     if needs_ocr && crate::jobs::has_ocr() {
         crate::jobs::enqueue(store, owner, &doc.id, None, "eng").await?;
     }
     store.notify(owner, "doc.ready", json!({"id":doc.id}));
     Ok(doc)
 }
+#[derive(Deserialize)]
+struct TrashSelection {
+    doc_ids: Vec<String>,
+}
+
+async fn purge(
+    user: User,
+    State(store): State<Store>,
+    selection: Result<Json<TrashSelection>, JsonRejection>,
+) -> Result<StatusCode, ApiError> {
+    let Json(selection) = selection?;
+    let hashes = store.purge_trash(&user.id, selection.doc_ids).await?;
+    for hash in hashes {
+        reclaim(&store, hash).await;
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// Keep the shard locked from the reference check through both filesystem operations.
+// A concurrent import of the same content takes this lock before publishing its files.
+async fn reclaim(store: &Store, hash: String) {
+    let store = store.clone();
+    let result = tokio::task::spawn_blocking(move || -> Result<(), ApiError> {
+        // Old databases can predate the hash validation in Store::import.
+        if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Ok(());
+        }
+        let _lock = shelf_assets::content_lock(store.root(), &hash).map_err(ApiError::internal)?;
+        let referenced = tokio::runtime::Handle::current().block_on(
+            sqlx::query_scalar::<_, bool>("SELECT EXISTS(SELECT 1 FROM documents WHERE hash=?)")
+                .bind(&hash)
+                .fetch_one(store.pool()),
+        )?;
+        if !referenced {
+            for result in [
+                std::fs::remove_file(store.root().join("blobs").join(&hash)),
+                std::fs::remove_dir_all(store.root().join("parsed").join(&hash)),
+            ] {
+                if let Err(error) = result
+                    && error.kind() != std::io::ErrorKind::NotFound
+                {
+                    return Err(ApiError::internal(error));
+                }
+            }
+        }
+        Ok(())
+    })
+    .await
+    .map_err(ApiError::internal)
+    .and_then(|result| result);
+    if let Err(error) = result {
+        // The library transaction already finished. Keep its original outcome.
+        tracing::warn!(%error, "reclaiming unreferenced publication");
+    }
+}
+
 pub(crate) fn paths(store: &Store, doc: &Document) -> (PathBuf, PathBuf) {
     (
         store.root().join("blobs").join(&doc.hash),

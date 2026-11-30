@@ -50,6 +50,16 @@ export async function desktopOrganizer(page, origin) {
   await exit.waitFor();
   const [, grouped] = (await (await page.request.get(api + '/folders')).json()).sort((a,b) => Number(!!a.parent_id)-Number(!!b.parent_id));
   assert.equal(grouped.parent_id, folder.id);
+  await exit.click();
+  const coast=page.getByRole('navigation',{name:'Subfolders'}).getByRole('button',{name:'Coast',exact:true});
+  await coast.getByText('2 books').waitFor();
+  assert.equal(await coast.locator('.lb-book-cover').count(),2);
+  assert.equal(await page.getByText('No books here',{exact:true}).count(),0);
+  await button(page,'Shelf root').click();
+  const fieldwork=page.getByRole('navigation',{name:'Subfolders'}).getByRole('button',{name:'Fieldwork',exact:true});
+  await fieldwork.getByText('1 folder').waitFor();
+  await fieldwork.press('Enter');
+  await coast.press('Enter');
   await read(first).dragTo(exit);
   await read(first).waitFor({state:'hidden'});
   assert.equal(await page.getByRole('dialog').count(), 0);

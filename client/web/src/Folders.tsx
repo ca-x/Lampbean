@@ -1,11 +1,12 @@
-import { batch, cleanup, computed, effect, reduceMotion, Scroll, signal, Text, token, untracked, View } from "nsh";
+import { batch, cleanup, computed, effect, List, reduceMotion, Scroll, signal, Text, token, untracked, View } from "nsh";
 import { Button, Dialog, Select } from "nsh/base";
 import type { Schemas } from "./generated-api";
 import type { Book, Connection } from "./model";
 import * as s from "./service";
 import * as cache from "./shelf-cache";
-import { ft } from "./folder-strings";
+import { folderContentsCount, ft } from "./folder-strings";
 import { parentDrop, type ShelfDrag } from "./ShelfDrag";
+import { Cover } from "./BookShelf";
 import { language, tr } from "./strings";
 import { Action, Choice, Field, Heading, menuEdge, menuSurface, Muted, Row, SelectFace, touchLayout } from "./ui";
 
@@ -258,8 +259,27 @@ function FolderMark() {
       style={{left:0,top:8,width:20,height:9,boxShadow:[{x:0,y:1,blur:2,color:token("ambient-shadow")}]}}/>
   </View>;
 }
-export function FolderNavigation(p: {browser:Browser;drag:ShelfDrag}) {
+export function FolderNavigation(p: {browser:Browser;drag:ShelfDrag;preview:boolean}) {
   const b = p.browser, up = () => b.current()?.parent_id ?? (b.current() ? root : all);
+  const contents=computed(()=>{
+    const groups=new Map(b.children().map(f=>[f.id,{books:0,folders:0,preview:[] as Book[]}]));
+    for (const f of b.rows()) {
+      const group=groups.get(f.parent_id ?? "");
+      if (group) group.folders++;
+    }
+    for (const book of s.books()) {
+      const group=groups.get(book.folder_id ?? "");
+      if (!group) continue;
+      group.books++;
+      if (group.preview.length<3) group.preview.push(book);
+    }
+    return groups;
+  });
+  function count(id:string) {
+    const group=contents().get(id);
+    if (!group) return "";
+    return folderContentsCount(group.books,group.folders);
+  }
   const upTarget=p.drag.register(()=>b.current()?parentDrop:null);
   return <If when={b.supported() && (b.scope() !== all || b.children().length > 0)}><View class="gap-1" testID="folder-navigation">
     <If when={b.scope() !== all}><View class="flex-row items-center gap-2" style={{minWidth:0}}>
@@ -283,14 +303,33 @@ export function FolderNavigation(p: {browser:Browser;drag:ShelfDrag}) {
         </View>}</Each>
       </Scroll>
     </View></If>
-    <If when={b.children().length}><Scroll horizontal scrollbar={false} contentClass="flex-row items-center gap-2" style={{height:touchLayout()?44:36}}>
+    <If when={b.children().length}><If when={p.preview} else={<Scroll horizontal scrollbar={false} contentClass="flex-row items-center gap-2" style={{height:touchLayout()?44:36}}>
       <Each of={b.children()} key={folder=>folder.id}>{folder=><Button testID={"open-folder-"+folder().id}
         accessibilityLabel={ft("open")+" · "+folder().name} onPress={()=>b.select(folder().id)}
         class="flex-row items-center justify-start gap-2 rounded-lg border border-border bg-card px-3 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring motion-safe:transition-transform duration-100 motion-safe:active:scale-[0.98]"
         style={{minHeight:touchLayout()?44:34,maxWidth:224}}>
         <FolderMark/><Text class="text-sm font-medium text-foreground" style={{numberOfLines:1,flexShrink:1}}>{folder().name}</Text>
       </Button>}</Each>
-    </Scroll></If>
+    </Scroll>}>
+      <List horizontal scrollbar={false} each={b.children()} keyExtractor={folder=>folder.id} estimatedItemSize={192}
+        style={{height:68}} contentStyle={{columnGap:8}}>
+        {folder=><Button testID={"open-folder-"+folder().id} onPress={()=>b.select(folder().id)}
+          accessibilityLabel={ft("open")+" · "+folder().name+" · "+count(folder().id)}
+          class="flex-row items-center gap-2 rounded-lg border border-border bg-card px-3 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+          style={{height:64,width:184}}>
+          <View accessible={false} accessibilityElementsHidden class="flex-row items-end" style={{width:46,height:40}}>
+            <If when={contents().get(folder().id)?.preview.length} else={<FolderMark/>}><Each of={contents().get(folder().id)?.preview ?? []} key={book=>book.id}>{(book,index)=>
+              <View style={{position:"absolute",left:index()*9,bottom:index()*2}}>
+                <Cover book={book()} width={24} height={32} miniature/>
+              </View>
+            }</Each>
+            <View class="absolute bottom-0 left-0 rounded-sm border border-ring bg-folder-paper" style={{width:46,height:12}}/></If>
+          </View>
+          <View class="flex-1 gap-1" style={{minWidth:0}}><Text class="text-sm font-medium text-foreground" style={{numberOfLines:1}}>{folder().name}</Text>
+            <Text class="text-xs text-muted-foreground" style={{numberOfLines:1}}>{count(folder().id)}</Text></View>
+        </Button>}
+      </List>
+    </If></If>
   </View></If>;
 }
 

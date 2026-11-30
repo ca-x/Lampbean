@@ -1,6 +1,7 @@
-import { language } from "./strings";
+import { countBooks, language } from "./strings";
 
 const words = {
+  oneFolder: ["1 folder", "1 个文件夹"], manyFolders: ["{value} folders", "{value} 个文件夹"],
   folder: ["Folder", "文件夹"], root: ["Shelf root", "书架根目录"],
   current: ["Current folder", "当前文件夹"], parent: ["Parent folder", "上级文件夹"],
   up: ["Up to", "返回上级"], open: ["Open folder", "打开文件夹"], search: ["Find a folder", "搜索文件夹"],
@@ -25,4 +26,10 @@ const words = {
 
 export function ft(key: keyof typeof words, value = "") {
   return words[key][language() === "zh-CN" ? 1 : 0].replace("{value}", () => value);
+}
+
+
+export function folderContentsCount(books:number, folders:number) {
+  return [books || !folders ? countBooks(books) : "",
+    folders ? ft(folders===1?"oneFolder":"manyFolders",String(folders)) : ""].filter(Boolean).join(" · ");
 }

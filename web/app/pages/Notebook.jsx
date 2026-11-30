@@ -92,7 +92,7 @@ function NoteCard({ entry, kinds, calendar, lang, t, compact, editable, onEdit, 
         </span>
         {timestamp || (compact && <span>{t("日期未记录", "Date unavailable")}</span>)}
       </header>
-      {note.quote && <blockquote><span>{note.quote}</span></blockquote>}
+      {note.quote && <blockquote dir="auto">{note.quote}</blockquote>}
       {note.note && <div className="nb-thought">
         {note.quote && <span className="nb-thought-label">{t("想法", "Reflection")}</span>}
         <p>{note.note}</p>

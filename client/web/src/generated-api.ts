@@ -1008,6 +1008,22 @@ export interface Operations {
       "500": Schemas["ApiError"] | string;
     };
   };
+  purgeTrash: {
+    body: {
+      doc_ids: Array<string>;
+    };
+    responses: {
+      "204": void;
+      "400": Schemas["ApiError"] | string;
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "404": Schemas["ApiError"] | string;
+      "413": Schemas["ApiError"] | string;
+      "415": Schemas["ApiError"] | string;
+      "422": Schemas["ApiError"] | string;
+      "500": Schemas["ApiError"] | string;
+    };
+  };
   restoreDocument: {
     path: {
       id: string;
@@ -2517,6 +2533,7 @@ export interface Paths {
   };
   "/api/v1/trash": {
     get: Operations["listTrash"];
+    delete: Operations["purgeTrash"];
   };
   "/api/v1/trash/{id}/restore": {
     post: Operations["restoreDocument"];
@@ -2878,6 +2895,8 @@ export const endpoints = {
   trashDocument: { method: "DELETE", path: "/api/v1/docs/{id}", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
   /** List recoverable books */
   listTrash: { method: "GET", path: "/api/v1/trash", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"], ["ReadKey"]] },
+  /** Permanently remove the selected books from your trash */
+  purgeTrash: { method: "DELETE", path: "/api/v1/trash", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
   /** Restore a trashed book against its owner's quota */
   restoreDocument: { method: "POST", path: "/api/v1/trash/{id}/restore", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
   /** List your manual book collections */

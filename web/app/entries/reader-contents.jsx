@@ -12,6 +12,7 @@ function Contents({ book, entries, current, locationLabel, t, choose }) {
   const [coverFailed, setCoverFailed] = useState(false);
   const [page, setPage] = useState(() => Math.floor(Math.max(0, entries.indexOf(current)) / pageSize));
   const scroll = useRef(null), jumpFocus = useRef(null);
+  const previous = useRef(current);
   const term = query.trim().toLocaleLowerCase();
   const matches = useMemo(() => entries.map((entry, key) => ({ entry, key })).filter(({ entry }) =>
     !term || entry.title.toLocaleLowerCase().includes(term) || String(entry.index + 1) === term
@@ -47,6 +48,17 @@ function Contents({ book, entries, current, locationLabel, t, choose }) {
   useLayoutEffect(() => {
     if (scroll.current) scroll.current.scrollTop = 0;
   }, [page, term]);
+  useLayoutEffect(() => {
+    if (current === previous.current) return;
+    previous.current = current;
+    if (term || !current) return;
+    const next = Math.floor(entries.indexOf(current) / pageSize);
+    if (next >= 0) setPage(next);
+  }, [current, entries, term]);
+  useLayoutEffect(() => {
+    const row = scroll.current?.querySelector('[data-current]');
+    if (row && !scroll.current.contains(document.activeElement)) row.scrollIntoView({ block:'nearest' });
+  }, [page, current]);
 
   const lastPage = Math.max(0, Math.ceil(matches.length / pageSize) - 1);
   function jump(event) {
@@ -66,6 +78,7 @@ function Contents({ book, entries, current, locationLabel, t, choose }) {
         ref={row => {
           if (!row) return;
           if (entry === current) row.setAttribute('aria-current', 'location');
+          else row.removeAttribute('aria-current');
           // The collection mounts its rows after the containing tree changes pages.
           if (jumpFocus.current === key) {
             jumpFocus.current = null;
@@ -109,10 +122,10 @@ function Contents({ book, entries, current, locationLabel, t, choose }) {
   </>;
 }
 
-export function contents(target, props) {
+export function contents(target, props, focus = true) {
   const root = mount(target, <Contents {...props}/>);
   const active = target.querySelector('[data-current]');
-  active?.focus({ preventScroll: true });
+  if (focus) active?.focus({ preventScroll: true });
   active?.scrollIntoView({ block: 'nearest' });
-  return root.unmount;
+  return { unmount: root.unmount, update: location => root.render(<Contents {...props} {...location}/>) };
 }

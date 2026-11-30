@@ -18,7 +18,7 @@ impl<S: Send + Sync, T: DeserializeOwned> FromRequest<S> for Body<T> {
         Json::<T>::from_request(request, state)
             .await
             .map(|Json(v)| Self(v))
-            .map_err(|error| ApiError::new(error.status(), "invalid_json", error.body_text()))
+            .map_err(ApiError::from)
     }
 }
 pub(super) struct Params<T>(pub T);

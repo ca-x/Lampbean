@@ -30,17 +30,26 @@ export async function hasSavedPdf() {
     req.onerror = () => reject(req.error);
   });
 }
-export async function enqueue(op, positionKey) {
+const deletionReceipt = op => [op.owner, op.doc_id, 'undo', op.id].join('/');
+const purgedBook = (owner, id) => owner + '/@purged/' + id;
+export async function enqueue(op, positionKey, undoOf) {
   const db=await database();
   return new Promise((resolve,reject)=>{
     const tx=db.transaction(['outbox','entries'],'readwrite'),store=tx.objectStore('outbox'),entries=tx.objectStore('entries');
-    entries.get('@owner').onsuccess=event=>{
-      if(event.target.result!==op.owner){tx.abort();return;}
+    const owner=entries.get('@owner');
+    entries.get(purgedBook(op.owner, op.doc_id)).onsuccess=event=>{
+      if(owner.result!==op.owner || event.target.result){tx.abort();return;}
       if(positionKey)entries.put(op.data,positionKey);
       store.getAll().onsuccess=e=>{
         const prior=e.target.result.filter(x=>x.owner===op.owner&&x.doc_id===op.doc_id&&x.entity===op.entity&&x.id===op.id).sort((a,b)=>a.created-b.created).at(-1);
         if(prior){op.after=prior.op_id;op.created=Math.max(op.created,prior.created+1);}
-        store.put(op);
+        if(undoOf && !prior){
+          entries.get(deletionReceipt(op)).onsuccess=read=>{
+            const receipt=read.target.result;
+            if(receipt?.opId===undoOf)op.base_seq=receipt.seq;
+            store.put(op);
+          };
+        }else store.put(op);
       };
     };
     tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error || new DOMException('Library session changed','AbortError'));
@@ -50,8 +59,13 @@ export const changes=async owner=>(await request('outbox','readonly',s=>s.getAll
 export async function acknowledge(op,receipt) {
   const db=await database();
   return new Promise((resolve,reject)=>{
-    const tx=db.transaction('outbox','readwrite'),store=tx.objectStore('outbox');
+    const tx=db.transaction(['outbox','entries'],'readwrite'),store=tx.objectStore('outbox'),entries=tx.objectStore('entries');
     store.getAll().onsuccess=e=>{
+      if(!e.target.result.some(row=>row.op_id===op.op_id))return;
+      if(op.entity==='annotation'){
+        if(op.op==='delete')entries.put({opId:op.op_id,seq:receipt.seq},deletionReceipt(op));
+        else entries.delete(deletionReceipt(op));
+      }
       for(const next of e.target.result.filter(row=>row.after===op.op_id)){
         delete next.after;next.base_seq=receipt.seq;next.id=receipt.id;
         if(next.entity==='annotation')next.data.id=receipt.id;
@@ -66,13 +80,17 @@ export async function acknowledge(op,receipt) {
 export const activeOwner=()=>cached('@owner');
 
 // Read the account and logout generation in the same transaction as each private cache operation.
-async function scopedEntries(mode, operation) {
+async function scopedEntries(mode, operation, {bookKey, outbox} = {}) {
   const db = await database();
   return new Promise((resolve,reject) => {
-    const tx = db.transaction('entries', mode), entries = tx.objectStore('entries');
+    const tx = db.transaction(outbox ? ['entries', 'outbox'] : 'entries', mode), entries = tx.objectStore('entries');
     const owner = entries.get('@owner'), generation = entries.get('@session-generation');
+    const purged = bookKey && entries.get(bookKey);
+    const revision = entries.get('@shelf-revision');
     let result;
-    generation.onsuccess = () => { result = operation(entries, {owner:owner.result, generation:generation.result || 0}); };
+    revision.onsuccess = () => {
+      result = operation(entries, {owner:owner.result, generation:generation.result || 0, revision:revision.result || 0}, purged?.result);
+    };
     tx.oncomplete = () => resolve(result instanceof IDBRequest ? result.result : result);
     tx.onabort = tx.onerror = () => reject(tx.error);
   });
@@ -99,23 +117,86 @@ export function readerSession(expected, owner) {
   });
 }
 
-export async function readerEntry(scope, mode, operation) {
+export async function readerEntry(scope, mode, operation, bookId) {
   const stale = Symbol();
-  const result = await scopedEntries(mode, (entries, current) =>
-    sameSession(scope, current) ? operation(entries) : stale);
-  if (result === stale) throw new DOMException('Library session changed', 'AbortError');
+  const result = await scopedEntries(mode, (entries, current, purged) =>
+    sameSession(scope, current) && !purged ? operation(entries) : stale,
+    {bookKey:bookId && purgedBook(scope?.owner, bookId)});
+  if (result === stale) throw new DOMException('Library session or book changed', 'AbortError');
   return result;
 }
 
-export function cachedShelf(scope, resource) {
-  return scopedEntries('readonly', (entries, current) => {
+const keyPrefix = prefix => IDBKeyRange.bound(prefix, prefix + '\uffff');
+const listResource = /^\/api\/v1\/(annotations|docs|collections\/[^/?]+\/docs)(?:\?|$)/;
+
+// Blob decoding is asynchronous. A staged list is safe to read across tabs or
+// a browser restart, even before its compacted bytes have been written back.
+async function shelfBody(value) {
+  if (!value?.omit) return value;
+  const rows = JSON.parse(await value.body.text());
+  const omit = new Set(value.omit);
+  return new Blob([JSON.stringify(rows.filter(row => !omit.has(row[value.field])))], {type:value.body.type});
+}
+
+export async function forgetCachedBooks(owner, ids) {
+  const removed = new Set(ids);
+  const pending = await scopedEntries('readwrite', (entries, current) => {
+    if (owner !== current.owner) return [];
+    const revision = current.revision + 1, pending = [];
+    entries.put(revision, '@shelf-revision');
+    for (const id of ids) {
+      entries.put(true, purgedBook(owner, id));
+      entries.delete(keyPrefix(owner + '/' + id + '/'));
+      entries.delete(keyPrefix(owner + '/http//api/v1/docs/' + encodeURIComponent(id) + '/'));
+    }
+    const outbox = entries.transaction.objectStore('outbox');
+    outbox.openCursor().onsuccess = event => {
+      const cursor = event.target.result;
+      if (!cursor) return;
+      if (cursor.value.owner === owner && removed.has(cursor.value.doc_id)) cursor.delete();
+      cursor.continue();
+    };
+    const prefix = owner + '/http/';
+    entries.openCursor(keyPrefix(prefix)).onsuccess = event => {
+      const cursor = event.target.result;
+      if (!cursor) return;
+      const list = listResource.exec(cursor.key.slice(prefix.length));
+      if (list) {
+        const previous = cursor.value;
+        const staged = {body:previous.body || previous, omit:[...(previous.omit || []), ...ids],
+          field:list[1] === 'annotations' ? 'doc_id' : 'id', revision};
+        cursor.update(staged);
+        pending.push({key:cursor.key, staged, scope:current});
+      }
+      cursor.continue();
+    };
+    return pending;
+  }, {outbox:true});
+  for (const {key, staged, scope} of pending) {
+    const body = await shelfBody(staged).catch(() => null);
+    await scopedEntries('readwrite', (entries, current) => {
+      if (!sameSession(scope, current)) return;
+      entries.get(key).onsuccess = event => {
+        // A new network response or a second purge owns the newer value.
+        if (event.target.result?.revision !== staged.revision) return;
+        if (body) entries.put(body, key);
+        else entries.delete(key);
+      };
+    });
+  }
+}
+
+export async function cachedShelf(scope, resource) {
+  const value = await scopedEntries('readonly', (entries, current) => {
     if (current.owner && sameSession(scope, current)) return entries.get(current.owner + '/http/' + resource);
   });
+  return shelfBody(value);
 }
 
 export function saveShelf(scope, resource, body, authenticatedOwner) {
   return scopedEntries('readwrite', (entries, current) => {
     if (!sameSession(scope, current)) return;
+    if (!authenticatedOwner && scope.revision !== current.revision) return;
     const owner = authenticatedOwner || current.owner;
     if (!owner) return;
     if (authenticatedOwner) adoptOwner(entries, current, owner);

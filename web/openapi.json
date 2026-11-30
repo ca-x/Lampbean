@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Lampbean reader API",
-    "version": "0.4.0",
+    "version": "0.4.1",
     "license": {
       "name": "Apache License 2.0",
       "identifier": "Apache-2.0"
@@ -1638,6 +1638,76 @@
             "$ref": "#/components/responses/Internal"
           }
         }
+      },
+      "delete": {
+        "operationId": "purgeTrash",
+        "tags": [
+          "Library"
+        ],
+        "summary": "Permanently remove the selected books from your trash",
+        "security": [
+          {
+            "SessionBearer": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "doc_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 160,
+                      "description": "Opaque ID of 1 to 160 UTF-8 bytes. Whitespace, control characters and slashes are invalid."
+                    },
+                    "minItems": 1
+                  }
+                },
+                "required": [
+                  "doc_ids"
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Completed without a response body."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMedia"
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidData"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        },
+        "description": "Send the IDs shown in the confirmation. A missing, restored, expired, or differently owned book returns 404 and rolls back the entire selection. Reading statistics and sync tombstones are retained. Reimport creates a new book identity."
       }
     },
     "/api/v1/trash/{id}/restore": {

@@ -477,3 +477,149 @@ async fn shelf_thumbnail_and_lazy_upgrade_preserve_original_and_owner_boundaries
     assert_eq!(asset(&other_host, &copy, "cover", reader).await, first);
     assert_eq!(asset(&app, &copy, "toc", reader).await, toc);
 }
+
+#[tokio::test]
+async fn purge_checks_ownership_and_live_state_and_reclaims_only_unshared_publications() {
+    let root = tempfile::tempdir().unwrap();
+    let store = Store::open(root.path(), Mode::Server).await.unwrap();
+    let app = rd_api::application(store.clone(), 1024 * 1024)
+        .await
+        .unwrap();
+    let admin = json_post(
+        &app,
+        "/auth/register",
+        "",
+        json!({"name":"purge-owner","password":"private-passphrase"}),
+    )
+    .await;
+    let admin = admin["token"].as_str().unwrap();
+    let credentials = json!({"name":"second-reader","password":"another-passphrase"});
+    json_post(&app, "/users", admin, credentials.clone()).await;
+    let other = json_post(&app, "/auth/login", "", credentials).await;
+    let other = other["token"].as_str().unwrap();
+    let key = json_post(
+        &app,
+        "/keys",
+        admin,
+        json!({"name":"reader","scope":"read"}),
+    )
+    .await;
+    let key = key["token"].as_str().unwrap();
+    let upload = |token, text| {
+        post(
+            &app,
+            "/docs?name=journal.txt",
+            token,
+            Body::from(text),
+            "text/plain",
+        )
+    };
+    let (_, a) = upload(admin, "Shared private fixture").await;
+    let (_, b) = upload(other, "Shared private fixture").await;
+    let (_, private) = upload(admin, "Only the first owner has this text").await;
+    let (_, late) = upload(admin, "Trashed after the confirmation opens").await;
+    let delete = |path: &str, auth: &str, ids: Value| {
+        let mut req =
+            Request::delete(format!("/api/v1{path}")).header("content-type", "application/json");
+        if !auth.is_empty() {
+            req = req.header("authorization", format!("Bearer {auth}"));
+        }
+        let body = Body::from(json!({"doc_ids":ids}).to_string());
+        app.clone().oneshot(req.body(body).unwrap())
+    };
+    let batch = json!([a["id"], private["id"]]);
+    assert_eq!(
+        delete("/docs", admin, batch.clone())
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        delete("/docs", other, json!([b["id"]]))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::NO_CONTENT
+    );
+    for (auth, selection, status) in [
+        ("", batch.clone(), StatusCode::UNAUTHORIZED),
+        (key, batch.clone(), StatusCode::FORBIDDEN),
+        (other, batch.clone(), StatusCode::NOT_FOUND),
+        (admin, json!([a["id"], b["id"]]), StatusCode::NOT_FOUND),
+        (
+            admin,
+            json!([private["id"], late["id"]]),
+            StatusCode::NOT_FOUND,
+        ),
+        (admin, json!([]), StatusCode::BAD_REQUEST),
+    ] {
+        assert_eq!(
+            delete("/trash", auth, selection).await.unwrap().status(),
+            status
+        );
+    }
+    assert_eq!(
+        delete("/docs", admin, json!([late["id"]]))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        delete("/trash", admin, batch).await.unwrap().status(),
+        StatusCode::NO_CONTENT
+    );
+    let exists = |doc: &Value| {
+        let hash = doc["hash"].as_str().unwrap();
+        (
+            root.path().join("blobs").join(hash).is_file(),
+            root.path().join("parsed").join(hash).is_dir(),
+        )
+    };
+    assert_eq!(exists(&private), (false, false));
+    assert_eq!(exists(&a), (true, true));
+    for (doc, token) in [(&b, other), (&late, admin)] {
+        let restored = json_post(
+            &app,
+            &format!("/trash/{}/restore", doc["id"].as_str().unwrap()),
+            token,
+            Value::Null,
+        )
+        .await;
+        assert_eq!(restored["id"], doc["id"]);
+        assert_eq!(original(&app, doc, token).await.0, StatusCode::OK);
+    }
+    // A second server imports while the final existing copy is purged.
+    let second = rd_api::application(
+        Store::open(root.path(), Mode::Server).await.unwrap(),
+        1024 * 1024,
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        delete("/docs", other, json!([b["id"]]))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::NO_CONTENT
+    );
+    let (purge, (status, fresh)) = tokio::join!(
+        delete("/trash", other, json!([b["id"]])),
+        post(
+            &second,
+            "/docs?name=fresh.txt",
+            admin,
+            Body::from("Shared private fixture"),
+            "text/plain"
+        ),
+    );
+    assert_eq!(purge.unwrap().status(), StatusCode::NO_CONTENT);
+    assert_eq!(status, StatusCode::OK);
+    assert_ne!(fresh["id"], a["id"]);
+    assert_eq!(exists(&fresh), (true, true));
+    assert_eq!(
+        original(&second, &fresh, admin).await.1,
+        "Shared private fixture"
+    );
+}

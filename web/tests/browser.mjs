@@ -9,6 +9,7 @@ import { createInterface } from 'node:readline';
 import { chromium } from 'playwright';
 import { adminMetrics } from './admin-metrics.mjs';
 import { noteCards } from './note-cards.mjs';
+import { settingsTrash } from './settings-trash.mjs';
 import { desktopOrganizer, touchOrganizer } from './shelf-organizer.mjs';
 import { offlineShelfSearch, shelfSearchAndScale } from './shelf-search.mjs';
 import { seedBooks } from './book-fixtures.mjs';
@@ -58,6 +59,7 @@ try {
   await page.getByRole('heading', {level:1}).waitFor();
   await page.getByRole('link', {name:'Bookshelf',exact:true}).click();
   await page.getByText('Your bookshelf is empty', {exact:true}).waitFor();
+  await settingsTrash(page, origin);
   await seedBooks(ctx.request, origin + '/api/v1');
   await page.reload();
   const title = 'On Keeping Field Notes';
@@ -66,6 +68,13 @@ try {
   assert.equal(await page.locator('.connection-link').count(), 0);
   assert.equal(await page.locator('.library-sidebar').innerText().then(text => text.includes(origin)), false);
   await page.getByRole('link', {name:'Settings',exact:true}).click();
+  await page.getByRole('tab', {name:'About',exact:true}).click();
+  await page.getByRole('heading', {name:'Phones and tablets'}).waitFor();
+  const version = (await page.locator('.st-about-product small').innerText()).match(/Version ([\d.]+) · Build \d+/)?.[1];
+  assert.ok(version);
+  assert.equal(await page.getByRole('link', {name:'Download Android · APK'}).getAttribute('href'),
+    'https://github.com/ca-x/Lampbean/releases/download/v'+version+'/Lampbean-'+version+'-android-arm64-v8a-x86_64.apk');
+  await page.getByText('Device build for self-signing').waitFor();
   const connections = page.getByRole('tab', {name:'Connections',exact:true});
   await connections.click();
   await page.getByRole('tab', {name:'Connections',exact:true,selected:true}).waitFor();
@@ -153,6 +162,11 @@ try {
   await local.getByRole('button', {name:/个人资料/}).click();
   assert.equal(await local.getByRole('dialog').getByText('修改密码').count(), 0);
   await local.keyboard.press('Escape');
+  await local.goto(new URL('/settings?lang=zh-CN#about',device).href);
+  await local.getByRole('tab',{name:'关于',selected:true}).waitFor();
+  await local.getByRole('tabpanel',{name:'关于'}).getByText('本机书库',{exact:true}).waitFor();
+  await local.getByRole('heading',{name:'桌面客户端'}).waitFor();
+  await local.goto(new URL('/',device).href);
   await touchOrganizer(local);
   await local.setViewportSize({width:820,height:1180});
   await local.locator('.connection-link').click();

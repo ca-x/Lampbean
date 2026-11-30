@@ -107,6 +107,12 @@ impl From<sea_orm::DbErr> for ApiError {
     }
 }
 
+impl From<axum::extract::rejection::JsonRejection> for ApiError {
+    fn from(error: axum::extract::rejection::JsonRejection) -> Self {
+        Self::new(error.status(), "invalid_json", error.body_text())
+    }
+}
+
 impl From<sqlx::Error> for ApiError {
     fn from(value: sqlx::Error) -> Self {
         observe_sqlite_error(&value);

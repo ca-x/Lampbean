@@ -1,5 +1,6 @@
 import { cleanup, computed, effect, Picker, signal, Text, View } from "nsh";
 import * as s from "./service";
+import type { Connection } from "./model";
 import type { Schemas } from "./generated-api";
 import { language, tr, type Word } from "./strings";
 import { Action, Choice, Field, Muted, Row } from "./ui";
@@ -7,16 +8,18 @@ import { Action, Choice, Field, Muted, Row } from "./ui";
 type ListPath = { [P in s.GetPath]: s.GetResult<P> extends unknown[] ? P : never }[s.GetPath];
 export function collection<P extends ListPath>(path:P) {
   type T = s.GetResult<P> extends Array<infer Item> ? Item : never;
-  const rows=signal<T[]>([]), loading=signal(true), serial=signal(0);
+  const snapshot=signal<{owner:Connection; rows:T[]}|null>(null);
+  const current=computed(()=>snapshot()?.owner === s.connection() ? snapshot() : null);
+  const rows=computed(()=>current()?.rows ?? []), loading=signal(true), serial=signal(0);
   effect(()=>{
     s.revision(); serial();
     const conn=s.connection();
     if (!conn || s.offline()) return;
     let alive=true; loading.set(true); cleanup(()=>{alive=false;});
-    void s.api<T[]>(path,"GET",undefined,conn).then(data=>{if(alive)rows.set(data);})
+    void s.api<T[]>(path,"GET",undefined,conn).then(data=>{if(alive)snapshot.set({owner:conn,rows:data});})
       .catch(e=>{if(alive)s.report(e);}).finally(()=>{if(alive)loading.set(false);});
   });
-  return {rows,loading,reload:()=>serial.update(n=>n+1)};
+  return {rows,loading,loaded:()=>!!current(),reload:()=>serial.update(n=>n+1)};
 }
 
 export function Fonts() {

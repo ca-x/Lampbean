@@ -55,8 +55,8 @@
   color: var(--ink);
   font: 1rem/1.55 system-ui, sans-serif;
 }
-.book-mark.has-note { cursor: pointer; }
-.book-mark.has-note:focus-visible {
+.book-mark { cursor: pointer; }
+.book-mark:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
@@ -66,6 +66,18 @@
 .mark-editor .mark-sample[data-stroke=solid] {text-decoration-style:solid;}
 #panel .mark-editor blockquote {margin:0;}
 #selection #mark-style {border-inline-start:1px solid var(--line); border-radius:0;}
+#reading-space { position:relative; }
+#mark-pins { position:absolute; inset:0; overflow:hidden; pointer-events:none; z-index:1; }
+.mark-pin { position:absolute; inset:0 auto auto 0; width:30px; height:30px; min-height:30px; padding:0; display:grid; place-items:center; pointer-events:auto; background:transparent; touch-action:manipulation; }
+.mark-pin::before { content:""; width:13px; height:13px; border-radius:50% 50% 2px 50%; background:var(--wash); border:1.5px solid var(--pen); box-shadow:0 1px 3px #20201844; }
+.mark-pin::after { content:""; position:absolute; width:6px; height:2px; border-radius:1px; background:var(--pen); }
+.mark-pin.has-note::after { height:4px; background:none; border-block:1px solid var(--pen); }
+.mark-pin:focus-visible, .mark-pin:hover { outline:1px solid var(--pen); outline-offset:-2px; border-radius:8px; }
+.note-preview .mark-card-actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; border-top:1px solid var(--line); padding:3px 6px; }
+.mark-card-actions button { min-height:40px; padding-inline:7px; color:var(--accent); font-size:.85rem; }
+.mark-card-actions .remove-mark, #selection #remove-mark { color:var(--danger, #a7483b); }
+.note-preview .mark-excerpt { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; font-family:var(--serif); }
+@media (pointer:coarse) { .mark-card-actions button { min-height:44px; } }
 @media(forced-colors:active){.book-mark[data-stroke]:not([data-stroke=highlight]) {text-decoration-color:LinkText;}}
 @media (forced-colors: active) {
   .note-preview { border: 1px solid CanvasText; }
