@@ -1,3 +1,4 @@
+import { eink } from "./display";
 import { cleanup, computed, effect, Image, List, signal, Text, token, View, type JSX, type ViewStyle } from "nsh";
 import { Button, Select } from "nsh/base";
 import oak from "../assets/shelf-oak.png";
@@ -180,15 +181,15 @@ export function BookShelf(p:ShelfProps) {
       contentStyle={{paddingLeft:inset(),paddingRight:inset(),paddingBottom:24,rowGap:16}}>
       {row=><View style={{width:p.width}}>
         <View style={{width:p.width,height:jacket()/ratio+40,backgroundColor:token(surfaces[s.material()].back),borderTopLeftRadius:4,borderTopRightRadius:4}}>
-          <Board width={p.width} material={s.material()}/>
+          <If when={!eink()} else={<View class="absolute bottom-0 left-0 right-0 border-b border-border"/>}><Board width={p.width} material={s.material()}/></If>
           <View class="flex-row items-end" style={{position:"absolute",left:edge(),bottom:23,gap:gap()}}>
             <Each of={row()} key={b=>b.id}>{book=>
               <BookFace book={book()} actions={p}
-                faceClass="rounded-sm origin-bottom focus-visible:ring-2 focus-visible:ring-ring active:opacity-90 motion-safe:transition-transform duration-150 ease-out motion-safe:pointer-fine:hover:-translate-y-0.5 motion-safe:active:scale-[0.975]"
+                faceClass={"rounded-sm origin-bottom focus-visible:ring-2 focus-visible:ring-ring active:opacity-90" + (eink()?"":" motion-safe:transition-transform duration-150 ease-out motion-safe:pointer-fine:hover:-translate-y-0.5 motion-safe:active:scale-[0.975]")}
                 style={{width:jacket(),height:jacket()/ratio,boxShadow:[{x:1,y:2,blur:2,color:token("shelf-shadow")},{x:2,y:6,blur:9,color:token("ambient-shadow")}]}}>
                 <Cover book={book()} width={jacket()}/>
-                <View accessible={false} style={{pointerEvents:"none",position:"absolute",top:0,bottom:0,left:2,width:4,
-                  backgroundImage:"linear-gradient(90deg, rgba(255,255,255,0.26), rgba(29,22,16,0.13), transparent)"}}/>
+                <If when={!eink()}><View accessible={false} style={{pointerEvents:"none",position:"absolute",top:0,bottom:0,left:2,width:4,
+                  backgroundImage:"linear-gradient(90deg, rgba(255,255,255,0.26), rgba(29,22,16,0.13), transparent)"}}/></If>
                 <If when={!p.choosing && readingProgress(book())}>{label=><View class="absolute bottom-2 left-2 rounded-md px-2 py-1"
                   style={{backgroundColor:token("ink-label"),pointerEvents:"none"}}>
                   <Text class="text-xs font-medium" style={{color:token("ink-label-text")}}>{label()}</Text>

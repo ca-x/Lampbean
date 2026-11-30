@@ -1,4 +1,4 @@
-import {uploadBook} from '../bookUpload.js';
+import {fileDigest, sendChunks, uploadBook} from '../bookUpload.js';
 import React, {useRef, useState} from 'react';
 import {FilesIcon} from '@phosphor-icons/react/Files';
 import {FolderOpenIcon} from '@phosphor-icons/react/FolderOpen';
@@ -77,7 +77,7 @@ window.addEventListener('storage', event => { if (event.key === 'lampbean.appear
 const page = location.pathname === '/import' ? 'import' : 'transfer';
 import(/* @vite-ignore */ new URL('/assets/' + page + '.js', location.origin).href)
   .then(module => module.startUtility({
-    uploadBook,
+    uploadBook, fileDigest, sendChunks,
     dropArea: (target, props) => mount(target, <DropArea {...props}/>).unmount,
     form: (target, props) => mount(target, <UtilityForm {...props}/>).unmount,
   }));

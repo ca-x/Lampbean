@@ -100,8 +100,9 @@ export async function checkOfflinePdf(browser, session, upstream, work) {
     page = await ctx.newPage();
     await page.goto(origin + reader);
     await page.locator('body.ready').waitFor();
-    await page.locator('#pdf-page-number').fill('10');
-    await page.locator('#pdf-page-number').press('Enter');
+    await page.locator('#find').click();
+    await page.getByRole('searchbox').fill('中文离线阅读');
+    await page.locator('#panel .passage').filter({hasText:'中文离线阅读'}).click();
     assert.equal(await lastPageInk(page), expectedInk);
     for (const asset of ['/assets/pdf/viewer.css', '/assets/pdf/cmaps/GB-EUC-H.bcmap',
       '/assets/pdf/cmaps/Adobe-GB1-UCS2.bcmap', font]) assert.ok(served.has(asset), asset);

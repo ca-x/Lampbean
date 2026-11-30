@@ -1,3 +1,4 @@
+import ProfileMcpKeys from './ProfileMcpKeys.jsx';
 import React, { useRef, useState } from 'react';
 import { Button } from '@cloudflare/kumo/components/button';
 import { Dialog } from '@cloudflare/kumo/components/dialog';
@@ -113,6 +114,7 @@ function ProfileFields({ user, status, t, offline, api, refreshUser }) {
         <Button type="submit" variant="secondary" disabled={locked}>{t('更新密码','Update password')}</Button>
       </form>
     </details>}
+    <ProfileMcpKeys api={api} offline={offline} t={t}/>
   </>;
 }
 
@@ -132,7 +134,7 @@ export default function ProfileMenu(props) {
     <Dialog className="profile-dialog">
       <div className="profile-title"><Dialog.Title>{t('个人资料','Profile')}</Dialog.Title>
         <Dialog.Close className="profile-close" aria-label={t('关闭','Close')}><XIcon size={20}/></Dialog.Close></div>
-      <ProfileFields {...props}/>
+      {(opened || deepLink) && <ProfileFields key={user.id} {...props}/>}
     </Dialog>
   </Dialog.Root>;
 }

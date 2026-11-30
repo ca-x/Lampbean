@@ -137,6 +137,10 @@ fn policy_for_url(
     Ok(Destinations::new(allow_private))
 }
 
+pub(super) fn validate_url(url: &Url, private: bool, authenticated: bool) -> Result<(), Error> {
+    policy_for_url(url, private, authenticated)?.check(url)
+}
+
 pub(crate) fn validate_endpoint(
     value: &str,
     private: bool,
@@ -146,7 +150,7 @@ pub(crate) fn validate_endpoint(
     if url.query().is_some() {
         return Err(Error::Destination);
     }
-    policy_for_url(&url, private, authenticated)?.check(&url)
+    validate_url(&url, private, authenticated)
 }
 
 pub(crate) struct Transport {
@@ -311,6 +315,7 @@ impl HttpTransport for Transport {
             }
             let mut builder = Response::builder()
                 .status(status)
+                .extension(url)
                 .version(response.version());
             *builder.headers_mut().ok_or_else(network_error)? = response.headers().clone();
             let mut remaining = limit;

@@ -36,7 +36,7 @@ export async function checkTapZones(browser, session, origin, otherBook) {
     assert.equal(await left.inputValue(), '15');
     assert.equal(await right.inputValue(), '40');
     await page.keyboard.press('Escape');
-    await page.locator('dialog').waitFor({state: 'hidden'});
+    await page.locator('#dialog').waitFor({state: 'hidden'});
 
     // Near the top of the new center, formerly in the left third.
     await page.touchscreen.tap(78, 116);
@@ -81,6 +81,56 @@ export async function checkTapZones(browser, session, origin, otherBook) {
     await page.getByRole('button', {name: '恢复三等分'}).click();
     assert.equal(await left.inputValue(), '33');
     assert.equal(await right.inputValue(), '33');
+
+    await page.getByLabel('两侧轻点').selectOption('disabled');
+    await page.keyboard.press('Escape');
+    await page.goto(origin + '/reader?id=' + book.id + '&lang=en');
+    await page.locator('.reader.ready.immersive').waitFor();
+    await page.touchscreen.tap(365,745);
+    assert.equal(await page.locator('#position').textContent(), '1 / 3');
+    await page.touchscreen.tap(195,745);
+    await page.locator('#settings').click();
+    await page.getByText('Tap zones', {exact:true}).click();
+    await page.getByLabel('Side taps').selectOption('reverse');
+    await page.keyboard.press('Escape');
+    await page.touchscreen.tap(25,732);
+    await page.getByText('第二页。', {exact:true}).waitFor();
+
+    await page.locator('#settings').click();
+    const ink = page.getByRole('button',{name:'E-ink mode'});
+    await ink.click();
+    assert.equal(await ink.getAttribute('aria-pressed'),'true');
+    await page.locator('[data-choice=large]').click();
+    await page.getByRole('button',{name:'Use for new books'}).click();
+    await page.locator('[data-choice=compact]').click();
+    assert.equal(await page.locator('#article').evaluate(n=>getComputedStyle(n).fontSize),'18px');
+    await page.getByRole('button',{name:'Restore defaults for this book'}).click();
+    assert.equal(await page.locator('#article').evaluate(n=>getComputedStyle(n).fontSize),'26px');
+    const fresh = await session.request.post(origin + '/api/v1/docs?name=Fresh.txt',{
+      data:Buffer.from(('A new book for this reader. '.repeat(14)+'\n\n').repeat(80)),headers:{'Content-Type':'application/octet-stream'}
+    });
+    assert.ok(fresh.ok());
+    await page.goto(origin + '/reader?id=' + (await fresh.json()).id + '&lang=en');
+    await page.locator('.reader.ready').waitFor();
+    assert.equal(await page.locator('#article').evaluate(n=>getComputedStyle(n).fontSize),'26px');
+    // Read the measured line height after the font preset was restored.
+    await page.touchscreen.tap(195,745);
+    await page.locator('#settings').click();
+    await page.getByText('Detailed settings', {exact:true}).click();
+    await page.getByLabel('Lines to keep when turning a screen').selectOption('2');
+    await page.keyboard.press('Escape');
+    await page.locator('#next').click();
+    const difference = await page.locator('#viewport').evaluate(view => Math.abs(view.scrollTop -
+      (view.clientHeight - 2*parseFloat(getComputedStyle(document.querySelector('#article')).lineHeight))));
+    assert.ok(difference<=1, 'two lines overlap on a vertical page turn');
+    const utility = await phone.newPage();
+    await utility.goto(origin+'/import?lang=en');
+    assert.equal(await utility.locator('body').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(255, 255, 255)');
+    await page.goto(origin+'/settings?lang=en');
+    const setting = page.getByRole('combobox',{name:'E-ink mode'});
+    await setting.click();
+    await page.getByRole('option',{name:'Off',exact:true}).click();
+    await utility.waitForFunction(()=>!document.documentElement.hasAttribute('data-eink'));
 
     const tablet = await pad.newPage();
     await tablet.goto(origin + '/reader?id=' + book.id + '&lang=en');

@@ -1,3 +1,4 @@
+import {useEink} from '../useEink.js';
 import React,{useState} from 'react';
 import {noteList, notePreview} from './note-preview.jsx';
 import {markEditor} from './mark-editor.jsx';
@@ -11,7 +12,7 @@ import {Action,mount} from '../standalone.jsx';
 import {iconPaths} from '../../assets/icons.js';
 import {equalZones,maxSideWidth,minSideWidth} from '../../assets/reader-taps.js';
 
-function Navigation({state,t,turn,jump,contents,settings,preview}) {
+function Navigation({state,t,turn,jump,contents,settings,preview,skim}) {
   function icon(id,name,label,action,attrs={}) {
     return <Action id={id} className="ico" aria-label={t(label)} title={t(label)} onClick={action} {...attrs}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d={iconPaths[name]}/></svg>
@@ -29,7 +30,7 @@ function Navigation({state,t,turn,jump,contents,settings,preview}) {
         onInput={e=>preview(Number(e.target.value))} onChange={()=>{}}/>
       {icon('next',state.rtl?'prev':'next','next',()=>turn(1),{disabled:!state.next})}
     </div>
-    <span id="position" aria-live="polite">{state.total>0 && (state.page+1)+' / '+state.total}</span>
+    <Action id="position" aria-haspopup="dialog" title={t('skim')} aria-label={t('skim')+' · '+state.label} onClick={skim}>{state.total>0 && (state.page+1)+' / '+state.total}</Action>
   </>;
 }
 function navigation(target,props) {
@@ -46,9 +47,12 @@ function TapZones({t,initial,change}) {
   function update(next) { setZones(next); change(next); }
   return <details className="details-settings tap-settings">
     <summary>{t('tap-zones')}</summary>
-    <p className="subtle">{t('tap-hint')}</p>
+    <label>{t('side-taps')}<select value={zones.action||'normal'} onChange={e=>update({...zones,action:e.target.value})}>
+      {['normal','reverse','disabled'].map(v=><option key={v} value={v}>{t('taps-'+v)}</option>)}
+    </select></label>
+    <p className="subtle">{t(zones.action==='disabled'?'center-tap-hint':'tap-hint')}</p>
     <div className="tap-map" dir="ltr" aria-hidden="true" style={{gridTemplateColumns:zones.left+'% 1fr '+zones.right+'%'}}>
-      <span><CaretLeftIcon size={18}/></span><span><ListIcon size={20}/></span><span><CaretRightIcon size={18}/></span>
+      <span>{zones.action!=='disabled' && (zones.action==='reverse'?<CaretRightIcon size={18}/>:<CaretLeftIcon size={18}/>)}</span><span><ListIcon size={20}/></span><span>{zones.action!=='disabled' && (zones.action==='reverse'?<CaretLeftIcon size={18}/>:<CaretRightIcon size={18}/>)}</span>
     </div>
     {['left','right'].map(side=><Slider key={side} className="setting-slider tap-slider" minValue={minSideWidth}
       maxValue={maxSideWidth} step={1} value={Math.round(zones[side])} formatOptions={{style:'unit',unit:'percent'}}
@@ -57,11 +61,13 @@ function TapZones({t,initial,change}) {
       <SliderTrack className="slider-track"><SliderThumb className="slider-thumb"/></SliderTrack>
     </Slider>)}
     <Action className="reset-zones" disabled={zones.left===equalZones.left && zones.right===equalZones.right}
-      onClick={()=>update(equalZones)}>{t('tap-reset')}</Action>
+      onClick={()=>update({...zones,...equalZones})}>{t('tap-reset')}</Action>
   </details>;
 }
 
-function Appearance({t,prefs,presets,reflow,fonts,narrow,change,fontSettingsURL,tapZones,changeTapZones}) {
+function Appearance({t,prefs,presets,reflow,fonts,narrow,change,fontSettingsURL,tapZones,changeTapZones,saveDefaults,resetDefaults}) {
+  const eink=useEink();
+  const [feedback,setFeedback]=useState('');
   const [settings,setSettings]=useState({...prefs});
   function set(values,commit=true){setSettings(old=>({...old,...values}));change(values,commit);}
   function choices(label,cls,options,selected,choose) {
@@ -91,15 +97,19 @@ function Appearance({t,prefs,presets,reflow,fonts,narrow,change,fontSettingsURL,
     </div>}
     {reflow&&choices('text-preset','type-options',Object.keys(presets),v=>Object.entries(presets[v]).every(([k,n])=>settings[k]===n),v=>set(presets[v]))}
     {choices('theme','theme-options',['system','day','paper','night'],v=>settings.theme===v,v=>set({theme:v}))}
-    <div className="toggle-row">{toggle('high-contrast','highContrast')}{reflow&&toggle('paragraph-guide','guide')}</div>
+    <div className="toggle-row"><Action className="toggle" aria-pressed={eink} onClick={()=>window.lampbeanDisplay.set(!eink)}>{t('eink-mode')}</Action>{toggle('high-contrast','highContrast')}{reflow&&toggle('paragraph-guide','guide')}</div>
     <details className="details-settings"><summary>{t('fine-tune')}</summary><div className="form">{reflow?<>
       {slider('size','size',14,40,1)}{slider('type-weight','weight',400,700,75)}{slider('tracking','tracking',0,.12,.01)}{slider('leading','leading',1.25,2.5,.05)}{slider('paragraph-gap','gap',0,2,.05)}
       {slider('first-indent','indent',0,3,.25)}{slider('page-margins','margin',0,48,2)}{choice('alignment','align',['start','justify'])}
+      {choice('overlap-lines','overlap',[['0',t('no-lines')],['1',t('one-line')],['2',t('two-lines')]])}
       {choice('embedded-fonts','bookFonts',['off','on'])}{choice('mode','mode',['scroll','paged'])}{choice('direction','direction',['auto','horizontal','vertical','rtl'])}
     </>:<>
       {choice('mode','mode',settings.pdfModes || (narrow?['paged']:['paged','spread']))}{slider('zoom','zoom',.6,2.5,.1)}
       {choice('direction','direction',['auto','horizontal','rtl'])}{choice('page-area','view',['whole','trim','columns','reflow'])}{choice('fit-page','fit',['width','height'])}{slider('scan-contrast','contrast',.7,1.8,.05)}
     </>}</div></details>
+    <div className="actions"><Action onClick={()=>{saveDefaults();setFeedback('new-defaults-saved');}}>{t('save-new-defaults')}</Action>
+      <Action onClick={()=>{set(resetDefaults());setFeedback('book-defaults-restored');}}>{t('restore-book-defaults')}</Action></div>
+    {feedback&&<p role="status" className="subtle">{t(feedback)}</p>}
     <TapZones t={t} initial={tapZones} change={changeTapZones}/>
   </div>;
 }

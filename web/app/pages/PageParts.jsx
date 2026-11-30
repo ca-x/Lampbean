@@ -68,6 +68,7 @@ export function Modal({ open, close, title, children, busy = false }) {
 export function readerURL(id, lang, locator) {
   const query = new URLSearchParams({ id, lang });
   if (locator) query.set("page", String(locator.kind === "fixed" ? locator.page : locator.section));
+  if (locator?.kind === "reflow" && locator.para > 0) query.set("para", String(locator.para));
   return "/reader?" + query;
 }
 

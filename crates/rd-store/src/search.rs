@@ -191,13 +191,29 @@ pub(super) async fn search(
     State(store): State<Store>,
     Params(q): Params<SearchQuery>,
 ) -> Result<Json<Vec<SearchHit>>> {
-    if let Some(id) = &q.doc {
-        store.document(&user.id, id).await?;
-    }
-    let Some(expression) = expression(&q.q)? else {
-        return Ok(Json(vec![]));
-    };
-    let mut hits = sqlx::query_as::<_, SearchHit>(
+    Ok(Json(
+        store
+            .search_library(&user.id, &q.q, q.doc.as_deref(), q.offset)
+            .await?,
+    ))
+}
+
+impl Store {
+    /// Search the live shelf using the same tokenization and excerpts as the reader.
+    pub async fn search_library(
+        &self,
+        owner: &str,
+        query: &str,
+        doc: Option<&str>,
+        offset: u32,
+    ) -> Result<Vec<SearchHit>> {
+        if let Some(id) = doc {
+            self.document(owner, id).await?;
+        }
+        let Some(expression) = expression(query)? else {
+            return Ok(vec![]);
+        };
+        let mut hits = sqlx::query_as::<_, SearchHit>(
         "SELECT d.id AS doc_id,d.title,snippet(store_fts,0,'','','…',24) AS quote,e.source,e.locator
          FROM store_fts JOIN search_entries e ON e.rowid=store_fts.rowid
          JOIN documents d ON d.id=e.doc_id AND d.user_id=e.user_id
@@ -205,14 +221,15 @@ pub(super) async fn search(
          ORDER BY bm25(store_fts),d.id,e.rowid LIMIT 100 OFFSET ?",
     )
     .bind(expression)
-    .bind(&user.id)
-    .bind(&q.doc)
-    .bind(&q.doc)
-    .bind(q.offset)
-    .fetch_all(store.pool())
+    .bind(owner)
+    .bind(doc)
+    .bind(doc)
+    .bind(offset)
+    .fetch_all(self.pool())
     .await?;
-    for hit in &mut hits {
-        hit.quote = excerpt(&hit.quote, &q.q);
+        for hit in &mut hits {
+            hit.quote = excerpt(&hit.quote, query);
+        }
+        Ok(hits)
     }
-    Ok(Json(hits))
 }

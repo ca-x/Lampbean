@@ -88,6 +88,9 @@ pub struct Locator {
     pub doc_hash: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rect: Option<[f64; 4]>,
+    /// Directed line endpoints, normalized before reader rotation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub points: Option<[f64; 4]>,
     /// Individual selected text fragments on a fixed page, in display coordinates.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rects: Vec<[f64; 4]>,
@@ -138,6 +141,7 @@ impl Locator {
             position,
             doc_hash: None,
             rect: None,
+            points: None,
             rects: Vec::new(),
             anchor: None,
             cfi: None,
@@ -159,6 +163,11 @@ impl Locator {
             return Err(ApiError::bad(
                 "invalid locator version, position or document hash",
             ));
+        }
+        if self.points.is_some_and(|p| {
+            p.iter().any(|v| !(0.0..=1.0).contains(v)) || (p[0] == p[2] && p[1] == p[3])
+        }) {
+            return Err(ApiError::bad("invalid line endpoints"));
         }
         if self.rects.len() > 1024
             || (!self.rects.is_empty() && !matches!(self.position, Position::Fixed { .. }))
@@ -192,6 +201,11 @@ pub enum AnnotationStyle {
     Dashed,
     Wavy,
     Double,
+    Strikeout,
+    Rectangle,
+    Arrow,
+    Line,
+    Sticky,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

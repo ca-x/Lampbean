@@ -1,8 +1,9 @@
 <!doctype html>
-<html><head>
+<html><head><script src="/assets/display.js"></script>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title data-page-title="reader">Lampbean</title><link rel="icon" href="/logo.png"><link rel="stylesheet" href="/assets/app/ui.css"><link rel="stylesheet" href="/assets/base.css"><link rel="stylesheet" href="/assets/reader.css">
 <link rel="stylesheet" href="/assets/reader-notes.css">
+<link rel="stylesheet" href="/assets/display.css">
 </head><body class="reader immersive">
 <button id="reveal" class="focus-action" data-msg="show-controls" hidden></button>
 <header class="bar top">
@@ -18,19 +19,23 @@
 </header>
 <main id="reading-space">
   <template id="outline-template">
-  <button id="outline-toggle" class="outline-arrow" aria-expanded="false" aria-controls="pdf-outline" data-label="expand-outline" hidden><img src="/assets/pdf-outline.svg" alt=""></button>
-  <dialog id="pdf-outline" aria-labelledby="outline-title">
-    <header><h2 id="outline-title" data-msg="pdf-outline"></h2><button id="outline-close" class="outline-arrow" data-label="collapse-outline" aria-expanded="true" aria-controls="pdf-outline"><img src="/assets/pdf-outline.svg" alt=""></button></header>
+  <button id="outline-toggle" class="outline-arrow" aria-expanded="false" aria-controls="reader-outline" data-label="contents" hidden><img src="/assets/pdf-outline.svg" alt=""></button>
+  <dialog id="reader-outline" aria-labelledby="outline-title">
+    <header><h2 id="outline-title" data-msg="contents"></h2><button id="outline-close" class="outline-arrow" data-label="collapse" aria-expanded="true" aria-controls="reader-outline"><img src="/assets/pdf-outline.svg" alt=""></button></header>
     <div id="outline-body"></div>
+    <div id="outline-resize" role="separator" tabindex="0" aria-orientation="vertical" aria-labelledby="outline-title" aria-controls="reader-outline"></div>
   </dialog>
   </template>
   <div id="viewport" tabindex="0" role="region" data-label="reader"><article id="article"></article></div>
   <div id="mark-pins"></div>
 </main>
+<button id="cancel-drawing" class="action" data-msg="cancel-drawing" hidden></button>
 <div id="notice" role="status" hidden></div>
 <div id="selection" class="actions" role="group" data-label="quote" hidden>
-  <button id="highlight" data-msg="highlight"></button><button id="mark-style" data-msg="pen-tool" data-label="pen-options" aria-haspopup="dialog"></button><button id="note" data-msg="note"></button><button id="copy" data-msg="copy"></button><button id="remove-mark" data-msg="delete" hidden></button>
+  <button id="highlight" data-msg="highlight"></button><button id="mark-style" data-msg="pen-tool" data-label="pen-options" aria-haspopup="dialog"></button><button id="note" data-msg="note"></button><button id="copy" data-msg="copy"></button><button id="find-selection" data-msg="selection-search" data-label="find"></button><button id="lookup-word" data-msg="selection-lookup" hidden></button><button id="remove-mark" data-msg="delete" hidden></button>
 </div>
+<small id="folio" hidden></small>
+<button id="pause-turns" data-msg="pause-turns" hidden></button>
 <footer class="bar bottom"></footer>
 <dialog id="dialog" aria-labelledby="panel-title"><header><div><h2 id="panel-title"></h2><p id="panel-context" hidden></p></div><button id="dismiss" class="ico" data-icon="close" data-label="close"></button></header><section id="panel"></section></dialog>
 <script type="module" src="/assets/app/reader-controls.js"></script></body></html>

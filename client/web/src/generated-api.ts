@@ -86,18 +86,18 @@ export interface Schemas {
   };
   KeyInput: {
     name: string;
-    scope: "read" | "opds";
+    scope: "read" | "opds" | "mcp";
   };
   ApiKey: {
     id: string;
     name: string;
-    scope: "read" | "opds";
+    scope: "read" | "opds" | "mcp";
     created_at: number;
   };
   IssuedKey: {
     id: string;
     name: string;
-    scope: "read" | "opds";
+    scope: "read" | "opds" | "mcp";
     created_at: number;
     token: string;
   };
@@ -406,6 +406,7 @@ export interface Schemas {
     kind: "fixed";
     page: number;
     rects?: Array<Schemas["Rect"]>;
+    points?: [number, number, number, number];
   };
   ReflowLocator: {
     v: 1;
@@ -417,6 +418,7 @@ export interface Schemas {
     section: number;
     para?: number;
     offset?: number;
+    points?: [number, number, number, number];
   };
   Locator: Schemas["FixedLocator"] | Schemas["ReflowLocator"];
   NewAnnotation: {
@@ -632,7 +634,7 @@ export interface Schemas {
   MovedBooks: {
     empty_folders: Array<Schemas["Folder"]>;
   };
-  AnnotationStyle: "highlight" | "solid" | "dashed" | "wavy" | "double";
+  AnnotationStyle: "highlight" | "solid" | "dashed" | "wavy" | "double" | "strikeout" | "rectangle" | "line" | "arrow" | "sticky";
   AdminMetrics: {
     cache_hits: number;
     cache_misses: number;
@@ -692,6 +694,29 @@ export interface Schemas {
     folder_name: string | null;
     downloaded_at: number;
     redownload: boolean;
+  };
+  McpRequest: {
+    jsonrpc: "2.0";
+    id?: string | number;
+    method: string;
+    params?: {
+      [key: string]: unknown;
+    };
+  };
+  McpResponse: {
+    jsonrpc: "2.0";
+    id: string | number;
+    result: {
+      [key: string]: unknown;
+    };
+  } | {
+    jsonrpc: "2.0";
+    id: string | number | null;
+    error: {
+      code: number;
+      message: string;
+      data?: unknown;
+    };
   };
 }
 
@@ -2703,6 +2728,23 @@ export interface Operations {
       "409": Schemas["ApiError"] | string;
     };
   };
+  mcpRequest: {
+    header: {
+      Accept: string;
+      "MCP-Protocol-Version"?: "2025-03-26" | "2025-06-18" | "2025-11-25";
+    };
+    body: Schemas["McpRequest"];
+    responses: {
+      "200": Schemas["McpResponse"];
+      "202": void;
+      "400": void;
+      "401": void;
+      "403": void;
+      "406": void;
+      "413": void;
+      "415": void;
+    };
+  };
 }
 
 export interface Paths {
@@ -3102,6 +3144,9 @@ export interface Paths {
   "/api/v1/remote/onedrive/authorize/{id}": {
     post: Operations["pollOneDriveAuthorization"];
   };
+  "/mcp": {
+    post: Operations["mcpRequest"];
+  };
 }
 
 export type EndpointPath = keyof Paths;
@@ -3420,4 +3465,6 @@ export const endpoints = {
   startOneDriveAuthorization: { method: "POST", path: "/api/v1/remote/onedrive/authorize", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
   /** Check a pending Microsoft device authorization */
   pollOneDriveAuthorization: { method: "POST", path: "/api/v1/remote/onedrive/authorize/{id}", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
+  /** Send one MCP request or notification over Streamable HTTP */
+  mcpRequest: { method: "POST", path: "/mcp", servers: ["/"], security: [["McpKey"]] },
 } as const;

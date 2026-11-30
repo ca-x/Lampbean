@@ -112,7 +112,16 @@ jobs:
           export CHROME_BIN
           node web/tests/browser.mjs target/debug
           node web/tests/reader-interactions.mjs target/debug/rd-local
+          node web/tests/reader-discovery.mjs target/debug/rd-local
+          node web/tests/reflow-drawing.mjs
+          node web/tests/reflow-mark-editor.mjs target/debug/rd-local
+          node web/tests/transfer-resume.mjs target/debug/rd-server
           node web/tests/offline-cache.mjs target/debug/rd-server
+      - if: runner.os == 'Linux'
+        name: Exercise the MCP tools with the official Python SDK
+        run: |
+          python -m pip install uv
+          uv run scripts/check_mcp.py target/debug/rd-server
       - if: runner.os != 'Linux'
         run: cargo test --locked --workspace
       - run: python scripts/package.py binary --prepared --rust-target ${{ matrix.target }}

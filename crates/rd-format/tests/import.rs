@@ -792,3 +792,35 @@ fn collection_faces_keep_shared_tables_and_independent_metrics() {
     assert!(rd_format::ttc_face(&single, 0).is_err());
     assert!(rd_format::ttc_face(&ttc[..150], 0).is_err());
 }
+
+#[test]
+fn standalone_html_uses_sanitized_reflow_and_only_local_fragments() {
+    let source = br##"<html><head><link rel="stylesheet" href="/style.css"><style>p{color:red}</style></head>
+      <body onload="fixture()"><h1>Station</h1><p id="arrival">Next stop</p><a href="#arrival">Return</a>
+      <img src="../../outside.png"><img src="https://example.test/picture"><a href="https://example.test/">Site</a>
+      <script>fixture()</script><iframe src="file:///etc/test"></iframe><p style="background:url(fixture)">Home</p></body></html>"##;
+    for name in ["station.html", "station.HTM", "station.xhtml"] {
+        let (_dir, blob, out) = paths(source);
+        let book = inspect(name, &blob, &out).unwrap();
+        assert_eq!(
+            (&*book.format, &*book.kind, &*book.title),
+            ("html", "reflow", "Station")
+        );
+        let safe = section(&out, 0).unwrap();
+        assert!(safe.contains("href=\"#rd-arrival\"") && safe.contains("Next stop"));
+        for rejected in [
+            "<script",
+            "<style",
+            "<link",
+            "<iframe",
+            "onload",
+            "fixture",
+            "style=",
+            "example.test",
+            "outside.png",
+            "file://",
+        ] {
+            assert!(!safe.contains(rejected), "{rejected} in {safe}");
+        }
+    }
+}

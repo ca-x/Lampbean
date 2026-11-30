@@ -93,6 +93,12 @@ pub(super) fn inspect(
     Ok(())
 }
 
+pub(super) fn standalone_html(bytes: &[u8], output: &Path, book: &mut Publication) -> Result<()> {
+    // A standalone import has no packaged asset manifest. The shared HTML sanitizer
+    // keeps document fragments while excluding scripts, stylesheet and image URLs.
+    save(&decode(bytes)?, Some(1), output, book)
+}
+
 fn markdown_sections(text: &str, output: &Path, book: &mut Publication) -> Result<()> {
     let parser = Parser::new_ext(
         text,

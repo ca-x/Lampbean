@@ -140,6 +140,18 @@ impl FromRequestParts<Store> for User {
 }
 
 impl Store {
+    /// Resolve a personal MCP key against its current owner on every request.
+    pub async fn mcp_user(&self, token: &str) -> Result<User> {
+        let key = store_live_credentials::Entity::find_by_id(digest(token))
+            .filter(store_live_credentials::Column::Scope.eq("mcp"))
+            .find_also_related(users::Entity)
+            .one(self.db())
+            .await?
+            .and_then(|(_, owner)| owner)
+            .ok_or_else(ApiError::unauthorized)?;
+        self.check_user(key).map(Into::into)
+    }
+
     /// Authenticates a browser session, including its expiry, owner and mode.
     /// Returns 401 for API keys, revoked sessions and disabled users.
     pub async fn session_user(&self, token: &str) -> Result<User> {

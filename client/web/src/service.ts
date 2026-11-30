@@ -1,10 +1,11 @@
-import { batch, openUrl, Picker, platform, setColorScheme, signal, Storage, UrlScheme, WebView } from "nsh";
+import { batch, openUrl, Picker, platform, signal, Storage, UrlScheme, WebView } from "nsh";
 import type { Operations, Paths, Schemas } from "./generated-api";
 import * as shelfCache from "./shelf-cache";
 import { setLocale } from "nsh/i18n";
 import { bridgeUrl, formats, isCloudBook, materials, readerPath, serverOrigin } from "./model";
 import { sendPicked, uploadLimits } from "./uploads";
 import type { Appearance, Book, CloudBook, Connection, Layout, Locale, Locator, Material, Mode, NativeLibrary, RemoteBook, Section, ShelfBook, Sort, User } from "./model";
+import { applyDisplay, eink } from "./display";
 import { language, tr, type Word } from "./strings";
 
 export const tab = signal<Section>("shelf"), mode = signal<Mode>("web");
@@ -32,7 +33,9 @@ const prefix = "lampbean.";
 function save(key: string, value: string) { void Storage.setItem(prefix + key, value).catch(report); }
 function load(key: string) { return Storage.getItem(prefix + key).catch(() => null); }
 export function chooseLanguage(v: Locale) { langPref.set(v); setLocale(v === "system" ? null : v); save("language", v); }
-export function chooseColor(v: Appearance) { colorPref.set(v); setColorScheme(v); save("appearance", v); }
+let hasDisplayPreference = false;
+export function chooseEink(enabled:boolean) { hasDisplayPreference=true; applyDisplay(enabled,colorPref()); save("eink",enabled?"1":"0"); }
+export function chooseColor(v: Appearance) { colorPref.set(v); applyDisplay(eink(),v); save("appearance", v); }
 export function chooseLayout(v: Layout) { layout.set(v); save("layout", v); }
 export function chooseMaterial(v: Material) { material.set(v); save("material", v); }
 export function chooseSort(v: Sort) { sort.set(v); save("sort", v); }
@@ -236,9 +239,11 @@ export async function inspectServer(value: string) {
 export async function start(host: NativeLibrary | undefined, clearReader: (origin: string) => Promise<void>) {
   clearReaderAccess = clearReader;
   native.set(host ?? null);
-  const [language, appearance, grid, order, previousMode, server, surface] = await Promise.all(["language","appearance","layout","sort","mode","server","material"].map(load));
+  const [language, appearance, grid, order, previousMode, server, surface, einkPref] = await Promise.all(["language","appearance","layout","sort","mode","server","material","eink"].map(load));
   if (language === "en" || language === "zh-CN") { langPref.set(language); setLocale(language); }
-  if (appearance === "light" || appearance === "dark") { colorPref.set(appearance); setColorScheme(appearance); }
+  if (appearance === "light" || appearance === "dark") colorPref.set(appearance);
+  hasDisplayPreference=einkPref==="1" || einkPref==="0";
+  applyDisplay(einkPref==="1",colorPref());
   const restoredMaterial = materials.find(v => v === surface);
   if (restoredMaterial) material.set(restoredMaterial);
   if (grid === "list") layout.set("list");
@@ -292,12 +297,18 @@ export async function openPage(path: string, title: string, external = false) {
   try {
     const pageOrigin = conn.origin;
     let url: string;
+    const embedded = !!native() && !external && await WebView.available();
+    let target=path;
+    if (!embedded && hasDisplayPreference && /^\/(reader|transfer|import)(\?|$)/.test(path)) {
+      const page=new URL(path,pageOrigin);
+      page.searchParams.set("lbDisplay",eink()?"eink":"normal");
+      target=page.pathname+page.search+page.hash;
+    }
     if (native()) {
       await native()?.beforePage?.(pageOrigin);
-      const bridge = await api<{url:string}>("/bridge","POST",{path},conn);
+      const bridge = await api<{url:string}>("/bridge","POST",{path:target},conn);
       try { url = bridgeUrl(pageOrigin, bridge.url); } catch { throw new Error(tr("handoffError")); }
-    } else { url = new URL(path, pageOrigin).href; }
-    const embedded = !!native() && !external && await WebView.available();
+    } else { url = new URL(target, pageOrigin).href; }
     if (connection() !== conn || seq !== pageSerial) return;
     if (path === "/settings#account") profilePending = true;
     if (embedded) destination.set({url, path, title});

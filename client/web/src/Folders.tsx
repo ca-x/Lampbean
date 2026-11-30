@@ -1,4 +1,5 @@
-import { batch, cleanup, computed, effect, List, reduceMotion, Scroll, signal, Text, token, untracked, View } from "nsh";
+import { eink, staticDisplay } from "./display";
+import { batch, cleanup, computed, effect, List, Scroll, signal, Text, token, untracked, View } from "nsh";
 import { Button, Dialog, Select } from "nsh/base";
 import type { Schemas } from "./generated-api";
 import { downloadRequestId } from "./model";
@@ -192,7 +193,7 @@ export function FilingDialogs(p:{browser:Browser; onGrouped:()=>void}) {
       const parent=()=>b.name(anchor().folder_id ?? root);
       const close=()=>{ if (!s.working()) { b.grouping.set(null); s.error.set(""); } };
       const submit=()=>void b.group(name(),anchor(),p.onGrouped);
-      return <Dialog testID="group-dialog" accessibilityLabel={ft("groupTitle")} animation={reduceMotion()?"none":"fade"}
+      return <Dialog testID="group-dialog" accessibilityLabel={ft("groupTitle")} animation={staticDisplay()?"none":"fade"}
         style={surface} backdropStyle={{backgroundColor:token("shelf-shadow")}} closeOnEscape={!s.working()} closeOnBackdropPress={!s.working()}
         closeOnSwipe={!s.working()} onOpenChange={e=>{if (!e.open) close();}}>
         <View class="gap-3 rounded-xl border border-border bg-card p-4">
@@ -213,7 +214,7 @@ export function FilingDialogs(p:{browser:Browser; onGrouped:()=>void}) {
     }}</If>
     <Each of={b.emptyFolders().slice(0,1)} key={folder=>folder.id}>{folder=>
       <Dialog testID="empty-folder-dialog" role="alertdialog" accessibilityLabel={ft("emptyTitle")}
-        accessibilityDescription={ft("emptyHint",folder().name)} animation={reduceMotion()?"none":"fade"} style={surface}
+        accessibilityDescription={ft("emptyHint",folder().name)} animation={staticDisplay()?"none":"fade"} style={surface}
         backdropStyle={{backgroundColor:token("shelf-shadow")}} closeOnEscape={!s.working()} closeOnBackdropPress={!s.working()}
         closeOnSwipe={!s.working()} onOpenChange={e=>{if (!e.open && !s.working()) b.keepEmpty(folder().id);}}>
         <View class="gap-3 rounded-xl border border-border bg-card p-4">
@@ -262,7 +263,7 @@ export function DownloadFolderDialog(p:{browser:Browser;book:CloudBook;redownloa
     if (request?.folder!==folder) request={folder,id:downloadRequestId()};
     void s.downloadBook(p.book,{folder_id:folder===root?null:folder,redownload:p.redownload,request_id:request.id},p.dismiss);
   };
-  return <Dialog testID="download-folder-dialog" accessibilityLabel={tr("downloadFolder")} animation={reduceMotion()?"none":"fade"}
+  return <Dialog testID="download-folder-dialog" accessibilityLabel={tr("downloadFolder")} animation={staticDisplay()?"none":"fade"}
     style={{margin:"auto",width:400,maxWidth:"92%"}} backdropStyle={{backgroundColor:token("shelf-shadow")}}
     closeOnEscape={!s.working()} closeOnBackdropPress={!s.working()} closeOnSwipe={!s.working()}
     onOpenChange={e=>{if (!e.open) close();}}>
@@ -335,7 +336,7 @@ export function FolderNavigation(p: {browser:Browser;drag:ShelfDrag;preview:bool
     <If when={b.children().length}><If when={p.preview} else={<Scroll horizontal scrollbar={false} contentClass="flex-row items-center gap-2" style={{height:touchLayout()?44:36}}>
       <Each of={b.children()} key={folder=>folder.id}>{folder=><Button testID={"open-folder-"+folder().id}
         accessibilityLabel={ft("open")+" · "+folder().name} onPress={()=>b.select(folder().id)}
-        class="flex-row items-center justify-start gap-2 rounded-lg border border-border bg-card px-3 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring motion-safe:transition-transform duration-100 motion-safe:active:scale-[0.98]"
+        class={'flex-row items-center justify-start gap-2 rounded-lg border border-border bg-card px-3 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring' + (eink() ? "" : ' motion-safe:transition-transform duration-100 motion-safe:active:scale-[0.98]')}
         style={{minHeight:touchLayout()?44:34,maxWidth:224}}>
         <FolderMark/><Text class="text-sm font-medium text-foreground" style={{numberOfLines:1,flexShrink:1}}>{folder().name}</Text>
       </Button>}</Each>

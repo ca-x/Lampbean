@@ -6,14 +6,14 @@
 
 ![导入三本书后的中文浅橡木书架](docs/screenshots/shelf-desktop-zh.png)
 
-本文的交互和运行参数随 `main` 开发版更新。使用已发布的 v0.5.0 时，可查阅该版本的说明。[v0.5.0 中文指南](https://github.com/ca-x/Lampbean/blob/v0.5.0/README.md)
+本版为 v0.6.0，原生应用构建号为 7。[发行说明](docs/releases/v0.6.0.md)
 
 ## 开始阅读
 
 从 [GitHub Releases](https://github.com/ca-x/Lampbean/releases/latest) 下载桌面端、Android APK、Apple 移动端构建和命令行包。自托管时可以直接运行官方镜像。
 
 ```sh
-docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/lampbean:0.5.0
+docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/lampbean:0.6.0
 ```
 
 | 使用方式 | 第一次打开 |
@@ -27,9 +27,9 @@ docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/l
 也可以直接加载打包好的镜像，然后创建数据卷并启动服务。
 
 ```sh
-gzip -dc dist/docker/lampbean-0.5.0-linux-amd64.tar.gz | docker load
+gzip -dc dist/docker/lampbean-0.6.0-linux-amd64.tar.gz | docker load
 docker run -d --name lampbean -p 8080:8080 \
-  -v lampbean-data:/data lampbean:0.5.0
+  -v lampbean-data:/data lampbean:0.6.0
 ```
 
 ### 初始化服务端
@@ -58,9 +58,14 @@ LAMPBEAN_ADMIN_PASSWORD_FILE="$PWD/admin-password" \
 - 导入 PDF、EPUB、TXT、Markdown、FB2、图片和 CBZ。桌面或服务端安装相应转换器后还可导入 DjVu、MOBI 和 AZW3。原文件按 BLAKE3 去重，每个账号分别保存书籍、笔记和进度。
 - PDF 保留原版式和可选文字层，支持缩放、双页、自动裁边、分栏、对比度和实验性文字重排。扫描页识别后也可选词。EPUB 可以修改字体、字号、段间距、行距、页边距、对齐和书写方向。
 - 选中文字后可高亮、划实线、虚线、双线或波浪线。点按划线或旁边的标记点，可以改颜色和笔触、选中原文、写想法或删除。笔记时间轴按账号时区及最后编辑日期归档，也可切换列表并导出 Markdown 或 JSON。
+- 打开阅读工具中的标注工具，可以画矩形、线段、箭头，放置便签，或给选中的文字加删除线。EPUB 图形锚定段落，调整字号后仍可回到相应位置。PDF 可导出带标准批注的副本，原文件保留。
 - 在笔记下点「书摘卡片」即可预览并下载 PNG。可用内置插画、个人图片或纯文字，长摘录可逐张保存。在「设置 → 通用 → 书摘卡片」添加个人配图并选择当前账号在这台设备上的默认配图。导出窗口里另选图片只用于本次。Android 客户端会用系统浏览器打开卡片与配图设置，方便保存 PNG。
 - 阅读工具中的「保存以供离线阅读」会把书籍保存到当前浏览器。EPUB 的样式与内嵌字体会随书保存。同一账号重新联网后，待提交的修改会自动同步。浏览器离线阅读需要 HTTPS 或 localhost。
 - 正文默认收起工具栏。轻触中部可呼出目录、进度、排版和书签，轻触两侧可前后翻页。手机首次阅读会提示操作。在「阅读设置 → 轻点区域」可分别设置左右热区为屏宽的 15% 至 40%，也可恢复三等分。
+- 点页脚的当前位置可以先预览章节或页码再跳转。在目录、搜索结果和笔记之间跳转后可以后退或前进。阅读提醒与定时翻页可分别启用。
+- 在设置或阅读外观中启用本机墨水屏模式，可增强对比度并关闭动画。阅读外观支持为新书保存排版默认值。
+- 选中文本可以搜本书。离线搜索会显示本机可检索的范围，结果保留章节或页码。阅读器笔记可筛选书签、划线或想法。
+- 在「设置 → 插件」安装 UTF-8 TSV 词典，每行一个词条和释义，用制表符分隔。每个账号在此设备可安装一份，最多 4 MiB、32000 个词条。启用后选词点「查词」，查询和释义都留在设备上。
 - 手机使用底部导航；平板以侧栏和更宽的阅读区域利用屏幕空间，横屏可看双页。桌面支持键盘翻页、查找和拖入文件。界面语言可在设置中切换。
 - 在「设置 → 字体管理」上传并预览字体。打开 EPUB 或 TXT 后轻点「Aa 阅读设置」即可选字，也可以从书中打开字体管理并返回原书。
 - 在服务端的 `/transfer` 打开一张临时二维码。用另一台设备扫码、检查请求设备并授权后，发送端即可分块上传。独立模式在「传书」中主动开启十分钟接收，发送方通过本机的灯豆阅读校验配对证书。已登录同一服务端的设备也可扫描阅读工具中的书籍二维码继续阅读。
@@ -110,6 +115,8 @@ LAMPBEAN_ADMIN_PASSWORD_FILE="$PWD/admin-password" \
 
 在「设置 → 插件」启用存储服务并连接目录。WebDAV 支持服务器地址和账号、密码或令牌；S3 兼容服务可填写存储桶、区域、端点及访问密钥。其他已集成的渠道会在同一页列出各自的配置项。
 
+OPDS 插件可连接 OPDS 1.x Atom 或 OPDS 2.0 JSON 目录。填写目录地址，私有目录可填写账号密码。从目录及其子目录下载提供直接获取链接的电子书。
+
 从书架打开「远程书架」即可按来源浏览。云朵表示这本书仍在远端。下载时选择书架根目录或文件夹，下载完成后可阅读、批注或重新下载。同一内容沿用原书 ID 和笔记，内容变更时保留原来的版本。本地副本移入回收站后云端对象恢复为可下载，恢复副本会重新显示已下载。「下载记录」可以单独清空。
 
 OneDrive 支持 Microsoft 设备代码登录。自托管管理员可在 Entra 注册支持目标 Microsoft 账号类型的应用，启用公共客户端流并授予委托权限 `Files.Read`。设置 `LAMPBEAN_ONEDRIVE_CLIENT_ID` 后，读者在插件中获取一次性代码、前往 Microsoft 登录即可。使用自己的注册时也可在表单中填写公共客户端 ID。灯豆阅读请求 `offline_access` 以便续期。[Microsoft 设备代码流](https://learn.microsoft.com/entra/identity-platform/v2-oauth2-device-code)
@@ -155,9 +162,13 @@ python3 scripts/package.py docker
 | Linux / Windows / macOS 桌面 | 在相应系统运行 `python3 scripts/package.py linux`、`windows` 或 `macos`。Linux 需要 GTK4 和 WebKitGTK 6.0；Windows 与 macOS 分别使用系统 WebView2 和 WebKit。 |
 | Android 手机和平板 | `python3 scripts/package.py android` 生成包含 arm64-v8a 与 x86_64 的 APK。工作流使用 JDK 21、Android SDK 36、Build Tools 36.0.0、NDK 27.2.12479018、Clang 和对应的两个 Rust Android 目标。分发签名通过 keystore 配置。 |
 | iPhone 和 iPad | 在 macOS 与 Xcode 上运行 `python3 scripts/package.py ios-simulator`。未签名的真机应用使用 `ios`。构建可安装的签名 IPA 时设置 `LAMPBEAN_IOS_IDENTITY` 与 `LAMPBEAN_IOS_PROFILE`。 |
-| 容器 | `docker build -t lampbean:0.5.0 .` 从源码构建服务端；容器以 UID 10001 使用 `/data`。 |
+| 容器 | `docker build -t lampbean:0.6.0 .` 从源码构建服务端；容器以 UID 10001 使用 `/data`。 |
 
 按平台生成的文件位于 `dist/`。GitHub Actions 的 Package and release Lampbean 工作流在各平台打包，发布页附有 `SHA256SUMS`。iOS 提供 Apple Silicon 模拟器 ZIP 和供自行签名的真机 ZIP；配置发行证书和描述文件后还会生成 IPA。[打包工作流](.github/workflows/package.yml)
+
+## 连接 AI 阅读助手
+
+在账号菜单创建 MCP 密钥，通过书库的 `/mcp` 地址连接 Codex 等客户端。可以搜索藏书、查看目录和阅读进度、回顾笔记或查询阅读统计。 [连接指南](docs/mcp.md)
 
 ## 开发
 

@@ -1,26 +1,29 @@
-import React from 'react';
-import {Label, Radio, RadioGroup} from 'react-aria-components';
+import React, {useId} from 'react';
 import {CheckIcon} from '@phosphor-icons/react/Check';
 import './mark-options.css';
 
-const strokes = {solid:['实线','Solid'], dashed:['虚线','Dashed'], double:['双线','Double'], wavy:['波浪线','Wavy'], highlight:['荧光笔','Highlighter']};
+const strokes = {solid:['实线','Solid'], dashed:['虚线','Dashed'], double:['双线','Double'], wavy:['波浪线','Wavy'], strikeout:['删除线','Strikeout'], highlight:['荧光笔','Highlighter']};
 const inks = {yellow:['琥珀','Amber'], green:['绿色','Green'], blue:['蓝色','Blue'], rose:['玫红','Rose']};
 
 export function MarkOptions({lang, style, color, onStyle, onColor, legacy=false}) {
-  const zh = lang.startsWith('zh');
+  const zh = lang.startsWith('zh'), group=useId();
   return <div className="mark-options" data-ink={color}>
-    <RadioGroup className="mark-choice" value={style} onChange={onStyle} orientation="horizontal">
-      <Label>{zh?'笔触':'Stroke'}</Label><div className="mark-strokes">
+    {!['rectangle','line','arrow','sticky'].includes(style) && <fieldset className="mark-choice">
+      <legend>{zh?'笔触':'Stroke'}</legend><div className="mark-strokes">
         {Object.entries(strokes).filter(([id])=>legacy || id!=='highlight').map(([id,labels])=>
-          <Radio className="mark-option" key={id} value={id}><span className="mark-sample" data-stroke={id}>{labels[zh?0:1]}</span></Radio>)}
+          <label className="mark-option" key={id} data-selected={style===id?'':undefined}>
+            <input name={group+'-stroke'} type="radio" value={id} checked={style===id} onChange={()=>onStyle(id)}/>
+            <span className="mark-sample" data-stroke={id}>{labels[zh?0:1]}</span>
+          </label>)}
       </div>
-    </RadioGroup>
-    {onColor && <RadioGroup className="mark-choice" value={color} onChange={onColor} orientation="horizontal">
-      <Label>{zh?'颜色':'Ink color'}</Label><div className="mark-inks">
-        {Object.entries(inks).map(([id,labels])=><Radio className="mark-option" key={id} value={id} data-ink={id}>
+    </fieldset>}
+    {onColor && <fieldset className="mark-choice">
+      <legend>{zh?'颜色':'Ink color'}</legend><div className="mark-inks">
+        {Object.entries(inks).map(([id,labels])=><label className="mark-option" key={id} data-ink={id} data-selected={color===id?'':undefined}>
+          <input name={group+'-ink'} type="radio" value={id} checked={color===id} onChange={()=>onColor(id)}/>
           <span className="mark-swatch"><CheckIcon size={14} weight="bold" aria-hidden="true"/></span>{labels[zh?0:1]}
-        </Radio>)}
+        </label>)}
       </div>
-    </RadioGroup>}
+    </fieldset>}
   </div>;
 }

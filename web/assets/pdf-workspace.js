@@ -1,6 +1,6 @@
 // PDFViewer keeps a bounded rendering queue and supplies position-preserving zoom,
 // text selection, native continuous scrolling and spread/single-page layout.
-export async function workspace({pdf,article,viewport,t,onPage,onText,onError,onZoom}) {
+export async function workspace({pdf,article,viewport,t,onPage,onText,onPaint,onError,onZoom,beforeDestination}) {
   const {EventBus,PDFViewer,PDFLinkService,ScrollMode,SpreadMode}=await import('./pdf/viewer.mjs');
   const life=new AbortController(), bus=new EventBus(), host=document.createElement('div');
   host.className='pdfViewer';
@@ -20,6 +20,7 @@ export async function workspace({pdf,article,viewport,t,onPage,onText,onError,on
     firstPaint.resolve();
     const page=viewer.getPageView(pageNumber-1);
     page.div.dataset.page=pageNumber-1;
+    onPaint(page.div);
     if(cssTransform || !page.pdfPage)return;
     const canvas=page.canvas;
     const annotations=await page.pdfPage.getAnnotations({intent:'display'}).catch(()=>[]);
@@ -35,7 +36,14 @@ export async function workspace({pdf,article,viewport,t,onPage,onText,onError,on
       const a=document.createElement('a');a.href='#';a.title=t('pdf-destination');
       a.setAttribute('aria-label',a.title);
       Object.assign(a.style,{left:Math.min(x,xx)/width*100+'%',top:Math.min(y,yy)/height*100+'%',width:Math.abs(x-xx)/width*100+'%',height:Math.abs(y-yy)/height*100+'%'});
-      a.onclick=event=>{event.preventDefault();links.goToDestination(item.dest);};
+      a.onclick=async event=>{
+        event.preventDefault();
+        const from=viewer.currentPageNumber,remember=beforeDestination();
+        try{
+          await links.goToDestination(item.dest);
+          if(viewer.currentPageNumber!==from)remember();
+        }catch(error){onError(error);}
+      };
       layer.append(a);
     }
     if(layer.childElementCount)page.div.append(layer);

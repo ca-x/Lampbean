@@ -1,0 +1,34 @@
+/* Device display preference applies above the selected book and library themes. */
+:root[data-eink], :root[data-eink] :is(.reader,.web-shell,.utility) {
+  color-scheme: light !important;
+  --page:#fff !important; --paper:#fff !important; --surface:#fff !important; --panel:#fff !important;
+  --ink:#151515 !important; --muted:#454545 !important; --line:#777 !important;
+  --brand:#111 !important; --accent:#111 !important; --on-accent:#fff !important; --focus:#111 !important;
+  --rail:#f5f5f5 !important; --quiet:#eee !important; --selected:#ddd !important;
+  --depth:none; --shadow:none; --color-kumo-brand:#151515; --color-kumo-brand-hover:#333;
+}
+:root[data-eink] *, :root[data-eink] ::before, :root[data-eink] ::after {
+  animation:none !important; transition:none !important; scroll-behavior:auto !important;
+  box-shadow:none !important; text-shadow:none !important; backdrop-filter:none !important; -webkit-backdrop-filter:none !important;
+}
+:root[data-eink] :is(button,.lb-book-action):is(:active,:hover) { scale:none; }
+:root[data-eink] .lb-shelf-covers .lb-book-action:hover, :root[data-eink] :is(button,.lb-book-action):active { transform:none; }
+:root[data-eink] :is(.lb-book-cover,.lb-book-list,.note-preview,[role=menu],[role=listbox],.lb-layout-choice) { border:1px solid var(--line); }
+:root[data-eink] .lb-shelf-plank { background:none; }
+:root[data-eink] .lb-book-cover::after { display:none; }
+:root[data-eink] .lb-shelf-plank::after { height:3px; background:var(--line); }
+:root[data-eink] :is(.library-nav,.lb-organizer,.lb-drop-message,.bar,#selection,#notice,#dialog) { background:#fff; border-color:var(--line); }
+:root[data-eink] :is(.bar,#selection,#notice) { border:1px solid var(--line); }
+:root[data-eink] :is([aria-pressed=true],[role=tab][aria-selected=true],[role=menuitemradio][aria-checked=true]) {
+  outline:1px solid currentColor; outline-offset:-2px; font-weight:650;
+}
+:root[data-eink] :focus-visible { outline:2px solid #111 !important; outline-offset:2px; }
+:root[data-eink] #viewport:focus-visible { outline-offset:-3px; }
+:root[data-eink] ::selection { background:#161616; color:#fff; }
+:root[data-eink] :is(.textLayer,.boxes) ::selection { color:transparent; background:#5556; }
+:root[data-eink] .fixed :is(.sheet img,.sheet canvas,.pdfViewer canvas) { filter:contrast(var(--scan-contrast,1)) !important; }
+:root[data-eink] .book-mark[data-stroke] { --line-ink:#333 !important; }
+:root[data-eink] .book-mark:is([data-stroke=highlight],:not([data-stroke])) { background:#ddd; border-bottom:1px solid #555; }
+:root[data-eink] .fixed .book-mark:is([data-stroke=highlight],:not([data-stroke])) { background:#5553; }
+:root[data-eink] .mark-pin { --pen:#161616; --wash:#fff; }
+:root[data-eink] ::highlight(lb-search) { background:#333; color:#fff; }

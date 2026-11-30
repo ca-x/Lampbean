@@ -28,13 +28,15 @@ test("settings save the authenticated time zone, keep device preferences availab
   }});
   await app.waitFor("label:Personal profile · Mira");await app.press("id:nav-settings");
   expect(app.shows("id:settings-accounts")).toBe(false);
+  await app.press("label:E-ink mode");await app.press("text:On");
+  await app.waitUntil(()=>JSON.stringify(app.storage()).includes("lampbean.eink"));
   await app.press("id:reader-fonts");await app.waitFor("Upload font");
   await app.press("id:reading-time-zone");await app.type("label:Search cities or time zones","Shanghai");
   await app.press("text:Asia/Shanghai");await app.waitFor("Saved");expect(saved).toBe("Asia/Shanghai");
   await app.waitUntil(()=>JSON.stringify(app.storage()).includes("Asia/Shanghai"));
   const cached=await open("../App.tsx",{...options,storage:app.storage()});
   await cached.waitFor("Offline · Saved bookshelf");await cached.press("id:nav-settings");
-  await cached.waitFor("text:Asia/Shanghai");expect(cached.shows("Preferences")).toBe(true);
+  await cached.waitFor("text:On");await cached.waitFor("text:Asia/Shanghai");expect(cached.shows("Preferences")).toBe(true);
 });
 
 test("notes keep unknown colors and offer edits only to their author in a mixed response",async()=>{

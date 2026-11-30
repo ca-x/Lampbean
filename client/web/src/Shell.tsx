@@ -1,3 +1,4 @@
+import { eink } from "./display";
 import { cleanup, effect, Image, lifecycle, platform, Share, signal, Text, untracked, View, WebView, type WebViewDownload, type WebViewRef } from "nsh";
 import { Button, createNavStack, NavPage, NavStack } from "nsh/base";
 import { fileURLToPath } from "url";
@@ -150,9 +151,11 @@ function WebPage(p:{page:Extract<Page,{kind:"web"}>}) {
     <If when={photoError()}><View class="flex-row items-center gap-2 px-3 bg-muted"><Text role="alert" class="flex-1 text-destructive">{photoError()}</Text>
       <Action quiet label={tr("close")} onPress={()=>photoError.set("")}/></View></If>
     <If when={failed()} else={<WebView ref={v=>{view=v;}} class="flex-1" allowOrigin={origin} src={p.page.url}
+      injectedJavaScriptBeforeContentLoaded={`if(location.origin===${JSON.stringify(origin)}){try{localStorage.setItem('lampbean.eink','${eink()?"1":"0"}')}catch{}}`}
       injectedJavaScript={androidProfile?installPhotoPicker(origin):undefined} onDownload={card?download:undefined} onLoadStart={()=>{navigation++;}} onError={()=>failed.set(true)} onMessage={e=>{
       try {
         const m=JSON.parse(e.data);
+        if(m.type==="eink" && typeof m.enabled==="boolean")s.chooseEink(m.enabled);
         if(m.type==="back")s.closePage();
         if(m.type==="pickProfileAvatar")void pickPhoto();
       } catch { /* Other web content has no shell commands. */ }

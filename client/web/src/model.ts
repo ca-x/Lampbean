@@ -66,7 +66,7 @@ export interface NativeLibrary {
   importPath?(path: string, connection: Connection): Promise<void>;
 }
 export const sections: Section[] = ["shelf", "notes", "stats", "transfer", "settings"];
-export const formats = ["pdf","epub","txt","md","cbz","fb2","png","jpg","jpeg","webp","mobi","azw3","djvu"];
+export const formats = ["pdf","epub","txt","md","html","htm","xhtml","cbz","fb2","png","jpg","jpeg","webp","mobi","azw3","djvu"];
 
 export function serverOrigin(value: string): string | null {
   try {
@@ -100,7 +100,8 @@ export function sortedBooks<T extends SortableBook>(books: T[], query: string, o
 export function readerPath(id: string, language: string, locator?: Locator): string {
   const page = locator && locationIndex(locator);
   return "/reader?id=" + encodeURIComponent(id) + "&lang=" + encodeURIComponent(language)
-    + (page !== undefined ? "&page=" + Math.max(0, page) : "");
+    + (page !== undefined ? "&page=" + Math.max(0, page) : "")
+    + (locator?.kind === "reflow" && (locator.para ?? 0) > 0 ? "&para=" + locator.para : "");
 }
 export function shelfSize(width: number, idiom = "desktop"): "phone" | "pad" | "desktop" {
   if (idiom === "phone") return "phone";

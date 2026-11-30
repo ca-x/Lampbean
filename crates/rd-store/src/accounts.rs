@@ -409,14 +409,19 @@ pub(super) async fn add_key(
     user: User,
     State(store): State<Store>,
     Body(input): Body<KeyInput>,
-) -> Result<Json<Value>> {
+) -> Result<Response> {
     let label = name(&input.name)?;
-    if !matches!(input.scope.as_str(), "read" | "opds") {
-        return Err(ApiError::bad("scope must be read or opds"));
+    if !matches!(input.scope.as_str(), "read" | "opds" | "mcp") {
+        return Err(ApiError::bad("scope must be read, opds or mcp"));
     }
     let tx = store.write().await?;
     store.eligible_user(&tx, &user.id).await?;
     let token = auth::secret()?;
+    let token = if input.scope == "mcp" {
+        format!("lbm_{token}")
+    } else {
+        token
+    };
     let row = api_keys::ActiveModel {
         id: Set(new_id()),
         user_id: Set(user.id),
@@ -428,9 +433,9 @@ pub(super) async fn add_key(
     .insert(&tx)
     .await?;
     tx.commit().await?;
-    Ok(Json(
+    Ok(([(header::CACHE_CONTROL,"no-store")],Json(
         json!({"id":row.id,"name":row.name,"scope":row.scope,"created_at":row.created_at,"token":token}),
-    ))
+    )).into_response())
 }
 pub(super) async fn keys(user: User, State(store): State<Store>) -> Result<Json<Value>> {
     let rows = api_keys::Entity::find()

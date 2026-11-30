@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Lampbean reader API",
-    "version": "0.5.0",
+    "version": "0.6.0",
     "license": {
       "name": "Apache License 2.0",
       "identifier": "Apache-2.0"
@@ -62,6 +62,9 @@
     },
     {
       "name": "Remote shelves"
+    },
+    {
+      "name": "MCP"
     }
   ],
   "paths": {
@@ -4909,7 +4912,7 @@
             "$ref": "#/components/responses/Internal"
           }
         },
-        "description": "Downloads a copy of the original PDF with the owner’s live highlights and notes that have a fixed-page locator and a nonempty rectangle. The original bytes stay in the library. Other document formats return 400."
+        "description": "Downloads a copy of the original PDF with the owner’s current fixed-page highlights, underlines, strikeouts, rectangles, lines, arrows and sticky notes as standard PDF annotations. Mark geometry uses normalized page coordinates. The original PDF remains available. Other document formats return 400."
       }
     },
     "/api/v1/fonts": {
@@ -9153,6 +9156,88 @@
           }
         }
       }
+    },
+    "/mcp": {
+      "post": {
+        "operationId": "mcpRequest",
+        "tags": [
+          "MCP"
+        ],
+        "summary": "Send one MCP request or notification over Streamable HTTP",
+        "description": "Initialize, ping, discover or call read-only library tools. Successful requests return one JSON-RPC response. An accepted notification returns an empty 202 response.",
+        "security": [
+          {
+            "McpKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "application/json, text/event-stream"
+          },
+          {
+            "name": "MCP-Protocol-Version",
+            "in": "header",
+            "description": "Negotiated version on requests following initialization.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "2025-03-26",
+                "2025-06-18",
+                "2025-11-25"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "JSON-RPC result or error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpResponse"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Notification accepted"
+          },
+          "400": {
+            "description": "Invalid HTTP protocol version or message"
+          },
+          "401": {
+            "description": "An active MCP bearer key is required"
+          },
+          "403": {
+            "description": "Origin or credential rejected"
+          },
+          "406": {
+            "description": "Accept must include application/json and text/event-stream"
+          },
+          "413": {
+            "description": "Message too large"
+          },
+          "415": {
+            "description": "Expected application/json"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -9211,6 +9296,11 @@
         "type": "http",
         "scheme": "bearer",
         "description": "Upload-only token from the pairing URL fragment. Present it exclusively to the TLS receiver after verifying the paired certificate."
+      },
+      "McpKey": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "User-issued mcp-scope key for read-only access to the issuing account through /mcp."
       }
     },
     "schemas": {
@@ -9591,7 +9681,8 @@
             "type": "string",
             "enum": [
               "read",
-              "opds"
+              "opds",
+              "mcp"
             ]
           }
         },
@@ -9615,7 +9706,8 @@
             "type": "string",
             "enum": [
               "read",
-              "opds"
+              "opds",
+              "mcp"
             ]
           },
           "created_at": {
@@ -9646,7 +9738,8 @@
             "type": "string",
             "enum": [
               "read",
-              "opds"
+              "opds",
+              "mcp"
             ]
           },
           "created_at": {
@@ -11134,6 +11227,17 @@
             },
             "maxItems": 1024,
             "description": "Selected text fragments in reading order, normalized to the displayed full page."
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "minItems": 4,
+            "maxItems": 4,
+            "description": "Directed endpoints [xStart, yStart, xEnd, yEnd] for a line or arrow, normalized to the full fixed page before reader rotation."
           }
         },
         "required": [
@@ -11203,6 +11307,17 @@
           "offset": {
             "type": "integer",
             "minimum": 0
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "minItems": 4,
+            "maxItems": 4,
+            "description": "Directed endpoints [xStart, yStart, xEnd, yEnd] for a line or arrow, normalized to the anchored paragraph."
           }
         },
         "required": [
@@ -12406,9 +12521,14 @@
           "solid",
           "dashed",
           "wavy",
-          "double"
+          "double",
+          "strikeout",
+          "rectangle",
+          "line",
+          "arrow",
+          "sticky"
         ],
-        "description": "Filled legacy highlight or a background-free underline stroke."
+        "description": "Filled highlight, underline style, strikethrough, drawing, or sticky note."
       },
       "AdminMetrics": {
         "type": "object",
@@ -12677,6 +12797,95 @@
           "folder_name",
           "downloaded_at",
           "redownload"
+        ]
+      },
+      "McpRequest": {
+        "type": "object",
+        "properties": {
+          "jsonrpc": {
+            "const": "2.0"
+          },
+          "id": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          },
+          "method": {
+            "type": "string"
+          },
+          "params": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "jsonrpc",
+          "method"
+        ],
+        "description": "Single JSON-RPC request, or a notification with the id member omitted."
+      },
+      "McpResponse": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "jsonrpc": {
+                "const": "2.0"
+              },
+              "id": {
+                "type": [
+                  "string",
+                  "integer"
+                ]
+              },
+              "result": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            },
+            "required": [
+              "jsonrpc",
+              "id",
+              "result"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "jsonrpc": {
+                "const": "2.0"
+              },
+              "id": {
+                "type": [
+                  "string",
+                  "integer",
+                  "null"
+                ]
+              },
+              "error": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "integer"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "data": {}
+                },
+                "required": [
+                  "code",
+                  "message"
+                ]
+              }
+            },
+            "required": [
+              "jsonrpc",
+              "id",
+              "error"
+            ]
+          }
         ]
       }
     },

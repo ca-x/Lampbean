@@ -15,6 +15,7 @@
 //! and folders, skipping Graph packages and shared-item references.
 mod catalog;
 mod listing;
+mod opds;
 mod transport;
 
 use async_trait::async_trait;
@@ -32,6 +33,7 @@ use std::{
 
 pub use catalog::{Field, Provider, providers, register_provider};
 use catalog::{REGISTRY, Registration};
+pub use opds::publication_key as opds_publication_key;
 
 /// Persisted OpenDAL configuration. Values can contain owner credentials.
 pub type Options = BTreeMap<String, String>;
@@ -136,6 +138,9 @@ fn is_book(path: &str) -> bool {
                 | "text"
                 | "md"
                 | "markdown"
+                | "html"
+                | "htm"
+                | "xhtml"
                 | "jpg"
                 | "jpeg"
                 | "png"

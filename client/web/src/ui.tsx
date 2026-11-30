@@ -1,4 +1,5 @@
-import { Image, platform, reduceMotion, Text, token, View, windowSize, type InputRef, type JSX, type ViewStyle, type ViewRef } from "nsh";
+import { eink, staticDisplay } from "./display";
+import { Image, platform, Text, token, View, windowSize, type InputRef, type JSX, type ViewStyle, type ViewRef } from "nsh";
 import { Button, Input, Select } from "nsh/base";
 import type { Section } from "./model";
 import { shelfSize } from "./model";
@@ -33,18 +34,18 @@ export function Row(p: {children: JSX.Element}) {
 export function menuSurface(minWidth?:number): ViewStyle {
   return {
     minWidth, padding:4, borderRadius:13, borderWidth:1, borderColor:token("floating-edge"),
-    backgroundColor:token("floating"), backdropFilter:"blur(18px)",
+    backgroundColor:token("floating"), backdropFilter:eink()?undefined:"blur(18px)",
     boxShadow:[{x:0,y:12,blur:32,color:token("ambient-shadow")},{x:0,y:2,blur:5,color:token("contact-shadow")}],
-    transformOrigin:"top", transitionProperty:"opacity, transform", transitionDuration:reduceMotion()?0:145,
+    transformOrigin:"top", transitionProperty:"opacity, transform", transitionDuration:staticDisplay()?0:145,
     transitionTimingFunction:"cubic-bezier(0.18, 0.8, 0.24, 1)"
   };
 }
 export function menuEdge(): ViewStyle | undefined {
-  return reduceMotion() ? undefined : {opacity:0,transform:[{scale:0.985},{translateY:-3}]};
+  return staticDisplay() ? undefined : {opacity:0,transform:[{scale:0.985},{translateY:-3}]};
 }
 export function Action(p: {label:string; onPress:()=>void; primary?:boolean; quiet?:boolean; selected?:boolean; disabled?:boolean; id?:string; buttonRef?:(view:ViewRef)=>void}) {
   return <Button ref={p.buttonRef} onPress={p.onPress} disabled={p.disabled} selected={p.selected} testID={p.id} accessibilityLabel={p.label}
-    class="items-center justify-center rounded-lg px-3 focus-visible:ring-2 focus-visible:ring-ring active:opacity-80 motion-safe:active:scale-[0.975] motion-safe:transition-transform duration-100 ease-out disabled:opacity-50"
+    class={'items-center justify-center rounded-lg px-3 focus-visible:ring-2 focus-visible:ring-ring active:opacity-80' + (eink() ? "" : ' motion-safe:active:scale-[0.975] motion-safe:transition-transform duration-100 ease-out') + " disabled:opacity-50"}
     classList={{"bg-primary":!!p.primary, "bg-accent":!!p.selected && !p.primary,
       "bg-card border border-border":!p.primary && !p.selected && !p.quiet, "hover:bg-muted":!p.primary && !p.selected}}
     style={{minHeight:touchLayout() ? 44 : 36,minWidth:touchLayout()?44:undefined,

@@ -102,6 +102,7 @@ const words = {
   shelf: ["Bookshelf", "书架"], notes: ["Notebook", "笔记"], stats: ["Reading time", "统计"],
   transfer: ["Transfer", "传书"], settings: ["Settings", "设置"], library: ["Library", "书库"],
   language: ["Language", "界面语言"], system: ["System", "跟随系统"], light: ["Light", "浅色"], dark: ["Dark", "深色"],
+  einkMode: ["E-ink mode", "墨水屏模式"], einkOn: ["On", "开启"], einkOff: ["Off", "关闭"],
   appearance: ["Appearance", "外观"], local: ["On this device", "本机书库"], remote: ["Server library", "服务端书库"],
   connection: ["Library connection", "书库连接"], connect: ["Connect", "连接"], connecting: ["Connecting…", "正在连接…"],
   serverAddress: ["Server address", "服务端地址"], badOrigin: ["Enter an HTTP or HTTPS server address without a path.", "请输入 HTTP 或 HTTPS 服务端地址，不含路径。"],

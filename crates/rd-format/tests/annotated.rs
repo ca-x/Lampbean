@@ -58,6 +58,7 @@ fn marks() -> Vec<PdfMark> {
     (0..4)
         .map(|page| PdfMark {
             page,
+            points: None,
             rect: [0.125, 0.25, 0.625, 0.75],
             lines: Vec::new(),
             style: Default::default(),
@@ -245,4 +246,50 @@ fn poppler_paints_highlights_inside_the_same_display_rect_on_every_rotation() {
             m.page
         );
     }
+}
+
+#[test]
+fn graphic_and_strikeout_annotations_are_editable_vector_objects() {
+    use rd_format::PdfMarkStyle::{Arrow, Line, Rectangle, Sticky, Strikeout};
+    let dir = tempfile::tempdir().unwrap();
+    let blob = dir.path().join("original");
+    fixture(&blob);
+    let mut marks = marks();
+    marks.push(marks[0].clone());
+    for (index, (mark, style)) in marks
+        .iter_mut()
+        .zip([Arrow, Line, Rectangle, Sticky, Strikeout])
+        .enumerate()
+    {
+        mark.page = 0;
+        mark.style = style;
+        if index < 2 {
+            mark.points = Some([0.625, 0.25, 0.125, 0.75]);
+        }
+    }
+    let pdf = Document::load_mem(&annotated_pdf(&blob, &marks).unwrap()).unwrap();
+    let page = pdf.get_pages()[&1];
+    let rows = pdf.get_page_annotations(page).unwrap();
+    let fresh = &rows[rows.len() - 5..];
+    for (row, subtype) in fresh.iter().zip([
+        b"Line".as_slice(),
+        b"Line",
+        b"Square",
+        b"Text",
+        b"StrikeOut",
+    ]) {
+        assert_eq!(row.get(b"Subtype").unwrap().as_name().unwrap(), subtype);
+        assert!(row.get(b"AP").unwrap().as_dict().unwrap().get(b"N").is_ok());
+    }
+    assert_eq!(
+        coords(fresh[0].get(b"L").unwrap()),
+        vec![105., 85., 5., 35.]
+    );
+    assert_eq!(
+        fresh[0].get(b"LE").unwrap().as_array().unwrap()[1]
+            .as_name()
+            .unwrap(),
+        b"OpenArrow"
+    );
+    assert!(fresh[4].get(b"QuadPoints").is_ok());
 }

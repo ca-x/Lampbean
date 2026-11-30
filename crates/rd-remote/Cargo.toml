@@ -8,7 +8,10 @@ description = "Read-only cloud bookshelf plugins for Lampbean"
 
 [dependencies]
 async-trait = "0.1"
+base64 = "0.22"
+blake3 = "1"
 bytes = "1"
+roxmltree = "0.21"
 futures-util = "0.3"
 http = "1"
 opendal = { version = "0.59.5", default-features = false, features = [

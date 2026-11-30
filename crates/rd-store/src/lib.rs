@@ -91,6 +91,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/009_shelf_last_read.sql"),
     include_str!("../migrations/010_live_credentials.sql"),
     include_str!("../migrations/011_remote_shelves.sql"),
+    include_str!("../migrations/012_mcp_keys.sql"),
 ];
 
 impl Store {

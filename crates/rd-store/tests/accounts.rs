@@ -111,6 +111,23 @@ async fn first_admin_race_keys_invites_and_revocation() {
     )
     .await
     .expect(S::UNAUTHORIZED);
+    let mcp = a
+        .post("/keys", mt, json!({"name":"reader client","scope":"mcp"}))
+        .await;
+    let mcp_token = text(&mcp, "token");
+    assert_eq!(
+        b.store.mcp_user(mcp_token).await.unwrap().id,
+        member["user"]["id"]
+    );
+    for token in [mt, kt, ot] {
+        assert_eq!(
+            a.store.mcp_user(token).await.unwrap_err().status,
+            S::UNAUTHORIZED
+        );
+    }
+    a.call("GET", "/docs", mcp_token, Value::Null)
+        .await
+        .expect(S::FORBIDDEN);
     let revoke = format!("/keys/{}", text(&key, "id"));
     a.call("DELETE", &revoke, mt, Value::Null)
         .await
@@ -135,6 +152,10 @@ async fn first_admin_race_keys_invites_and_revocation() {
     a.call("DELETE", &path, tok, Value::Null)
         .await
         .expect(S::NO_CONTENT);
+    assert_eq!(
+        b.store.mcp_user(mcp_token).await.unwrap_err().status,
+        S::UNAUTHORIZED
+    );
     b.call("GET", "/me", mt, Value::Null)
         .await
         .expect(S::UNAUTHORIZED);

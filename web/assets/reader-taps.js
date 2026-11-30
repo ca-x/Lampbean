@@ -9,7 +9,7 @@ export function readTapZones(value) {
     const n = value?.[side];
     return Number.isFinite(n) && n >= minSideWidth && n <= maxSideWidth ? n : equalZones[side];
   }
-  return {left: width('left'), right: width('right')};
+  return {left: width('left'), right: width('right'), action: ['disabled','reverse'].includes(value?.action) ? value.action : 'normal'};
 }
 
 export function tapZone(x, zones) {

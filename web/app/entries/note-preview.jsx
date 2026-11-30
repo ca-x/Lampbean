@@ -1,4 +1,4 @@
-import React from 'react';
+import React, {useState} from 'react';
 import {Popover} from '@cloudflare/kumo/components/popover';
 import {PencilSimpleIcon, XIcon} from '@phosphor-icons/react';
 import {Action, mount} from '../standalone.jsx';
@@ -12,16 +12,29 @@ function EditNote({t, onClick}) {
   </Action>;
 }
 
-export function noteList(target, {rows, t, open, owns, edit}) {
-  return mount(target, <div className="list">
-    {rows.length === 0 && <p className="subtle">{t('highlight-list-empty')}</p>}
-    {rows.map(({note, location, excerpt}) => <div key={note.author_id + '/' + note.id} className="note-item">
+function Notebook({rows, t, open, owns, edit, initialFilter, setFilter}) {
+  const [filter, select] = useState(initialFilter);
+  const visible = rows.filter(({note}) => filter === 'all' ||
+    filter === (note.type === 'bookmark' ? 'bookmarks' : note.note ? 'thoughts' : 'highlights'));
+  return <div className="list">
+    <label>{t('notes-filter')}<select value={filter} onChange={event => {
+      select(event.target.value); setFilter(event.target.value);
+    }}>
+      {['all','bookmarks','highlights','thoughts'].map(value =>
+        <option key={value} value={value}>{t('notes-' + value)}</option>)}
+    </select></label>
+    {!visible.length && <p className="subtle">{t(rows.length ? 'notes-no-match' : 'highlight-list-empty')}</p>}
+    {visible.map(({note, location, excerpt}) => <div data-note-id={note.id} key={note.author_id + '/' + note.id} className="note-item">
       <Action className="passage" onClick={() => open(note.locator_start)}>
         <span className="subtle">{location}</span><span className="excerpt">{excerpt}</span>
       </Action>
       {owns(note) && (note.note ? <EditNote t={t} onClick={() => edit(note)}/> : <Action onClick={() => edit(note)}>{t('edit-mark')}</Action>)}
     </div>)}
-  </div>).unmount;
+  </div>;
+}
+
+export function noteList(target, props) {
+  return mount(target, <Notebook {...props}/>).unmount;
 }
 
 function NoteCard({detail, open, t, canEdit, act, close, stay, leave}) {

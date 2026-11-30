@@ -4,15 +4,17 @@ import { Input } from "@cloudflare/kumo/components/input";
 import { Switch } from "@cloudflare/kumo/components/switch";
 import { Feedback, Modal, dateTime, jsonRequest, useAction, useResources } from "./PageParts.jsx";
 
+import SettingsDictionary from "./SettingsDictionary.jsx";
+
 const paths = ["/remote/plugins", "/remote/sources"];
 const historyPaths = ["/remote/history"];
 const devicePath = "/remote/onedrive/authorize";
 const pluginPath = id => "/remote/plugins/" + encodeURIComponent(id);
 const sourcePath = id => "/remote/sources/" + encodeURIComponent(id);
-const primaryProviders = ["webdav", "s3", "onedrive"];
+const primaryProviders = ["webdav", "s3", "onedrive", "opds"];
 const translatedProviders = {s3:"兼容 S3 的存储", github:"GitHub 仓库"};
 const translatedFields = {
-  endpoint: "服务器地址", root: "根目录", username: "用户名", password: "密码", token: "访问令牌",
+  feed_url: "OPDS 目录地址", endpoint: "服务器地址", root: "根目录", username: "用户名", password: "密码", token: "访问令牌",
   bucket: "存储桶", region: "区域", access_key_id: "访问密钥 ID",
   secret_access_key: "访问密钥", security_token: "会话令牌", session_token: "会话令牌",
   enable_virtual_host_style: "使用虚拟主机方式寻址", access_token: "访问令牌",
@@ -331,12 +333,13 @@ function DownloadHistory({ api, lang, t, headingRef }) {
   </section>;
 }
 
-export default function SettingsPlugins({ api, lang, offline, t, headingRef, historyHeadingRef, showHistoryFirst }) {
+export default function SettingsPlugins({ api, lang, offline, user, t, headingRef, historyHeadingRef, showHistoryFirst }) {
   const plugins = <section key="plugins" className="st-group">
       <h2 ref={headingRef} id="plugins" className="st-deep-target" tabIndex={-1}>{t("远程书架插件", "Remote shelf plugins")}</h2>
       {offline ? <p className="st-hint">{t("联网后可管理远程书架。", "Connect to manage your remote shelves.")}</p>
         : <RemoteShelves {...{api, lang, t}}/>}
     </section>;
   const history = !offline && <DownloadHistory key="history" {...{api, lang, t}} headingRef={historyHeadingRef}/>;
-  return <div className="st-stack">{showHistoryFirst ? [history, plugins] : [plugins, history]}</div>;
+  const dictionary = <SettingsDictionary key="dictionary" {...{user, t}}/>;
+  return <div className="st-stack">{showHistoryFirst ? [history, plugins, dictionary] : [plugins, dictionary, history]}</div>;
 }

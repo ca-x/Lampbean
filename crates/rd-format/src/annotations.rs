@@ -21,6 +21,11 @@ pub enum PdfMarkStyle {
     Dashed,
     Double,
     Squiggly,
+    Strikeout,
+    Rectangle,
+    Line,
+    Arrow,
+    Sticky,
 }
 
 /// An annotated passage on a fixed PDF page.
@@ -30,6 +35,9 @@ pub struct PdfMark {
     pub page: u32,
     /// Normalized left, top, right, bottom on the displayed page before reader zoom or trimming.
     pub rect: [f32; 4],
+    /// Directed line endpoints, normalized before reader rotation.
+    #[serde(default)]
+    pub points: Option<[f32; 4]>,
     /// Selection fragments in reading order. Older annotations have only a bounding rectangle.
     #[serde(default)]
     pub lines: Vec<[f32; 4]>,
@@ -90,6 +98,16 @@ pub fn annotated_pdf(original: &Path, marks: &[PdfMark]) -> Result<Vec<u8>> {
         {
             return Err(invalid("invalid annotation rectangle or RGB color"));
         }
+        if matches!(mark.style, PdfMarkStyle::Line | PdfMarkStyle::Arrow)
+            && !mark.points.is_some_and(|[x, y, xx, yy]| {
+                let [l, t, r, b] = mark.rect;
+                [x, xx].iter().all(|v| (l..=r).contains(v))
+                    && [y, yy].iter().all(|v| (t..=b).contains(v))
+                    && (x != xx || y != yy)
+            })
+        {
+            return Err(invalid("invalid directed PDF line"));
+        }
         text_size = text_size
             .saturating_add(mark.quote.len())
             .saturating_add(mark.note.len());
@@ -117,7 +135,14 @@ pub fn annotated_pdf(original: &Path, marks: &[PdfMark]) -> Result<Vec<u8>> {
         };
         for mark in marks {
             // Adobe and PDF.js use top-left, top-right, bottom-left, bottom-right in reading order.
-            let lines = if mark.lines.is_empty() {
+            let lines = if mark.lines.is_empty()
+                || matches!(
+                    mark.style,
+                    PdfMarkStyle::Rectangle
+                        | PdfMarkStyle::Arrow
+                        | PdfMarkStyle::Line
+                        | PdfMarkStyle::Sticky
+                ) {
                 std::slice::from_ref(&mark.rect)
             } else {
                 &mark.lines
@@ -142,6 +167,19 @@ pub fn annotated_pdf(original: &Path, marks: &[PdfMark]) -> Result<Vec<u8>> {
                 ],
                 |[l, b, r, t], &[x, y]| [l.min(x), b.min(y), r.max(x), t.max(y)],
             );
+            if matches!(
+                mark.style,
+                PdfMarkStyle::Rectangle
+                    | PdfMarkStyle::Arrow
+                    | PdfMarkStyle::Line
+                    | PdfMarkStyle::Sticky
+            ) {
+                let points = mark
+                    .points
+                    .map(|[x, y, xx, yy]| [space.pdf_point(x, y), space.pdf_point(xx, yy)]);
+                list.push(graphic_annotation(&mut changes, mark, page, rect, points)?.into());
+                continue;
+            }
             let filled = mark.style == PdfMarkStyle::Highlight;
             let appearance = if filled && quads.len() == 1 {
                 match appearances.entry(mark.color.map(f32::to_bits)) {
@@ -156,6 +194,7 @@ pub fn annotated_pdf(original: &Path, marks: &[PdfMark]) -> Result<Vec<u8>> {
             let subtype = match mark.style {
                 PdfMarkStyle::Highlight => "Highlight",
                 PdfMarkStyle::Squiggly => "Squiggly",
+                PdfMarkStyle::Strikeout => "StrikeOut",
                 _ => "Underline",
             };
             let contents = if mark.note.is_empty() {
@@ -188,6 +227,88 @@ pub fn annotated_pdf(original: &Path, marks: &[PdfMark]) -> Result<Vec<u8>> {
         revision.save_to(&mut out)?;
     }
     Ok(out)
+}
+
+fn graphic_annotation(
+    changes: &mut Document,
+    mark: &PdfMark,
+    page: ObjectId,
+    bounds: [f32; 4],
+    points: Option<[[f32; 2]; 2]>,
+) -> Result<ObjectId> {
+    let [l, b, r, t] = bounds;
+    let mut rect = bounds;
+    let mut ops = vec![
+        Operation::new("RG", mark.color.into_iter().map(Object::Real).collect()),
+        Operation::new("w", vec![1.5.into()]),
+    ];
+    let mut annotation = dictionary! {"Type"=>"Annot","P"=>page,"F"=>4,"C"=>numbers(mark.color),"Contents"=>text_string(&mark.note)};
+    let path = |operator, point: [f32; 2]| {
+        Operation::new(operator, point.into_iter().map(Object::Real).collect())
+    };
+    match mark.style {
+        PdfMarkStyle::Arrow | PdfMarkStyle::Line => {
+            let [start, end] = points.ok_or_else(|| invalid("missing PDF line endpoints"))?;
+            annotation.set("Subtype", "Line");
+            annotation.set("L", numbers(start.into_iter().chain(end)));
+            ops.push(path("m", start));
+            ops.push(path("l", end));
+            let mut pad = 1.;
+            if mark.style == PdfMarkStyle::Arrow {
+                annotation.set("LE", Object::Array(vec!["None".into(), "OpenArrow".into()]));
+                let delta = [end[0] - start[0], end[1] - start[1]];
+                let length = delta[0].hypot(delta[1]);
+                if length <= f32::EPSILON {
+                    return Err(invalid("PDF arrow endpoints coincide"));
+                }
+                let head = (length * 0.35).min(9.);
+                let [dx, dy] = delta.map(|v| v * head / length);
+                ops.push(path("m", [end[0] - dx - dy * 0.5, end[1] - dy + dx * 0.5]));
+                ops.push(path("l", end));
+                ops.push(path("l", [end[0] - dx + dy * 0.5, end[1] - dy - dx * 0.5]));
+                pad = head + 1.;
+            }
+            rect = [l - pad, b - pad, r + pad, t + pad];
+            ops.push(Operation::new("S", vec![]));
+        }
+        PdfMarkStyle::Sticky => {
+            annotation.set("Subtype", "Text");
+            annotation.set("Name", "Comment");
+            ops.push(Operation::new(
+                "rg",
+                mark.color.into_iter().map(Object::Real).collect(),
+            ));
+            ops.push(Operation::new(
+                "re",
+                [l, b, r - l, t - b].into_iter().map(Object::Real).collect(),
+            ));
+            ops.push(Operation::new("f", vec![]));
+            ops.push(Operation::new("G", vec![1.into()]));
+            for f in [0.65, 0.42] {
+                let y = b + (t - b) * f;
+                ops.push(path("m", [l + (r - l) * 0.2, y]));
+                ops.push(path("l", [l + (r - l) * 0.8, y]));
+            }
+            ops.push(Operation::new("S", vec![]));
+        }
+        _ => {
+            annotation.set("Subtype", "Square");
+            let inset = (0.75_f32).min((r - l) * 0.2).min((t - b) * 0.2);
+            ops.push(Operation::new(
+                "re",
+                [l + inset, b + inset, r - l - 2. * inset, t - b - 2. * inset]
+                    .into_iter()
+                    .map(Object::Real)
+                    .collect(),
+            ));
+            ops.push(Operation::new("S", vec![]));
+        }
+    }
+    let bytes = Content { operations: ops }.encode().map_err(invalid)?;
+    let appearance=changes.add_object(Stream::new(dictionary!{"Type"=>"XObject","Subtype"=>"Form","BBox"=>numbers(rect),"Resources"=>dictionary!{}},bytes));
+    annotation.set("Rect", numbers(rect));
+    annotation.set("AP", dictionary! {"N"=>appearance});
+    Ok(changes.add_object(annotation))
 }
 
 fn numbers(values: impl IntoIterator<Item = f32>) -> Object {
@@ -247,7 +368,12 @@ fn passage_appearance(
                     vec![numbers([ink * 3., ink * 2.]), 0.into()],
                 ));
             }
-            ops.push(Operation::new("m", vec![0.into(), ink.into()]));
+            let baseline = if mark.style == PdfMarkStyle::Strikeout {
+                h * 0.5
+            } else {
+                ink
+            };
+            ops.push(Operation::new("m", vec![0.into(), baseline.into()]));
             if mark.style == PdfMarkStyle::Squiggly {
                 let steps = (w / (ink * 2.)).ceil().clamp(1., 256.) as u32;
                 for i in 1..=steps {
@@ -258,7 +384,7 @@ fn passage_appearance(
                     ));
                 }
             } else {
-                ops.push(Operation::new("l", vec![w.into(), ink.into()]));
+                ops.push(Operation::new("l", vec![w.into(), baseline.into()]));
                 if mark.style == PdfMarkStyle::Double {
                     ops.push(Operation::new("m", vec![0.into(), Object::Real(ink * 3.)]));
                     ops.push(Operation::new("l", vec![w.into(), Object::Real(ink * 3.)]));

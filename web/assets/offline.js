@@ -39,7 +39,7 @@ export async function enqueue(op, positionKey, undoOf) {
     const owner=entries.get('@owner');
     entries.get(purgedBook(op.owner, op.doc_id)).onsuccess=event=>{
       if(owner.result!==op.owner || event.target.result){tx.abort();return;}
-      if(positionKey)entries.put(op.data,positionKey);
+      if(positionKey)entries.put({...op.data,updated_at:Math.floor(op.hlc.millis/1000)},positionKey);
       store.getAll().onsuccess=e=>{
         const prior=e.target.result.filter(x=>x.owner===op.owner&&x.doc_id===op.doc_id&&x.entity===op.entity&&x.id===op.id).sort((a,b)=>a.created-b.created).at(-1);
         if(prior){op.after=prior.op_id;op.created=Math.max(op.created,prior.created+1);}

@@ -62,13 +62,19 @@ function Contents({ book, entries, current, locationLabel, t, choose }) {
 
   const lastPage = Math.max(0, Math.ceil(matches.length / pageSize) - 1);
   function jump(event) {
-    if (event.key !== 'Home' && event.key !== 'End') return;
-    const end = event.key === 'End';
-    if (page === (end ? lastPage : 0)) return;
+    const rows = scroll.current.querySelectorAll('[role=row]');
+    let target;
+    if (event.key === 'Home' && page > 0) target = 0;
+    if (event.key === 'End' && page < lastPage) target = matches.length - 1;
+    if (event.key === 'ArrowDown' && event.target === rows[rows.length - 1] && page < lastPage)
+      target = offset + pageSize;
+    if (event.key === 'ArrowUp' && event.target === rows[0] && page > 0)
+      target = offset - 1;
+    if (target === undefined) return;
     event.preventDefault();
     event.stopPropagation();
-    jumpFocus.current = (end ? matches.at(-1) : matches[0]).key;
-    setPage(end ? lastPage : 0);
+    jumpFocus.current = matches[target].key;
+    setPage(Math.floor(target / pageSize));
   }
 
   function rows(nodes) {

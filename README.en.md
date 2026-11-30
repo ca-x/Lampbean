@@ -6,14 +6,14 @@ Lampbean is a self-hostable reader for your own PDFs, ebooks and comics. Highlig
 
 ![Desktop bookshelf with three imported books](docs/screenshots/shelf-desktop-en.png)
 
-The controls and runtime settings below follow the `main` development branch. For the published v0.5.0 build, use the versioned guide. [v0.5.0 English guide](https://github.com/ca-x/Lampbean/blob/v0.5.0/README.en.md)
+This guide covers v0.6.0, native app build 7. [Release notes](docs/releases/v0.6.0.md#lampbean-v060)
 
 ## Open a library
 
 Download the desktop apps, Android APK, Apple mobile builds and command-line tools from [GitHub Releases](https://github.com/ca-x/Lampbean/releases/latest). To host a library, start the published container image.
 
 ```sh
-docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/lampbean:0.5.0
+docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/lampbean:0.6.0
 ```
 
 | Edition | Getting started |
@@ -27,9 +27,9 @@ docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/l
 To start the packaged image directly, load the archive and mount a volume.
 
 ```sh
-gzip -dc dist/docker/lampbean-0.5.0-linux-amd64.tar.gz | docker load
+gzip -dc dist/docker/lampbean-0.6.0-linux-amd64.tar.gz | docker load
 docker run -d --name lampbean -p 8080:8080 \
-  -v lampbean-data:/data lampbean:0.5.0
+  -v lampbean-data:/data lampbean:0.6.0
 ```
 
 ### Set up the server
@@ -58,9 +58,14 @@ The same page lists your connected clients and identifies this device. Disconnec
 - Import PDF, EPUB, TXT, Markdown, FB2, images and CBZ archives. Desktop and server installations can also use converters for DjVu, MOBI and AZW3. BLAKE3 deduplicates originals while each account owns its books, notes and progress.
 - PDF supports selectable text, zoom, facing pages, margin trimming, column reading, contrast and experimental text reflow. OCR makes scanned pages selectable. EPUB settings include typeface, size, paragraph and line spacing, margins, alignment and writing direction.
 - Select text to highlight it or add a solid, dashed, double or wavy underline. Tap an underline or its margin marker to change its color or stroke, select the original passage, add a thought, or delete the mark. The notebook groups entries by their last edit date in your reading time zone. Switch to the list or export your notes as Markdown or JSON.
+- Open **Markup tools** to draw rectangles, lines or arrows, place a sticky note, or strike through selected text. Shapes in an EPUB stay anchored to their paragraph when the type size changes. Export a PDF copy with standard annotations while keeping the original.
 - Choose **Quote card** below a note to preview and download a PNG. Select a built-in illustration, a personal picture or a plain text card. Long passages continue on additional cards. In **Settings → General → Quote cards**, add personal pictures and choose a default for this account on this device. A different picture selected in the export window applies to that export. On Android, the app opens card export and picture settings in the system browser so you can save the PNG.
 - **Save for offline reading** stores a copy in the current browser. EPUB books keep their publication styles and embedded fonts. Pending edits replay when that account reconnects. Browser offline support requires HTTPS or localhost.
 - Tap the middle of the page to show contents, progress, typography and bookmarks. Tap either side to turn. A first-read hint explains the zones on a phone. Under **Reading settings → Tap zones**, set the left and right zones independently to 15%–40% of the screen or restore equal thirds.
+- Open the position in the reader footer to preview a chapter or page before jumping. Travel back and forward after opening a contents entry, search result or note. Enable a reading reminder and timed page turns independently.
+- Enable e-ink mode in Settings or the reader’s appearance panel for higher contrast and static controls on this device. Save your typography choices as the defaults for new books.
+- Find selected text in the book. Offline search shows how much text was available on this device. Results include the chapter or page. Filter the reader notebook by bookmarks, highlights or notes.
+- Install a UTF-8 TSV dictionary in **Settings → Plugins**. Put one word, a tab and its definition on each line. Each account can install one dictionary on this device, up to 4 MiB and 32,000 entries. Enable it and choose **Look up** in a text selection. Lookups and definitions stay on the device.
 - Phones use bottom navigation. Tablets use a sidebar and can show facing pages in landscape. Desktop supports keyboard paging, find and drag-and-drop import. Change the interface language in Settings.
 - Upload and preview typefaces in **Settings → Fonts**. Open **Aa reading settings** in an EPUB or TXT book to select its typeface. Font management can return directly to the book you were reading.
 - Open `/transfer` on the sending computer. Scan the code on another signed-in device, review the request and grant temporary upload access. Files upload in resumable chunks. In standalone mode, a receiver can open a ten-minute LAN session. The sending Lampbean app verifies the paired certificate. A book’s **Open on another device** code opens it for the same account.
@@ -107,6 +112,8 @@ Both screenshots show the same on-device library. After a cold start, *A Lunar A
 The development notes cover implemented features, remaining requests and measurements of startup, rendering and large-book imports. [Reading feature inventory](docs/reading-features.md#english) · [Performance measurements](docs/performance.md)
 
 ## Remote bookshelves
+
+The OPDS plugin accepts OPDS 1.x Atom and OPDS 2.0 JSON catalog URLs. A private feed can use a username and password. Browse catalog navigation and download books with direct acquisition links.
 
 Enable a provider under **Settings → Plugins** and connect a storage folder. WebDAV accepts a server address and credentials or a token. S3-compatible storage has fields for the bucket, region, optional endpoint and access keys. Each additional provider exposes its own settings in the same list.
 
@@ -155,9 +162,13 @@ python3 scripts/package.py docker
 | Linux, Windows and macOS desktop | Run `python3 scripts/package.py linux`, `windows` or `macos` on the corresponding system. Linux requires GTK4 and WebKitGTK 6.0. Windows uses WebView2 and macOS uses WebKit. |
 | Android phones and tablets | `python3 scripts/package.py android` builds one APK with arm64-v8a and x86_64. The workflow uses JDK 21, Android SDK 36, Build Tools 36.0.0, NDK 27.2.12479018, Clang and both Rust Android targets. Configure a keystore for distribution signing. |
 | iPhone and iPad | Run `python3 scripts/package.py ios-simulator` on macOS with Xcode. Use `ios` for an unsigned device app. To produce an installable signed IPA, set `LAMPBEAN_IOS_IDENTITY` and `LAMPBEAN_IOS_PROFILE` and use `ios`. |
-| Docker | `docker build -t lampbean:0.5.0 .` builds the server from source. It runs as UID 10001 and stores its library under `/data`. |
+| Docker | `docker build -t lampbean:0.6.0 .` builds the server from source. It runs as UID 10001 and stores its library under `/data`. |
 
 Platform archives are written to `dist/`. The Package and release Lampbean workflow builds on the respective operating systems and publishes a `SHA256SUMS` file with the downloads. For iOS, choose the Apple Silicon simulator ZIP or the device ZIP for self-signing. A distribution certificate and provisioning profile enable the signed IPA. [Packaging workflow](.github/workflows/package.yml)
+
+## Connect a reading assistant
+
+Create an MCP key in the account menu and connect a client such as Codex to your library’s `/mcp` endpoint. Search your books, browse chapters and progress, revisit notes, or check reading activity. [Connection guide](docs/mcp.md#connect-an-mcp-client)
 
 ## Development
 

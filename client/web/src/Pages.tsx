@@ -1,6 +1,7 @@
 import { batch, cleanup, computed, effect, Scroll, signal, Text, View, type JSX, type ViewRef } from "nsh";
 import { serverOrigin } from "./model";
 import { Button } from "nsh/base";
+import { eink } from "./display";
 import type { Appearance, Locale } from "./model";
 import * as s from "./service";
 import { language, tr, type Word } from "./strings";
@@ -188,6 +189,9 @@ export function Settings() {
         <View class="flex-row items-center justify-between gap-3"><Muted>{tr("language")}</Muted><Language/></View>
         <View class="flex-row items-center justify-between gap-3"><Muted>{tr("appearance")}</Muted>
           <Choice label={tr("appearance")} value={s.colorPref()} change={v=>s.chooseColor(v as Appearance)} items={["system","light","dark"].map(v=>({value:v,title:tr(v as Word)}))}/></View>
+        <View class="flex-row items-center justify-between gap-3"><Muted>{tr("einkMode")}</Muted>
+          <Choice label={tr("einkMode")} value={eink()?"on":"off"} change={v=>s.chooseEink(v==="on")}
+            items={[{value:"off",title:tr("einkOff")},{value:"on",title:tr("einkOn")}]}/></View>
       </Group>
       <If when={!s.serverLocal()}><Group title={tr("account")}><Row><Action label={tr("signOut")} onPress={()=>void s.signOut()}/></Row></Group></If>
     </If>

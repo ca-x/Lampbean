@@ -281,9 +281,15 @@ async fn annotated_pdf(
                 AnnotationStyle::Dashed => PdfMarkStyle::Dashed,
                 AnnotationStyle::Double => PdfMarkStyle::Double,
                 AnnotationStyle::Wavy => PdfMarkStyle::Squiggly,
+                AnnotationStyle::Strikeout => PdfMarkStyle::Strikeout,
+                AnnotationStyle::Rectangle => PdfMarkStyle::Rectangle,
+                AnnotationStyle::Line => PdfMarkStyle::Line,
+                AnnotationStyle::Arrow => PdfMarkStyle::Arrow,
+                AnnotationStyle::Sticky => PdfMarkStyle::Sticky,
             };
             Some(rd_format::PdfMark {
                 page,
+                points: annotation.locator_start.points.map(|p| p.map(|v| v as f32)),
                 rect: rect.map(|n| n as f32),
                 lines: annotation
                     .locator_start

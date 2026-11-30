@@ -12,6 +12,7 @@ import SettingsAbout from "./SettingsAbout.jsx";
 import SettingsPlugins from "./SettingsPlugins.jsx";
 import SettingsTimeZone from "./SettingsTimeZone.jsx";
 import { watchLibrary } from "../libraryEvents.js";
+import { useEink } from "../useEink.js";
 import "./settings.css";
 
 const jobPaths = ["/jobs"], ocrPaths = ["/docs", "/ocr/languages"];
@@ -62,6 +63,7 @@ function Recognition({ api, t }) {
 }
 
 function General({ api, user, lang, t, navigate, refreshUser, status, appearance, setAppearance, setLang, signOut, offline, cardHeading }) {
+  const eink = useEink();
   const savedZone = user.tz || "UTC";
   const [zone, setZone] = useState(savedZone);
   const action = useAction();
@@ -84,6 +86,12 @@ function General({ api, user, lang, t, navigate, refreshUser, status, appearance
         <div className="st-row"><strong>{t("外观", "Appearance")}</strong>
           <Choice hideLabel label={t("外观", "Appearance")} value={appearance} onChange={setAppearance}
             options={[{ value: "system", label: t("跟随系统", "System") }, { value: "light", label: t("浅色", "Light") }, { value: "dark", label: t("深色", "Dark") }]}/>
+        </div>
+        <div className="st-row">
+          <div className="st-item-text"><strong>{t("墨水屏模式", "E-ink mode")}</strong>
+            <small>{t("此设备使用高对比界面，并关闭过渡动画。", "Use high contrast and turn off transitions on this device.")}</small></div>
+          <Choice hideLabel label={t("墨水屏模式", "E-ink mode")} value={eink ? "on" : "off"} onChange={v => window.lampbeanDisplay.set(v === "on")}
+            options={[{ value: "off", label: t("关闭", "Off") }, { value: "on", label: t("开启", "On") }]}/>
         </div>
         <div className="st-row st-time-row">
           <div className="st-item-text"><strong>{t("阅读统计时区", "Reading time zone")}</strong>

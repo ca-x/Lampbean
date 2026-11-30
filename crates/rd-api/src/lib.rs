@@ -8,6 +8,7 @@ mod fonts;
 mod http_cache;
 mod jobs;
 mod lan;
+mod mcp;
 mod metrics;
 mod pages;
 mod remote;
@@ -182,6 +183,7 @@ pub async fn application(store: Store, cache_bytes: u64) -> Result<Router> {
         .nest("/api/v1", api)
         .merge(pages::router())
         .merge(catalog::router())
+        .merge(mcp::router())
         .route("/metrics", get(metrics::report))
         .route("/health", get(|| async { Json(json!({"status":"ok"})) }))
         .layer(axum::middleware::from_fn_with_state(

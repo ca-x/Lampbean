@@ -105,6 +105,24 @@ pub(super) fn edited(
     }
     note.device_id = device.to_owned();
     note.deleted_at = None;
+    use crate::AnnotationStyle::{Arrow, Line, Rectangle, Sticky};
+    if matches!(note.style, Arrow | Line | Rectangle | Sticky)
+        && (note
+            .locator_start
+            .rect
+            .is_none_or(|[l, t, r, b]| l >= r || t >= b))
+    {
+        return Err(ApiError::bad("drawing requires a rectangle"));
+    }
+    if matches!(note.style, Arrow | Line)
+        && !note.locator_start.points.is_some_and(|[x, y, xx, yy]| {
+            note.locator_start.rect.is_some_and(|[l, t, r, b]| {
+                x.min(xx) >= l && x.max(xx) <= r && y.min(yy) >= t && y.max(yy) <= b
+            })
+        })
+    {
+        return Err(ApiError::bad("line requires endpoints inside its bounds"));
+    }
     note.locator_start.check(doc)?;
     if let Some(end) = &note.locator_end {
         end.check(doc)?;

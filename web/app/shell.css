@@ -177,3 +177,14 @@ html:lang(en) .access-form h1 { letter-spacing: -.03em; }
   .profile-trigger-name { display: none; }
   .library-content { padding-top: 16px; }
 }
+
+.profile-mcp, .profile-token, .profile-revoke { display:grid; gap:12px; }
+.profile-mcp .profile-key-field { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:8px; }
+.profile-key-field > * { min-width:0; }
+.profile-mcp p { margin:0; }
+.profile-mcp ul { list-style:none; padding:0; margin:0; }
+.profile-mcp li { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; border-top:1px solid var(--line); padding-block:6px; }
+.profile-mcp li strong { overflow-wrap:anywhere; }
+.profile-revoke { width:100%; }
+.profile-token { padding:12px; background:var(--rail); border:1px solid var(--line); border-radius:8px; }
+.profile-token input { font-family:ui-monospace,monospace; }

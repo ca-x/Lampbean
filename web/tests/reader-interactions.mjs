@@ -1,16 +1,19 @@
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {mkdir,mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {createInterface} from 'node:readline';
 import {chromium} from 'playwright';
 import {offlineBookFonts} from './reader-fonts.mjs';
+import {checkDrawingTools} from './reader-graphics.mjs';
 import {checkTapZones} from './reader-taps.mjs';
 import {checkPdfToolbar} from './pdf-toolbar.mjs';
+import {checkEpubOutline} from './reader-outline.mjs';
 import {checkPdfOutlineAndMarks} from './pdf-outline-marks.mjs';
 import {checkOfflinePdf} from './pdf-offline.mjs';
+import {checkReadingJourney} from './reader-journey.mjs';
 import {seedBooks} from './book-fixtures.mjs';
 
 // Run from web/ after building rd-local, or pass the executable path.
@@ -38,13 +41,50 @@ try {
   assert.match(await page.title(),/Lampbean$/);
   await page.keyboard.press('Tab');
   assert.equal(await page.evaluate(()=>document.activeElement.id),'reveal');
-  await page.keyboard.press('Enter');await page.locator('#toc').click();
+  await page.keyboard.press('Enter');await page.locator('#outline-toggle').click();
   const active=page.locator('[aria-current=location]');
   await active.waitFor();
   assert(await active.evaluate(n=>n===document.activeElement));
   await page.keyboard.press('End');await page.keyboard.press('Enter');
   await page.waitForFunction(total=>document.querySelector('#position')?.textContent===total+' / '+total,book.pages);
-  assert.equal(await page.evaluate(()=>document.activeElement.id),'toc');
+  assert.ok(await page.locator('body.outline-docked .toc-row[data-current]').evaluate(row=>row===document.activeElement));
+  await page.keyboard.press('Escape');
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'outline-toggle');
+  const capture=async(name,screen)=>{
+    if(!process.env.OUTLINE_SHOTS)return;
+    await mkdir(process.env.OUTLINE_SHOTS,{recursive:true});
+    await screen.screenshot({path:join(process.env.OUTLINE_SHOTS,name+'.png')});
+  };
+  await checkEpubOutline(page,context,origin,data,capture);
+  // A collection changing pages must restore keyboard focus to the newly mounted row.
+  const sections=Array.from({length:165},(_,i)=>'Coastal observations '+(i+1));
+  const manySections=await context.request.post(origin+'/api/v1/docs?name=Chronicle.txt',{
+    data:Buffer.from(sections.join('\f')),headers:{'Content-Type':'application/octet-stream'},
+  });
+  assert(manySections.ok());
+  const chronicle=await manySections.json();
+  await page.goto(origin+'/reader?id='+chronicle.id+'&lang=en&page=75');
+  await page.locator('.reader.ready').waitFor();
+  if(await page.locator('body.immersive').count())await page.keyboard.press('Escape');
+  await page.locator('#outline-toggle').click();
+  const focusedChapter=number=>page.waitForFunction(n=>
+    document.activeElement?.matches('.toc-row') && document.activeElement.querySelector('.folio')?.textContent===String(n),number);
+  await focusedChapter(76);
+  await capture('outline-165',page);
+  assert(await page.locator('.toc-row').count()<chronicle.pages);
+  await page.keyboard.press('Home');await focusedChapter(1);
+  await page.keyboard.press('End');await focusedChapter(165);
+  await page.locator('.toc-filter input').fill('83');
+  await page.locator('.toc-row').click();
+  await page.waitForFunction(()=>document.getElementById('position').textContent==='83 / 165');
+  if(process.argv.includes('--outline-only')){
+    await checkPdfOutlineAndMarks(browser,context,origin,capture);
+    assert.deepEqual(errors,[]);
+    console.log('Chromium passed EPUB, 165-section and PDF outlines.');
+  }else{
+  await page.goto(origin+'/reader?id='+book.id+'&lang=en');
+  await page.locator('.reader.ready').waitFor();
+  if(await page.locator('body.immersive').count())await page.keyboard.press('Escape');
   await page.locator('#settings').click();await page.locator('[data-choice=large]').click();
   assert.equal(await page.locator('#article').evaluate(n=>getComputedStyle(n).fontSize),'26px');
   await page.locator('[data-choice=night]').click();await page.keyboard.press('Escape');
@@ -131,38 +171,21 @@ try {
   });
   await page.getByLabel('Page layout', {exact:true}).selectOption('paged');
   await page.keyboard.press('Escape');
-  await page.waitForFunction(() => !document.querySelector('dialog').open);
+  await page.waitForFunction(() => !document.querySelector('#dialog').open);
   await page.keyboard.press('PageDown');
   await page.waitForFunction(() => Math.abs(document.querySelector('#viewport').scrollLeft) > 100);
   assert.equal(await page.locator('#position').innerText(), '1 / 2');
   assert.deepEqual(requests, [], 'Changing layout must reuse the loaded chapter.');
   await offlineBookFonts(context,page,origin,data);
   await checkTapZones(browser,context,origin,longBook.id);
+  await checkDrawingTools(context,origin);
+  await checkReadingJourney(context,origin,books.find(item=>item.id!==book.id && item.pages>1));
   await checkPdfToolbar(browser,context,origin);
   await checkPdfOutlineAndMarks(browser,context,origin);
   await checkOfflinePdf(browser,context,origin,data);
-  // A collection changing pages must restore keyboard focus to the newly mounted row.
-  const sections=Array.from({length:165},(_,i)=>'Coastal observations '+(i+1));
-  const manySections=await context.request.post(origin+'/api/v1/docs?name=Chronicle.txt',{
-    data:Buffer.from(sections.join('\f')),headers:{'Content-Type':'application/octet-stream'},
-  });
-  assert(manySections.ok());
-  const chronicle=await manySections.json();
-  await page.goto(origin+'/reader?id='+chronicle.id+'&lang=en&page=75');
-  await page.locator('.reader.ready').waitFor();
-  if(await page.locator('body.immersive').count())await page.keyboard.press('Escape');
-  await page.locator('#toc').click();
-  const focusedChapter=number=>page.waitForFunction(n=>
-    document.activeElement?.matches('.toc-row') && document.activeElement.querySelector('.folio')?.textContent===String(n),number);
-  await focusedChapter(76);
-  assert(await page.locator('.toc-row').count()<chronicle.pages);
-  await page.keyboard.press('Home');await focusedChapter(1);
-  await page.keyboard.press('End');await focusedChapter(165);
-  await page.locator('.toc-filter input').fill('83');
-  await page.locator('.toc-row').click();
-  await page.waitForFunction(()=>document.getElementById('position').textContent==='83 / 165');
   assert.deepEqual(errors,[]);
   console.log('Reader passed keyboard navigation, annotations and offline sync, font rendering, mobile tap zones and PDF toolbar layout.');
+  }
 }finally{
   await browser?.close();
   if(host.exitCode===null&&host.signalCode===null){const exited=once(host,'exit');host.kill();await exited;}

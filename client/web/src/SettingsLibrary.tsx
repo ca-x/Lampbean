@@ -1,4 +1,5 @@
-import { appInfo, openUrl, reduceMotion, signal, Text, token, View, type ViewRef } from "nsh";
+import { staticDisplay } from "./display";
+import { appInfo, openUrl, signal, Text, token, View, type ViewRef } from "nsh";
 import { Button, Dialog } from "nsh/base";
 import type { Book, Connection } from "./model";
 import * as s from "./service";
@@ -87,7 +88,7 @@ export function Trash() {
       </Row></View>}</Each>
     <If when={pending()?.owner===s.connection() && !s.offline() ? pending():null}>{request=>
       <Dialog role="alertdialog" testID="purge-dialog" accessibilityLabel={tr(request().bulk?"purgeAll":"purge")}
-        accessibilityDescription={description(request())} animation={reduceMotion()?"none":"fade"}
+        accessibilityDescription={description(request())} animation={staticDisplay()?"none":"fade"}
         style={{margin:"auto",width:400,maxWidth:"92%"}} backdropStyle={{backgroundColor:token("shelf-shadow")}}
         onOpen={()=>cancelButton?.focus()} closeOnEscape={!s.working()} closeOnBackdropPress={!s.working()} closeOnSwipe={!s.working()}
         onOpenChange={e=>{if (!e.open) cancel();}}>

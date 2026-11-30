@@ -19,9 +19,9 @@ export async function checkPdfOutlineAndMarks(browser, session, origin, capture 
     const reader = origin + '/reader?id=' + book.id + '&lang=zh-CN';
     await page.goto(reader);
     await page.locator('body.ready.pdf-workspace').waitFor();
-    const toggle = page.getByRole('button',{name:'展开 PDF 目录'});
+    const toggle = page.getByRole('button',{name:'目录',exact:true});
     await toggle.click();
-    const outline = page.getByRole('dialog',{name:'PDF 目录'}), current = outline.locator('[aria-current="location"]');
+    const outline = page.getByRole('dialog',{name:'目录'}), current = outline.locator('[aria-current="location"]');
     const view = page.locator('#viewport');
     await outline.waitFor();
     assert.ok((await outline.boundingBox()).x < 1);
@@ -33,7 +33,7 @@ export async function checkPdfOutlineAndMarks(browser, session, origin, capture 
     await outline.getByRole('row',{name:/Headwaters/}).click();
     await page.waitForFunction(()=>document.querySelector('#position').textContent==='3 / 36');
     await page.locator('#prev').click();
-    await page.waitForFunction(()=>document.querySelector('#pdf-outline [aria-current]')?.textContent.includes('Footbridge'));
+    await page.waitForFunction(()=>document.querySelector('#reader-outline [aria-current]')?.textContent.includes('Footbridge'));
     await capture('pdf-outline',page);
     await current.press('End');
     await page.waitForFunction(()=>document.activeElement?.querySelector('.folio')?.textContent==='36');
@@ -46,7 +46,7 @@ export async function checkPdfOutlineAndMarks(browser, session, origin, capture 
     assert.equal(await filter.inputValue(),'Footbridge');
     await page.reload();
     await outline.waitFor();
-    await outline.getByRole('button',{name:'收起 PDF 目录'}).press('Enter');
+    await outline.locator('#outline-close').press('Enter');
     await toggle.waitFor();
     assert.ok(await toggle.evaluate(el=>el===document.activeElement));
     await page.waitForFunction(()=>document.querySelector('#viewport').getBoundingClientRect().left===0);
@@ -103,14 +103,14 @@ export async function checkPdfOutlineAndMarks(browser, session, origin, capture 
     await mobile.goto(reader.replace('zh-CN','en'));
     await mobile.locator('body.ready').waitFor();
     if(await mobile.locator('body.immersive').count())await mobile.keyboard.press('Escape');
-    const button=mobile.getByRole('button',{name:'Expand PDF outline'});
+    const button=mobile.getByRole('button',{name:'Contents',exact:true});
     await button.tap();
-    assert.ok(await mobile.locator('#pdf-outline').evaluate(el=>el.matches(':modal')));
+    assert.ok(await mobile.locator('#reader-outline').evaluate(el=>el.matches(':modal')));
     await capture('pdf-outline-phone',mobile);
     await mobile.keyboard.press('Escape');await button.waitFor();
     assert.ok(await button.evaluate(el=>el===document.activeElement));
     await button.tap();await mobile.getByRole('row',{name:/Headwaters/}).tap();
-    await mobile.waitForFunction(()=>document.querySelector('#position').textContent==='3 / 36'&&!document.querySelector('#pdf-outline').open);
+    await mobile.waitForFunction(()=>document.querySelector('#position').textContent==='3 / 36'&&!document.querySelector('#reader-outline').open);
     await button.tap();await mobile.getByRole('row',{name:/Riverbank/}).tap();
     await mobile.locator('.mark-pin').first().tap();
     await mobile.locator('#note-preview').getByRole('button',{name:'Change style'}).waitFor();

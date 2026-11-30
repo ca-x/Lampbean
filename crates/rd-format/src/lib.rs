@@ -315,6 +315,10 @@ pub fn inspect_with_limit(
         book.format = "fb2".into();
         fb2::inspect(&read_limited(original, MAX_ENTRY)?, output, &mut book)?;
         Source::Sections
+    } else if matches!(ext.as_str(), "html" | "htm" | "xhtml") {
+        book.format = "html".into();
+        reflow::standalone_html(&read_limited(original, MAX_MARKUP)?, output, &mut book)?;
+        Source::Sections
     } else if matches!(ext.as_str(), "txt" | "text" | "md" | "markdown") {
         let markdown = matches!(ext.as_str(), "md" | "markdown");
         book.format = if markdown { "md" } else { "txt" }.into();

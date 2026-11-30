@@ -91,6 +91,29 @@ impl Scan<'_> {
         if updated.rows_affected() == 0 {
             return Err(ApiError::conflict("connection changed; refresh the shelf"));
         }
+        if self.provider == "opds" && self.generation > 0 {
+            // Preserve the object's ID and download association when a catalog
+            // corrects its display title. The acquisition format remains part of the key.
+            let paths: Vec<String> =
+                sqlx::query_scalar("SELECT path FROM remote_objects WHERE owner=? AND source_id=?")
+                    .bind(self.owner)
+                    .bind(self.source)
+                    .fetch_all(&mut *tx)
+                    .await?;
+            let previous: std::collections::HashMap<_, _> = paths
+                .into_iter()
+                .filter_map(|path| rd_remote::opds_publication_key(&path).map(|key| (key, path)))
+                .collect();
+            for file in files {
+                if let Some(path) =
+                    rd_remote::opds_publication_key(&file.path).and_then(|k| previous.get(&k))
+                    && path != &file.path
+                {
+                    sqlx::query("UPDATE remote_objects SET path=?, revision=revision+1 WHERE owner=? AND source_id=? AND path=?")
+                        .bind(&file.path).bind(self.owner).bind(self.source).bind(path).execute(&mut *tx).await?;
+                }
+            }
+        }
         for chunk in files.chunks(100) {
             let mut q = QueryBuilder::<Sqlite>::new(
                 "INSERT INTO remote_objects(id,owner,source_id,path,size,version,seen) ",

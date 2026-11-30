@@ -308,3 +308,70 @@ async fn trusted_extensions_register_a_distinct_remote_data_implementation() {
         assert_eq!(shelf.stat("edition.txt").await, Err(Error::Unsupported));
     }
 }
+
+#[tokio::test]
+async fn opds_applies_endpoint_and_catalog_traversal_limits() {
+    let feed = format!(
+        "<feed xmlns='http://www.w3.org/2005/Atom'>{}</feed>",
+        (0..300)
+            .map(|n| format!("<entry><link rel='subsection' href='/{n}'/></entry>"))
+            .collect::<String>()
+    );
+    let endpoint = serve(Router::new().fallback(any(move || {
+        let feed = feed.clone();
+        async move { feed }
+    })))
+    .await;
+    let config = options(&[("feed_url", &endpoint)]);
+    assert!(matches!(
+        open("opds", &config, false).await,
+        Err(Error::Destination)
+    ));
+    let shelf = open("opds", &config, true).await.unwrap();
+    assert_eq!(shelf.scan().await.unwrap_err(), Error::Limit);
+    assert_eq!(
+        bytes(shelf.as_ref(), "../private.txt").await.unwrap_err(),
+        Error::Path
+    );
+}
+
+#[tokio::test]
+async fn opds_json_groups_navigation_and_acquisition_keep_stable_shelf_identity() {
+    let endpoint = serve(Router::new().fallback(any(|req: Request| async move {
+        let path = req.uri().path();
+        if path == "/books/read" {
+            assert_eq!(req.uri().query(), Some("access=fixture"));
+            return reply(StatusCode::OK, "book");
+        }
+        assert!(req.headers()[header::ACCEPT].to_str().unwrap().contains("application/opds+json"));
+        let feed = match path {
+            "/catalog" => serde_json::json!({"metadata":{"title":"Library"},"navigation":[{"href":"sections/new","type":"application/opds+json","title":"New books"}]}),
+            "/sections/new" => serde_json::json!({"metadata":{"title":"New"},"groups":[{"metadata":{"title":"Fiction"},"links":[{"href":"fiction","type":"application/opds+json","rel":"self"}],"publications":[]}]}),
+            "/sections/fiction" => serde_json::json!({"metadata":{"title":"Fiction"},"links":[{"rel":["next"],"href":"shelf?page=2"}],"publications":[]}),
+            "/sections/shelf" => serde_json::json!({"metadata":{"title":"Shelf"},"publications":[{"metadata":{"title":{"en":"Moonrise"},"identifier":"urn:isbn:fixture","modified":"2026-01-01"},"links":[
+                {"href":"/books/read?access=fixture","rel":["alternate","http://opds-spec.org/acquisition/open-access"],"type":"text/plain","length":4},
+                {"href":"/store","rel":"http://opds-spec.org/acquisition/buy","type":"application/pdf"},
+                {"href":"/unlock","rel":"http://opds-spec.org/acquisition","properties":{"indirectAcquisition":[{"type":"application/pdf"}]},"type":"application/pdf"}
+            ]}]}),
+            _ => return reply(StatusCode::NOT_FOUND, ""),
+        };
+        reply(StatusCode::OK,feed.to_string())
+    }))).await;
+    let shelf = open(
+        "opds",
+        &options(&[("feed_url", &format!("{endpoint}/catalog"))]),
+        true,
+    )
+    .await
+    .unwrap();
+    let books = shelf.scan().await.unwrap();
+    assert_eq!(books.len(), 1);
+    assert!(books[0].path.ends_with("/Moonrise.txt"));
+    assert_eq!(books[0].size, Some(4));
+    assert_eq!(books[0].version.as_deref(), Some("2026-01-01"));
+    assert!(!books[0].path.contains("access"));
+    assert_eq!(
+        bytes(shelf.as_ref(), &books[0].path).await.unwrap(),
+        b"book"
+    );
+}

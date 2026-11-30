@@ -288,6 +288,10 @@ pub(crate) static REGISTRY: LazyLock<RwLock<Registry>> = LazyLock::new(|| {
         ),
     ];
     plugins.retain(|p| registered.contains(&p.provider.id));
+    plugins.push(Registration::new(
+        crate::opds::provider(),
+        crate::opds::Catalog::new,
+    ));
     RwLock::new(
         plugins
             .into_iter()

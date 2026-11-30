@@ -1,17 +1,46 @@
 // The desktop outline shares the reading surface. A narrow reader uses a native
 // modal drawer so focus, background taps and the mobile Back action stay inside it.
-export function pdfOutline({ entries, location, choose, contents, prefs, storePrefs, book, t }) {
+export function readerOutline({ entries, location, choose, contents, prefs, storePrefs, book, t }) {
   const template = document.getElementById('outline-template');
   template.replaceWith(template.content);
-  const dialog = document.getElementById('pdf-outline'), toggle = document.getElementById('outline-toggle');
+  const dialog = document.getElementById('reader-outline'), toggle = document.getElementById('outline-toggle');
   const collapse = document.getElementById('outline-close'), body = document.getElementById('outline-body');
-  document.getElementById('outline-title').textContent = t('pdf-outline');
+  document.getElementById('outline-title').textContent = t('contents');
   for (const button of [toggle, collapse]) {
     button.title = t(button.dataset.label);
     button.setAttribute('aria-label', button.title);
   }
   const drawer = matchMedia('(max-width: 760px)');
   let tree, previousPage, drawerOpen = false;
+
+  const resize = document.getElementById('outline-resize');
+  function resizeTo(width) {
+    prefs.outlineWidth = Math.round(Math.max(220, Math.min(innerWidth / 2, width)));
+    document.body.style.setProperty('--preferred-outline-width', prefs.outlineWidth + 'px');
+    resize.setAttribute('aria-valuenow', String(prefs.outlineWidth));
+  }
+  if (Number.isFinite(prefs.outlineWidth)) resizeTo(prefs.outlineWidth);
+  resize.onpointerdown = event => {
+    if (event.button !== 0) return;
+    resize.setPointerCapture(event.pointerId);
+  };
+  resize.onpointermove = event => {
+    if (resize.hasPointerCapture(event.pointerId)) resizeTo(event.clientX);
+  };
+  resize.onlostpointercapture = () => storePrefs();
+  resize.onkeydown = event => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    resizeTo(dialog.offsetWidth + (event.key === 'ArrowRight' ? 16 : -16));
+    storePrefs();
+  };
+  const sizeObserver = new ResizeObserver(() => {
+    if (!dialog.open || drawer.matches) return;
+    resize.setAttribute('aria-valuemin', '220');
+    resize.setAttribute('aria-valuemax', String(Math.floor(innerWidth / 2)));
+    resize.setAttribute('aria-valuenow', String(dialog.offsetWidth));
+  });
+  sizeObserver.observe(dialog);
 
   function sync(focus = false) {
     const immersive = document.body.classList.contains('immersive');
@@ -52,7 +81,7 @@ export function pdfOutline({ entries, location, choose, contents, prefs, storePr
     if (drawer.matches && event.target === dialog && (event.clientX < rect.left || event.clientX > rect.right)) setOpen(false);
   });
   drawer.addEventListener('change', () => { drawerOpen = false; sync(); });
-  return { sync, close() {
+  return { sync, open: () => setOpen(true), close() {
     if (!dialog.open) return false;
     setOpen(false); return true;
   }, update(page) {

@@ -422,3 +422,92 @@ async fn remote_connections_items_and_history_are_private_to_each_account() {
         StatusCode::UNAUTHORIZED
     );
 }
+
+#[tokio::test]
+async fn opds_navigation_pagination_and_acquisition_use_the_owned_shelf() {
+    let broken = Arc::new(AtomicBool::new(false));
+    let renamed = Arc::new(AtomicBool::new(false));
+    let new_title = renamed.clone();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endpoint = format!("http://{}/start", listener.local_addr().unwrap());
+    let cdn = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let book_url = format!(
+        "http://{}/book?signature=fixture",
+        cdn.local_addr().unwrap()
+    );
+    let content = Router::new().fallback(any(|req: Request| async move {
+        assert!(req.headers().get(header::AUTHORIZATION).is_none());
+        assert_eq!(req.uri().query(), Some("signature=fixture"));
+        "Reading from a catalog."
+    }));
+    let cdn_task = tokio::spawn(async move { axum::serve(cdn, content).await.unwrap() });
+    let fail = broken.clone();
+    let catalog = Router::new().fallback(any(move |req: Request| {
+        let fail = fail.clone();
+        let title = if new_title.load(Ordering::SeqCst) { "New title" } else { "Night &amp; Day" };
+        let book_url = book_url.clone();
+        async move {
+            assert_eq!(req.headers()[header::AUTHORIZATION], "Basic dTpw");
+            match req.uri().path() {
+                "/start" => axum::response::Redirect::temporary("/v1/feed").into_response(),
+                "/v1/feed" => r#"<feed xmlns="http://www.w3.org/2005/Atom"><entry xml:base="shelves/"><link rel="subsection" type="application/atom+xml;profile=opds-catalog" href="fiction"/></entry></feed>"#.into_response(),
+                "/v1/shelves/fiction" if req.uri().query().is_none() => r#"<feed xmlns="http://www.w3.org/2005/Atom"><link rel="next" href="?page=2"/></feed>"#.into_response(),
+                "/v1/shelves/fiction" if fail.load(Ordering::SeqCst) => "<html>Catalog unavailable</html>".into_response(),
+                "/v1/shelves/fiction" => format!(r#"<feed xmlns="http://www.w3.org/2005/Atom"><link rel="next" href="?page=2"/><entry><id>urn:test:book</id><title>{title}</title><updated>2026-03-01T00:00:00Z</updated><link rel="http://opds-spec.org/acquisition/open-access" type="text/plain" href="{book_url}"/><link rel="alternate" type="application/atom+xml;type=entry" href="/details"/></entry><entry><link rel="http://opds-spec.org/acquisition/buy" type="application/epub+zip" href="/store"/><link rel="http://opds-spec.org/acquisition" type="application/pdf" href="/unlock"><indirectAcquisition xmlns="http://opds-spec.org/2010/catalog" type="application/pdf"/></link></entry></feed>"#).into_response(),
+                _ => StatusCode::NOT_FOUND.into_response(),
+            }
+        }
+    }));
+    let task = tokio::spawn(async move { axum::serve(listener, catalog).await.unwrap() });
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(dir.path(), Mode::Local).await.unwrap();
+    let (token, _) = store
+        .exchange_local(store.local_token().unwrap())
+        .await
+        .unwrap();
+    let app = rd_api::application(store, 1 << 20).await.unwrap();
+    ok(
+        &app,
+        &token,
+        "PUT",
+        "/remote/plugins/opds",
+        json!({"enabled":true}),
+    )
+    .await;
+    let source = ok(&app,&token,"POST","/remote/sources",json!({
+        "name":"Catalog","provider":"opds","options":{"feed_url":endpoint,"username":"u","password":"p"}
+    })).await;
+    let books = remote_books(&app, &token).await;
+    assert_eq!(books.as_array().unwrap().len(), 1);
+    assert_eq!(books[0]["title"], "Night & Day");
+    assert_eq!(books[0]["format"], "txt");
+    assert!(!books.to_string().contains("signature"));
+    let sync = format!("/remote/sources/{}/sync", source["id"].as_str().unwrap());
+    broken.store(true, Ordering::SeqCst);
+    assert!(
+        !call(&app, &token, "POST", &sync, Value::Null)
+            .await
+            .0
+            .is_success()
+    );
+    assert_eq!(remote_books(&app, &token).await, books);
+    broken.store(false, Ordering::SeqCst);
+    let file = format!(
+        "/remote/books/{}/download",
+        books[0]["id"].as_str().unwrap()
+    );
+    let doc = ok(&app, &token, "POST", &file, json!({"folder_id":null})).await;
+    assert_eq!(doc["cloud_downloaded"], true);
+    assert_eq!(remote_books(&app, &token).await[0]["doc_id"], doc["id"]);
+    let history = downloads(&app, &token).await;
+    assert_eq!(history[0]["doc_id"], doc["id"]);
+    assert!(!history.to_string().contains("signature"));
+    renamed.store(true, Ordering::SeqCst);
+    ok(&app, &token, "POST", &sync, Value::Null).await;
+    let after = remote_books(&app, &token).await;
+    assert_eq!(after[0]["id"], books[0]["id"]);
+    assert_eq!(after[0]["doc_id"], doc["id"]);
+    assert_eq!(after[0]["title"], "New title");
+    task.abort();
+    cdn_task.abort();
+}

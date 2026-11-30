@@ -24,3 +24,10 @@
   .mark-option[data-selected] {border-color:Highlight;}
   .mark-sample[data-stroke],.book-mark[data-stroke] {text-decoration-color:LinkText;}
 }
+
+.mark-sample[data-stroke=strikeout],.book-mark[data-stroke=strikeout] {text-decoration-line:line-through !important;}
+fieldset.mark-choice {padding:0; margin:0; min-width:0; border:0;}
+.mark-choice legend {margin-bottom:6px; font-size:.9rem; font-weight:580;}
+.mark-option {position:relative;}
+.mark-option input[type=radio] {position:absolute; inset:0; margin:0; width:100%; height:100%; min-height:0; opacity:0; cursor:pointer;}
+.mark-option:has(input:focus-visible) {outline:2px solid var(--focus,currentColor); outline-offset:1px;}

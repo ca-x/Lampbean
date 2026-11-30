@@ -3195,7 +3195,7 @@ dependencies = [
 
 [[package]]
 name = "rd-api"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -3245,7 +3245,7 @@ dependencies = [
 
 [[package]]
 name = "rd-format"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "base64 0.22.1",
  "blake3",
@@ -3272,10 +3272,12 @@ dependencies = [
 
 [[package]]
 name = "rd-remote"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "async-trait",
  "axum",
+ "base64 0.22.1",
+ "blake3",
  "bytes",
  "futures-util",
  "http",
@@ -3283,6 +3285,7 @@ dependencies = [
  "reqsign-aws-v4",
  "reqsign-core",
  "reqwest",
+ "roxmltree",
  "rutis",
  "serde",
  "serde_json",
@@ -3293,7 +3296,7 @@ dependencies = [
 
 [[package]]
 name = "rd-store"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "argon2",
  "axum",

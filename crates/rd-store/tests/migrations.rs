@@ -24,6 +24,12 @@ async fn upgrade_populated_v1_preserves_ids_indexes_notes_and_connection_setting
         .execute(&old)
         .await
         .unwrap();
+    let old_key = "previously-issued-reader-token";
+    sqlx::query("INSERT INTO api_keys(id,user_id,name,scope,secret_hash,created_at) VALUES('original','u','CLI','read',?,42)")
+        .bind(blake3::hash(old_key.as_bytes()).as_bytes().as_slice())
+        .execute(&old)
+        .await
+        .unwrap();
     let hash = blake3::hash(b"old").to_hex().to_string();
     sqlx::query(
         "INSERT INTO documents(id,user_id,hash,title,authors,lang,format,kind,pages,size)
@@ -60,6 +66,12 @@ async fn upgrade_populated_v1_preserves_ids_indexes_notes_and_connection_setting
         .await
         .unwrap();
     assert_eq!(user.id, "u");
+    assert_eq!(api.get("/docs/d", old_key).await["id"], "d");
+    assert_eq!(
+        api.get("/keys", &token).await,
+        json!([{"id":"original","name":"CLI","scope":"read","created_at":42}])
+    );
+    assert!(store.mcp_user(old_key).await.is_err());
     let document = api.get("/docs/d", &token).await;
     assert_eq!(document["hash"], hash);
     assert_eq!(document["last_read_at"], 60_000);
@@ -94,7 +106,7 @@ async fn upgrade_populated_v1_preserves_ids_indexes_notes_and_connection_setting
             .fetch_all(store.pool())
             .await
             .unwrap();
-    assert_eq!(versions, (1..=11).collect::<Vec<_>>());
+    assert_eq!(versions, (1..=12).collect::<Vec<_>>());
 
     // Both APIs use the same pool, also observable through connection-local temp state.
     assert!(std::ptr::eq(
