@@ -1,11 +1,12 @@
 import { cleanup, computed, effect, List, signal, Text, View, type JSX } from "nsh";
 import { Button } from "nsh/base";
-import { locationIndex, type Book, type Hit, type Locator } from "./model";
+import { isCloudBook, locationIndex, type Hit, type Locator, type ShelfBook } from "./model";
+import { bookReadLabel, CloudMark } from "./BookShelf";
 import * as s from "./service";
 import { tr, type Word } from "./strings";
 import { Action, Empty, inset, Muted } from "./ui";
 
-type SearchRow = {key:string; group:Word; first:boolean; id:string; title:string; detail:string; locator?:Locator};
+type SearchRow = {key:string; group:Word; first:boolean; book:ShelfBook; detail:string; locator?:Locator};
 type SearchScopeProps = {scope:string; hidden:number; clearScope:()=>void};
 
 export function SearchScope(p:SearchScopeProps) {
@@ -21,7 +22,8 @@ export function SearchScope(p:SearchScopeProps) {
 }
 
 export function ShelfSearch(p:{
-  query:string; titles:Book[]; visible:Set<string>; scope:string; clearScope:()=>void; scopeLoading:boolean; header:JSX.Element;
+  query:string; titles:ShelfBook[]; visible:Set<string>; scope:string; clearScope:()=>void; scopeLoading:boolean; header:JSX.Element;
+  open:(book:ShelfBook,locator?:Locator)=>void;
 }) {
   const hits=signal<Hit[]>([]), loading=signal(false), more=signal(false), error=signal("");
   let loadPage: (()=>Promise<void>)|undefined;
@@ -58,13 +60,13 @@ export function ShelfSearch(p:{
     const catalog=new Map(s.books().map(book=>[book.id,book]));
     const groups=new Map<Word,SearchRow[]>([["searchTitles",[]],["searchPassages",[]],["searchAnnotations",[]],["searchOther",[]]]);
     const titles=new Set<string>(), hidden=new Set<string>(), visible=p.visible;
-    function append(group:Word,book:Book,detail:string,locator?:Locator) {
+    function append(group:Word,book:ShelfBook,detail:string,locator?:Locator) {
       if (!visible.has(book.id)) {hidden.add(book.id);return;}
       const section=groups.get(group)!;
       section.push({key:JSON.stringify([group,book.id,locator,section.length]),group,first:section.length===0,
-        id:book.id,title:book.title,detail,locator});
+        book,detail,locator});
     }
-    function title(book:Book) {
+    function title(book:ShelfBook) {
       if (titles.has(book.id)) return;
       titles.add(book.id); append("searchTitles",book,book.authors);
     }
@@ -89,8 +91,12 @@ export function ShelfSearch(p:{
     </View>}>
     {r=><View><If when={r().first}><Text role="header" class="pt-3 pb-1 text-sm font-semibold text-muted-foreground">{tr(r().group)}</Text></If>
       <Button class="gap-1 py-2 border-b border-border hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring" style={{minHeight:48}}
-        onPress={()=>s.openBook(r().id,r().title,r().locator)}>
-        <Text class="font-semibold text-foreground">{r().title}</Text>
+        accessibilityLabel={r().group==="searchTitles"?bookReadLabel(r().book):undefined}
+        disabled={isCloudBook(r().book) && s.working()} onPress={()=>p.open(r().book,r().locator)}>
+        <View class="flex-row items-center gap-2">
+          <Text class="flex-1 font-semibold text-foreground">{r().book.title}</Text>
+          <If when={r().group==="searchTitles"}><CloudMark book={r().book}/></If>
+        </View>
         <If when={r().detail}><Muted>{r().detail}</Muted></If>
         <If when={r().locator}>{loc=><Text class="text-xs text-muted-foreground">{tr(loc().kind==="fixed"?"page":"section",{n:locationIndex(loc())+1})}</Text>}</If>
       </Button>

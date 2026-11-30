@@ -1,10 +1,10 @@
 import { batch, openUrl, Picker, platform, setColorScheme, signal, Storage, UrlScheme, WebView } from "nsh";
-import type { Paths, Schemas } from "./generated-api";
+import type { Operations, Paths, Schemas } from "./generated-api";
 import * as shelfCache from "./shelf-cache";
 import { setLocale } from "nsh/i18n";
-import { bridgeUrl, formats, materials, readerPath, serverOrigin } from "./model";
+import { bridgeUrl, formats, isCloudBook, materials, readerPath, serverOrigin } from "./model";
 import { sendPicked, uploadLimits } from "./uploads";
-import type { Appearance, Book, Connection, Layout, Locale, Locator, Material, Mode, NativeLibrary, Section, Sort, User } from "./model";
+import type { Appearance, Book, CloudBook, Connection, Layout, Locale, Locator, Material, Mode, NativeLibrary, RemoteBook, Section, ShelfBook, Sort, User } from "./model";
 import { language, tr, type Word } from "./strings";
 
 export const tab = signal<Section>("shelf"), mode = signal<Mode>("web");
@@ -15,6 +15,8 @@ export const initialAdmin = signal(false), serverLocal = signal(false);
 export const connectionRequested = signal(false);
 export function deviceLibrary() { return mode() === "local" || (mode() === "web" && serverLocal()); }
 export const books = signal<Book[]>([]), recent = signal<Record<string, number>>({});
+export const remoteBooks = signal<RemoteBook[]>([]), downloading = signal<string | null>(null);
+export const remoteAvailable = signal(false);
 export const status = signal(""), error = signal(""), refreshed = signal(0);
 export const material = signal<Material>("oak");
 export const layout = signal<Layout>("grid"), sort = signal<Sort>("recent");
@@ -114,6 +116,7 @@ function reset(next: Mode, base: string) {
   ++generation; ++pageSerial; if (connection()) pendingFiles = [];
   batch(() => {
     mode.set(next); offline.set(false); origin.set(base); connection.set(null); books.set([]); recent.set({});
+    remoteBooks.set([]); remoteAvailable.set(false); downloading.set(null);
     refreshed.set(0); tab.set("shelf"); ready.set(false); loading.set(true); working.set(false);
     destination.set(null); initialAdmin.set(false); serverLocal.set(false); error.set(""); status.set("");
   });
@@ -144,6 +147,7 @@ async function restoreShelf(base:string, epoch:number, live:Connection|null) {
   try { opened = JSON.parse(raw || "{}") || {}; } catch { /* older preference */ }
   batch(() => {
     offline.set(true); serverLocal.set(cached.local); books.set(cached.books); refreshed.set(cached.updated);
+    remoteBooks.set([]); remoteAvailable.set(false); downloading.set(null);
     recent.set(opened); connection.set(conn); ready.set(true); loading.set(false); error.set("");
   });
   return true;
@@ -172,11 +176,19 @@ export async function refresh() {
       conn = connection()!;
       profilePending = false;
     }
-    const list = await get("/docs", conn);
+    const [docs, remote] = await Promise.allSettled([get("/docs", conn), get("/remote/books", conn)]);
     if (conn !== connection() || seq !== refreshSerial) return;
+    if (docs.status === "rejected") throw docs.reason;
+    const list = docs.value;
+    const supported = remote.status === "fulfilled" && Array.isArray(remote.value);
+    const cloud = supported ? remote.value : [];
     const now = Date.now();
-    batch(() => { books.set(list); refreshed.set(now); revision.update(n => n + 1); });
-    if (mode() !== "local") await shelfCache.rememberBooks(conn.origin,conn.user.id,list,now).catch(() => status.set(tr("cacheFull")));
+    batch(() => { books.set(list); remoteBooks.set(cloud); remoteAvailable.set(supported); refreshed.set(now); revision.update(n => n + 1); });
+    if (remote.status === "rejected" && !isTransportFailure(remote.reason) &&
+        !(remote.reason instanceof ApiError && remote.reason.statusCode === 404)) report(remote.reason);
+    if (mode() !== "local") await shelfCache.rememberBooks(conn.origin,conn.user.id,list,now).catch(() => {
+      if (conn === connection() && seq === refreshSerial) status.set(tr("cacheFull"));
+    });
   } catch (e) {
     if (conn !== connection() || seq !== refreshSerial) return;
     if (e instanceof TransportError && mode() !== "local" && await restoreShelf(conn.origin,epoch,conn)) return;
@@ -299,7 +311,48 @@ export function openBook(id: string, title: string, locator?: Locator) {
   const conn = connection();
   if (!conn) return;
   const opened = {...recent(), [id]:Date.now()}; recent.set(opened); save(recentKey(conn), JSON.stringify(opened));
-  void openPage(readerPath(id, language(), locator), title);
+  return openPage(readerPath(id, language(), locator), title);
+}
+export function downloadBook(entry: CloudBook, request: Operations["downloadRemoteBook"]["body"], done: () => void) {
+  const conn = connection(), id = entry.remoteId;
+  if (!conn || offline()) return;
+  const epoch = generation;
+  return action(async () => {
+    downloading.set(id);
+    try {
+      const doc = await api<Book>("/remote/books/" + encodeURIComponent(id) + "/download", "POST", request, conn);
+      if (epoch !== generation || offline()) return;
+      // A refresh started before the import may still contain the cloud entry.
+      const seq = ++refreshSerial;
+      const book = {...doc, cloud_downloaded:true};
+      const list = [book, ...books().filter(b => b.id !== book.id)];
+      const now = Date.now();
+      batch(() => {
+        books.set(list); remoteBooks.update(entries => entries.map(b => b.id===id?{...b,doc_id:book.id}:b));
+        loading.set(false); refreshed.set(now); revision.update(n => n + 1);
+      });
+      const saved = mode() === "local" ? Promise.resolve() :
+        shelfCache.rememberBooks(conn.origin,conn.user.id,list,now).catch(() => {
+          if (epoch === generation && seq === refreshSerial) status.set(tr("cacheFull"));
+        });
+      done();
+      await Promise.all([saved, openBook(book.id, book.title)]);
+    } catch (e) {
+      if (epoch === generation) throw new Error(tr("cloudDownloadError",{name:entry.title}) + " " + (e instanceof Error ? e.message : tr("unknownError")));
+    } finally {
+      if (epoch === generation) downloading.set(null);
+    }
+  });
+}
+export function openShelfBook(book: ShelfBook, locator?: Locator) {
+  const id = isCloudBook(book) ? book.docId : book.id;
+  if (id) return openBook(id, book.title, locator);
+}
+export function openPlugins() {
+  return openPage("/settings#plugins", tr("plugins"));
+}
+export function openDownloadHistory() {
+  return openPage("/settings#download-history", tr("downloadHistory"));
 }
 export function closePage() { ++pageSerial; destination.set(null); void refresh(); }
 export function smallPage(page: "transfer" | "import") {

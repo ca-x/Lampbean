@@ -118,6 +118,24 @@
 .st-index-tab { flex: none; display: grid; place-items: center; width: 32px; height: 38px; font: 500 18px/1.2 var(--display); color: var(--brand); background: var(--rail); border-radius: 2px 6px 6px 2px; border-inline-start: 2px solid color-mix(in srgb, var(--brand) 48%, var(--line)); }
 .st-empty { padding: 14px var(--st-inset); border-block: 1px solid var(--st-rule); }
 .st-page .lb-section .lb-empty { padding-block: 6px; }
+.st-connected-shelves { margin-top: 14px; }
+.st-plugin-list .st-row-actions { gap: 12px; }
+.st-plugin-list [role=switch] { margin-inline: 5px; }
+.st-extra-providers summary {
+  min-height:44px; width:fit-content; padding:10px var(--st-inset);
+  color:var(--brand); font-weight:550; cursor:pointer;
+}
+.st-extra-providers[open] summary { margin-bottom:6px; }
+.st-source-form { min-width: 0; }
+.st-device-signin {
+  display: grid; justify-items: start; gap: 10px; padding: 12px;
+  background: var(--rail); border: 1px solid var(--line); border-radius: 8px;
+}
+.st-device-signin > * { min-width: 0; }
+.st-device-code { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.st-device-code input { width: 16ch; font-variant-numeric: tabular-nums; }
+.st-source-form .st-auth-method { justify-self: start; }
+.st-history-timestamp { display:grid; gap:3px; flex:none; text-align:end; font-variant-numeric:tabular-nums; }
 
 @media (max-width: 700px) {
   .st-tabs { gap: 14px; flex-wrap: wrap; column-gap: 16px; row-gap: 0; }
@@ -138,6 +156,12 @@
   .st-time-row .st-zone-controls { justify-content: start; }
   .st-text-link { min-height: 44px; }
   .st-index .st-row-actions { gap: 2px; }
+  .st-plugin-list .st-row-actions { gap: 10px; }
+  .st-source-list > li { flex-wrap: wrap; gap: 4px; }
+  .st-source-list .st-item-text { flex-basis: 100%; }
+  .st-download-history > li { display:grid; gap:6px; }
+  .st-history-timestamp { display:flex; flex-wrap:wrap; gap:5px 12px; text-align:start; }
+  .st-device-signin a { min-height: 44px; }
   .st-connection-box { flex-wrap: wrap; }
   .st-connection-box:has(.st-code) { flex-wrap: nowrap; gap: 12px; }
   .st-code { width: clamp(108px, 31vw, 140px); min-height: 0; aspect-ratio: 1; }

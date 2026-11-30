@@ -12,7 +12,7 @@ use serde::Deserialize;
 use std::collections::BTreeSet;
 
 use crate::{
-    ApiError, Document, DocumentPatch, NewDocument, Result, Store, Tx, User, decode,
+    ApiError, Document, DocumentPatch, NewDocument, RemoteImport, Result, Store, Tx, User, decode,
     entities::{
         annotations, documents, progress, search_entries, store_documents, sync_log, users,
     },
@@ -79,6 +79,7 @@ impl From<store_documents::Model> for Document {
             percent: r.percent,
             last_read_at: r.last_read_at,
             cover_url: r.cover_url,
+            cloud_downloaded: r.cloud_downloaded,
             folder_id: r.folder_id,
         }
     }
@@ -134,6 +135,23 @@ async fn capacity(tx: &Tx, owner: &str, extra: i64) -> Result<()> {
     Ok(())
 }
 
+async fn finish_import(
+    tx: Tx,
+    owner: &str,
+    mut doc: Document,
+    remote: Option<&RemoteImport>,
+    changed: bool,
+) -> Result<Document> {
+    if let Some(origin) = remote {
+        origin.attach(&tx, owner, &mut doc).await?;
+    }
+    if changed || remote.is_some() {
+        record(&tx, owner, &doc, ChangeOp::Upsert).await?;
+    }
+    tx.commit().await?;
+    Ok(doc)
+}
+
 impl Store {
     /// Look up a live document belonging to this owner.
     pub async fn document(&self, user_id: &str, doc_id: &str) -> Result<Document> {
@@ -142,6 +160,16 @@ impl Store {
 
     /// Deduplicate by owner and content hash, charge quota and publish searchable contents atomically.
     pub async fn import(&self, user_id: &str, doc: NewDocument) -> Result<Document> {
+        self.import_with_origin(user_id, doc, None).await
+    }
+
+    /// Publish a downloaded copy, its source receipt and its sync record in the same transaction.
+    pub async fn import_with_origin(
+        &self,
+        user_id: &str,
+        doc: NewDocument,
+        remote: Option<&RemoteImport>,
+    ) -> Result<Document> {
         if doc.hash.len() != 64
             || !doc
                 .hash
@@ -160,6 +188,12 @@ impl Store {
         }
         let tx = self.write().await?;
         self.eligible_user(&tx, user_id).await?;
+        if let Some(origin) = remote
+            && let Some(prior) = origin.prepare(&tx, user_id).await?
+        {
+            tx.commit().await?;
+            return Ok(prior);
+        }
         let existing = shelf(user_id)
             .filter(store_documents::Column::Hash.eq(&doc.hash))
             .one(&tx)
@@ -167,8 +201,7 @@ impl Store {
         let id = if let Some(row) = existing {
             let previous: Document = row.into();
             if previous.deleted_at.is_none() {
-                tx.commit().await?;
-                return Ok(previous);
+                return finish_import(tx, user_id, previous, remote, false).await;
             }
             if previous
                 .deleted_at
@@ -185,9 +218,7 @@ impl Store {
                     DocumentPatch::default(),
                 )
                 .await?;
-                record(&tx, user_id, &restored, ChangeOp::Upsert).await?;
-                tx.commit().await?;
-                return Ok(restored);
+                return finish_import(tx, user_id, restored, remote, true).await;
             }
         } else {
             new_id()
@@ -207,6 +238,7 @@ impl Store {
             size: Set(doc.size),
             added_at: Set(now()),
             deleted_at: Set(None),
+            cloud_downloaded: Set(remote.is_some()),
         })
         .on_conflict(
             OnConflict::columns([C::UserId, C::Hash])
@@ -232,9 +264,7 @@ impl Store {
                 search::part(&tx, user_id, &added, index as u32, &body).await?;
             }
         }
-        record(&tx, user_id, &added, ChangeOp::Upsert).await?;
-        tx.commit().await?;
-        Ok(added)
+        finish_import(tx, user_id, added, remote, true).await
     }
 
     /// Remove exactly these recoverable entries and return their former content hashes.
@@ -524,6 +554,7 @@ async fn trash_books(store: &Store, owner: &str, ids: BTreeSet<String>) -> Resul
         record(&tx, owner, &changed, ChangeOp::Delete).await?;
     }
     tx.commit().await?;
+    store.notify(owner, "sync.changed", serde_json::Value::Null);
     Ok(StatusCode::NO_CONTENT)
 }
 pub(super) async fn restore(
@@ -546,5 +577,6 @@ pub(super) async fn restore(
     .await?;
     record(&tx, &user.id, &changed, ChangeOp::Upsert).await?;
     tx.commit().await?;
+    store.notify(&user.id, "sync.changed", serde_json::Value::Null);
     Ok(Json(changed))
 }

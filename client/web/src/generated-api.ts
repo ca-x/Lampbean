@@ -126,6 +126,7 @@ export interface Schemas {
     cover_url: string;
     folder_id: string | null;
     last_read_at: number | null;
+    cloud_downloaded?: boolean;
   };
   DocumentPatch: {
     title?: string;
@@ -648,6 +649,49 @@ export interface Schemas {
     chunk_bytes: number;
     received: number;
     doc_id: string | null;
+  };
+  StorageField: {
+    key: string;
+    label: string;
+    kind: string;
+    required: boolean;
+    secret: boolean;
+  };
+  StoragePlugin: {
+    id: string;
+    label: string;
+    fields: Array<Schemas["StorageField"]>;
+    enabled: boolean;
+    device_login_configured?: boolean;
+  };
+  RemoteSource: {
+    id: string;
+    name: string;
+    provider: string;
+    enabled: boolean;
+    last_synced_at: number | null;
+    undownloaded_count: number;
+  };
+  RemoteBook: {
+    id: string;
+    source_id: string;
+    source_name: string;
+    provider: string;
+    path: string;
+    title: string;
+    format: string;
+    size: number | null;
+    doc_id: string | null;
+  };
+  RemoteDownloadRecord: {
+    id: string;
+    title: string;
+    path: string;
+    source_name: string;
+    doc_id: string | null;
+    folder_name: string | null;
+    downloaded_at: number;
+    redownload: boolean;
   };
 }
 
@@ -2460,6 +2504,205 @@ export interface Operations {
       "413": Schemas["ApiError"] | string;
     };
   };
+  listStoragePlugins: {
+    header?: {
+      "X-Lampbean-Owner"?: string;
+    };
+    responses: {
+      "200": Array<Schemas["StoragePlugin"]>;
+      "400": Schemas["ApiError"] | string;
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "404": Schemas["ApiError"] | string;
+      "409": Schemas["ApiError"] | string;
+    };
+  };
+  setStoragePlugin: {
+    path: {
+      id: string;
+    };
+    header?: {
+      "X-Lampbean-Owner"?: string;
+    };
+    body: {
+      enabled: boolean;
+    };
+    responses: {
+      "204": void;
+      "400": Schemas["ApiError"] | string;
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "404": Schemas["ApiError"] | string;
+      "409": Schemas["ApiError"] | string;
+    };
+  };
+  listRemoteSources: {
+    header?: {
+      "X-Lampbean-Owner"?: string;
+    };
+    responses: {
+      "200": Array<Schemas["RemoteSource"]>;
+      "400": Schemas["ApiError"] | string;
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "404": Schemas["ApiError"] | string;
+      "409": Schemas["ApiError"] | string;
+    };
+  };
+  createRemoteSource: {
+    header?: {
+      "X-Lampbean-Owner"?: string;
+    };
+    body: {
+      name: string;
+      provider: string;
+      options?: {
+        [key: string]: string;
+      };
+      authorization_id?: string;
+    };
+    responses: {
+      "200": Schemas["RemoteSource"];
+      "400": Schemas["ApiError"] | string;
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "404": Schemas["ApiError"] | string;
+      "409": Schemas["ApiError"] | string;
+    };
+  };
+  disconnectRemoteSource: {
+    path: {
+      id: string;
+    };
+    header?: {
+      "X-Lampbean-Owner"?: string;
+    };
+    responses: {
+      "204": void;
+      "400": Schemas["ApiError"] | string;
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "404": Schemas["ApiError"] | string;
+      "409": Schemas["ApiError"] | string;
+    };
+  };
+  scanRemoteSource: {
+    path: {
+      id: string;
+    };
+    header?: {
+      "X-Lampbean-Owner"?: string;
+    };
+    responses: {
+      "200": Schemas["RemoteSource"];
+      "400": Schemas["ApiError"] | string;
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "404": Schemas["ApiError"] | string;
+      "409": Schemas["ApiError"] | string;
+    };
+  };
+  listRemoteBooks: {
+    header?: {
+      "X-Lampbean-Owner"?: string;
+    };
+    responses: {
+      "200": Array<Schemas["RemoteBook"]>;
+      "400": Schemas["ApiError"] | string;
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "404": Schemas["ApiError"] | string;
+      "409": Schemas["ApiError"] | string;
+    };
+  };
+  downloadRemoteBook: {
+    path: {
+      id: string;
+    };
+    header?: {
+      "X-Lampbean-Owner"?: string;
+    };
+    body: {
+      folder_id: string | null;
+      redownload?: boolean;
+      request_id?: string;
+    };
+    responses: {
+      "200": Schemas["Document"];
+      "400": Schemas["ApiError"] | string;
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "404": Schemas["ApiError"] | string;
+      "409": Schemas["ApiError"] | string;
+    };
+  };
+  listRemoteDownloads: {
+    header?: {
+      "X-Lampbean-Owner"?: string;
+    };
+    responses: {
+      "200": Array<Schemas["RemoteDownloadRecord"]>;
+      "400": Schemas["ApiError"] | string;
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "404": Schemas["ApiError"] | string;
+      "409": Schemas["ApiError"] | string;
+    };
+  };
+  clearRemoteDownloads: {
+    header?: {
+      "X-Lampbean-Owner"?: string;
+    };
+    responses: {
+      "204": void;
+      "400": Schemas["ApiError"] | string;
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "404": Schemas["ApiError"] | string;
+      "409": Schemas["ApiError"] | string;
+    };
+  };
+  startOneDriveAuthorization: {
+    header?: {
+      "X-Lampbean-Owner"?: string;
+    };
+    body: {
+      client_id?: string;
+    };
+    responses: {
+      "200": {
+        id: string;
+        user_code: string;
+        verification_uri: string;
+        expires_in: number;
+        interval: number;
+      };
+      "400": Schemas["ApiError"] | string;
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "404": Schemas["ApiError"] | string;
+      "409": Schemas["ApiError"] | string;
+    };
+  };
+  pollOneDriveAuthorization: {
+    path: {
+      id: string;
+    };
+    header?: {
+      "X-Lampbean-Owner"?: string;
+    };
+    responses: {
+      "200": {
+        status: "pending" | "authorized";
+        interval: number;
+      };
+      "400": Schemas["ApiError"] | string;
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "404": Schemas["ApiError"] | string;
+      "409": Schemas["ApiError"] | string;
+    };
+  };
 }
 
 export interface Paths {
@@ -2827,6 +3070,38 @@ export interface Paths {
   "/api/v1/uploads/{id}/finish": {
     post: Operations["finishAccountUpload"];
   };
+  "/api/v1/remote/plugins": {
+    get: Operations["listStoragePlugins"];
+  };
+  "/api/v1/remote/plugins/{id}": {
+    put: Operations["setStoragePlugin"];
+  };
+  "/api/v1/remote/sources": {
+    get: Operations["listRemoteSources"];
+    post: Operations["createRemoteSource"];
+  };
+  "/api/v1/remote/sources/{id}": {
+    delete: Operations["disconnectRemoteSource"];
+  };
+  "/api/v1/remote/sources/{id}/sync": {
+    post: Operations["scanRemoteSource"];
+  };
+  "/api/v1/remote/books": {
+    get: Operations["listRemoteBooks"];
+  };
+  "/api/v1/remote/books/{id}/download": {
+    post: Operations["downloadRemoteBook"];
+  };
+  "/api/v1/remote/history": {
+    get: Operations["listRemoteDownloads"];
+    delete: Operations["clearRemoteDownloads"];
+  };
+  "/api/v1/remote/onedrive/authorize": {
+    post: Operations["startOneDriveAuthorization"];
+  };
+  "/api/v1/remote/onedrive/authorize/{id}": {
+    post: Operations["pollOneDriveAuthorization"];
+  };
 }
 
 export type EndpointPath = keyof Paths;
@@ -3121,4 +3396,28 @@ export const endpoints = {
   putAccountUploadChunk: { method: "PUT", path: "/api/v1/uploads/{id}/chunks/{n}", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
   /** Verify the file digest and import it once into the owning shelf */
   finishAccountUpload: { method: "POST", path: "/api/v1/uploads/{id}/finish", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
+  /** Read the installed storage plugins, field schemas and this owner’s enablement */
+  listStoragePlugins: { method: "GET", path: "/api/v1/remote/plugins", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
+  /** Enable or disable a storage plugin for this owner */
+  setStoragePlugin: { method: "PUT", path: "/api/v1/remote/plugins/{id}", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
+  /** List owned connections without credentials */
+  listRemoteSources: { method: "GET", path: "/api/v1/remote/sources", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
+  /** Connect and scan a storage folder */
+  createRemoteSource: { method: "POST", path: "/api/v1/remote/sources", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
+  /** Disconnect a remote source and retain downloaded documents */
+  disconnectRemoteSource: { method: "DELETE", path: "/api/v1/remote/sources/{id}", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
+  /** Refresh the source listing atomically */
+  scanRemoteSource: { method: "POST", path: "/api/v1/remote/sources/{id}/sync", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
+  /** List the enabled sources’ books and their current local copy IDs */
+  listRemoteBooks: { method: "GET", path: "/api/v1/remote/books", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
+  /** Import or re-download into the selected library folder */
+  downloadRemoteBook: { method: "POST", path: "/api/v1/remote/books/{id}/download", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
+  /** List successful remote downloads for this account */
+  listRemoteDownloads: { method: "GET", path: "/api/v1/remote/history", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
+  /** Clear this account’s download history and retain its books */
+  clearRemoteDownloads: { method: "DELETE", path: "/api/v1/remote/history", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
+  /** Start Microsoft public-client device authorization */
+  startOneDriveAuthorization: { method: "POST", path: "/api/v1/remote/onedrive/authorize", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
+  /** Check a pending Microsoft device authorization */
+  pollOneDriveAuthorization: { method: "POST", path: "/api/v1/remote/onedrive/authorize/{id}", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
 } as const;

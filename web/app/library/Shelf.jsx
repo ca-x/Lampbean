@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Button, LinkButton } from '@cloudflare/kumo/components/button';
 import { DropdownMenu } from '@cloudflare/kumo/components/dropdown';
 import { Empty } from '@cloudflare/kumo/components/empty';
@@ -7,7 +8,7 @@ import { Select } from '@cloudflare/kumo/components/select';
 import { Toggle } from '@cloudflare/kumo/primitives/toggle';
 import { ToggleGroup } from '@cloudflare/kumo/primitives/toggle-group';
 import { I18nProvider } from 'react-aria-components/I18nProvider';
-import { BooksIcon, CaretDownIcon, CaretRightIcon, CheckIcon, CheckSquareOffsetIcon, FunnelIcon, ListIcon, MagnifyingGlassIcon, PlusIcon, SquaresFourIcon } from '@phosphor-icons/react';
+import { BooksIcon, CaretDownIcon, CaretRightIcon, CheckIcon, CheckSquareOffsetIcon, CloudIcon, FunnelIcon, ListIcon, MagnifyingGlassIcon, PlusIcon, SquaresFourIcon } from '@phosphor-icons/react';
 import { materials, matchesReadingState, readerPath, sortedBooks } from '../../../client/web/src/model.ts';
 import BookDisplay, { finishes, progressLabel } from './BookDisplay.jsx';
 import CatalogDialogs from './CatalogDialogs.jsx';
@@ -21,6 +22,7 @@ import './shelf.css';
 
 const all = 'all';
 const noRows = [];
+const RemoteShelf = lazy(() => import('./RemoteShelf.jsx'));
 
 function usePreference(name, values) {
   const key = 'lampbean.' + name;
@@ -90,6 +92,15 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
   const [connected, setConnected] = useState(navigator.onLine);
   const search = useRef(null);
   const offline = cachedMode || !connected;
+  const sources = useResource(api, offline ? null : '/remote/sources', revision);
+  const cloudCount = sources.data?.reduce((total, source) => total + (source.undownloaded_count || 0), 0) || 0;
+  const [params] = useSearchParams();
+  const inCloud = params.get('shelf') === 'remote';
+  const shelfParams = new URLSearchParams(params);
+  shelfParams.delete('shelf');
+  const shelfHref = '/' + (shelfParams.size ? '?' + shelfParams : '');
+  const remoteParams = new URLSearchParams(shelfParams);
+  remoteParams.set('shelf', 'remote');
   // Origins already isolate Web Storage. Include the account so separate readers' history never mixes.
   const recentKey = 'lampbean.recent.' + location.origin + '.' + user.id;
   const [recent, setRecent] = useState(() => {
@@ -104,7 +115,7 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
     const online = () => { setConnected(navigator.onLine); if (navigator.onLine) setRevision(n => n + 1); };
     const back = event => { if (event.persisted) setRevision(n => n + 1); };
     const focusSearch = event => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f' && !event.altKey && !document.querySelector('[role="dialog"]')) {
+      if (search.current && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f' && !event.altKey && !document.querySelector('[role="dialog"]')) {
         event.preventDefault(); search.current?.focus();
       }
     };
@@ -118,7 +129,7 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
   useEffect(() => {
     if (offline) return;
     return watchLibrary(events => {
-      if (['doc.ready', 'reading.progress', 'sync.changed', 'refresh'].some(name => events.has(name))) {
+      if (['doc.ready', 'reading.progress', 'sync.changed', 'remote.changed', 'refresh'].some(name => events.has(name))) {
         setRevision(value => value + 1);
       }
     });
@@ -255,6 +266,9 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
     {error && <p className="lb-shelf-error" role="alert">{error}</p>}
   </>;
   const loadError = library.error || folderData.error || categoryData.error || members.error;
+  if (inCloud) return <RemoteShelf {...{api, t, lang, offline, revision, sources, folderData, currentFolder,
+    byId, remember, recent, shelfHref, layout, material, reload}} inputRef={search}
+    layoutChoice={<ShelfLayout {...{ t, layout, setLayout }}/>} />;
   return <I18nProvider locale={lang}><ShelfTouch {...{ choosing, organize, placement, t }}><section className="lb-library" onDragEnterCapture={event => {
     if (!offline && event.dataTransfer.types.includes('Files')) { event.preventDefault(); enterCount.current++; setDragged(true); }
   }} onDragOverCapture={event => { if (event.dataTransfer.types.includes('Files')) { event.preventDefault(); event.stopPropagation(); event.dataTransfer.dropEffect = offline ? 'none' : 'copy'; } }}
@@ -262,7 +276,13 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
     onDropCapture={drop}>
     <header className="lb-shelf-heading">
       <div><h1>{choosing ? t('整理书架', 'Organize shelf') : t('我的书架', 'Bookshelf')}</h1>{library.data && <p>{choosing
-        ? [activeFolder?.name, currentCategory?.name, bookCount(shown.length)].filter(Boolean).join(' · ') : bookCount(books.length)}</p>}</div>
+        ? [activeFolder?.name, currentCategory?.name, bookCount(shown.length)].filter(Boolean).join(' · ') : bookCount(books.length)}</p>}
+        {!choosing && !offline && <Link className="lb-remote-entry" to={'/?' + remoteParams} preventScrollReset>
+          <CloudIcon size={17} aria-hidden="true"/>{t('远程书架', 'Remote shelves')}
+          {cloudCount > 0 && <span className="lb-remote-count">{t(cloudCount + ' 本待下载', cloudCount + ' to download')}</span>}
+          <CaretRightIcon size={13} aria-hidden="true"/>
+        </Link>}
+      </div>
       <div className="lb-heading-actions">
         <Button variant={choosing ? 'primary' : 'ghost'} disabled={offline && !choosing} onClick={() => choosing ? finishSelection() : organize()}
           className={choosing ? undefined : 'lb-manage-trigger'} aria-label={choosing ? t('完成', 'Done') : t('整理', 'Organize')}

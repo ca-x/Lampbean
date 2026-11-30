@@ -10,6 +10,7 @@ mod jobs;
 mod lan;
 mod metrics;
 mod pages;
+mod remote;
 mod render_cache;
 mod shelf_assets;
 mod transfer;
@@ -172,6 +173,7 @@ pub async fn application(store: Store, cache_bytes: u64) -> Result<Router> {
         .merge(transfer::router())
         .merge(uploads::router())
         .merge(lan::router())
+        .merge(remote::router(store.root()))
         .merge(jobs::router())
         .route("/admin/metrics", get(metrics::admin))
         .route("/events", get(events))

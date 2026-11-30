@@ -157,6 +157,7 @@ pub(super) mod documents {
         pub pages: u32,
         pub size: i64,
         pub added_at: i64,
+        pub cloud_downloaded: bool,
         pub deleted_at: Option<i64>,
     }
 
@@ -184,6 +185,7 @@ pub(super) mod store_documents {
         pub pages: u32,
         pub size: i64,
         pub added_at: i64,
+        pub cloud_downloaded: bool,
         pub deleted_at: Option<i64>,
         pub folder_id: Option<String>,
         pub cover_url: String,

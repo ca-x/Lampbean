@@ -7,11 +7,11 @@ export type Material = typeof materials[number];
 export type ReadingState = "allStates" | "unread" | "inProgress" | "halfway" | "finished";
 export const readingStates: ReadingState[] = ["allStates", "inProgress", "halfway", "unread", "finished"];
 
-export function lastReadAt(book: Book, lastOpened = 0): number {
+export function lastReadAt(book: Pick<Book, "last_read_at">, lastOpened = 0): number {
   return Math.max(book.last_read_at || 0, lastOpened);
 }
 
-export function matchesReadingState(book: Book, state: ReadingState, lastOpened?: number): boolean {
+export function matchesReadingState(book: Pick<Book, "last_read_at" | "percent">, state: ReadingState, lastOpened?: number): boolean {
   const started = book.percent > 0 || lastReadAt(book, lastOpened) > 0;
   switch (state) {
     case "unread": return !started;
@@ -28,6 +28,29 @@ export type Mode = "local" | "remote" | "web";
 export type User = Schemas["User"];
 export interface Connection { origin: string; token: string; user: User }
 export type Book = Schemas["Document"];
+export type RemoteBook = Schemas["RemoteBook"];
+type SortableBook = Pick<Book, "id" | "title" | "authors" | "format" | "percent" | "last_read_at" | "added_at">;
+export type CloudBook = SortableBook & {remoteId: string; docId: string | null; sourceId: string};
+export type ShelfBook = Book | CloudBook;
+export function isCloudBook(book: ShelfBook): book is CloudBook { return "remoteId" in book; }
+export function cloudBook(entry: RemoteBook): CloudBook {
+  return {
+    id:"remote:"+entry.id, remoteId:entry.id, docId:entry.doc_id, sourceId:entry.source_id, title:entry.title, authors:entry.source_name,
+    format:entry.format, added_at:0, percent:0, last_read_at:0
+  };
+}
+export function downloadRequestId(random:{getRandomValues?:(bytes:Uint8Array)=>void} | undefined = globalThis.crypto): string | undefined {
+  const bytes = new Uint8Array(16);
+  try {
+    // HTTP LAN hosts can fill random bytes even when randomUUID is unavailable.
+    if (!random?.getRandomValues) return;
+    random.getRandomValues(bytes);
+  } catch { return; }
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+  return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join("-");
+}
 export type Locator = Schemas["Locator"];
 export type Hit = Schemas["SearchHit"];
 export type Note = Schemas["Annotation"];
@@ -61,7 +84,7 @@ export function bridgeUrl(origin: string, path: string): string {
   return u.href;
 }
 
-export function sortedBooks(books: Book[], query: string, order: Sort, recent: Record<string, number>, locale: string): Book[] {
+export function sortedBooks<T extends SortableBook>(books: T[], query: string, order: Sort, recent: Record<string, number>, locale: string): T[] {
   const q = query.trim().toLocaleLowerCase();
   const filtered = q ? books.filter(b => [b.title, b.authors, b.format].some(s => s.toLocaleLowerCase().includes(q))) : books.slice();
   return filtered.sort((a, b) => {

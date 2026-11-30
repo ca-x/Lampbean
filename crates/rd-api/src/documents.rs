@@ -67,6 +67,16 @@ pub(crate) async fn import(
     owner: &str,
     input: Upload,
 ) -> Result<Document, ApiError> {
+    import_with_origin(store, svc, owner, input, None).await
+}
+
+pub(crate) async fn import_with_origin(
+    store: &Store,
+    svc: &Services,
+    owner: &str,
+    input: Upload,
+    origin: Option<&rd_store::RemoteImport>,
+) -> Result<Document, ApiError> {
     let slot = svc.batch_permit().await?;
     let root = store.root().to_path_buf();
     let size = input.size;
@@ -125,7 +135,7 @@ pub(crate) async fn import(
         p.title
     };
     let saved = store
-        .import(
+        .import_with_origin(
             owner,
             NewDocument {
                 hash: hash.clone(),
@@ -138,6 +148,7 @@ pub(crate) async fn import(
                 size,
                 parts: p.parts,
             },
+            origin,
         )
         .await;
     drop(lock);
@@ -148,6 +159,11 @@ pub(crate) async fn import(
             return Err(error);
         }
     };
+    if doc.hash != hash {
+        // A concurrent retry already committed this request ID against a different upstream revision.
+        reclaim(store, hash).await;
+        return Ok(doc);
+    }
     if needs_ocr && crate::jobs::has_ocr() {
         crate::jobs::enqueue(store, owner, &doc.id, None, "eng").await?;
     }

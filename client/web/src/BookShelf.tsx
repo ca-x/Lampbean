@@ -5,7 +5,7 @@ import walnut from "../assets/shelf-walnut.png";
 import metal from "../assets/shelf-metal.png";
 import glass from "../assets/shelf-glass.png";
 import enamel from "../assets/shelf-enamel.png";
-import { columns, lastReadAt, materials, type Book, type Material } from "./model";
+import { columns, isCloudBook, lastReadAt, materials, type Book, type CloudBook, type Material, type ShelfBook } from "./model";
 import * as s from "./service";
 import { tr } from "./strings";
 import { ft } from "./folder-strings";
@@ -39,12 +39,12 @@ export function StyleChoice() {
     trigger={<SelectFace label={tr(s.material())} preview={<MaterialSwatch material={s.material()}/>}/>} />;
 }
 
-export function Cover(p:{book:Book;width:number;height?:number;miniature?:boolean}) {
+export function Cover(p:{book:ShelfBook;width:number;height?:number;miniature?:boolean}) {
   const src=signal("");
   effect(()=>{
     const b=p.book, conn=s.connection(), path="/api/v1/docs/"+encodeURIComponent(b.id)+"/cover";
     src.set("");
-    if (!conn || s.offline() || !b.cover_url || new URL(b.cover_url,conn.origin).href!==conn.origin+path) return;
+    if (!conn || s.offline() || isCloudBook(b) || !b.cover_url || new URL(b.cover_url,conn.origin).href!==conn.origin+path) return;
     const abort=new AbortController();let object="";
     cleanup(()=>{abort.abort();if(object)URL.revokeObjectURL(object);});
     void s.request(path.slice(7),{signal:abort.signal},conn).then(r=>r.blob()).then(blob=>{
@@ -66,17 +66,37 @@ interface Actions {
   drag:ShelfDrag;
   choosing:boolean;
   selected:(id:string)=>boolean;
-  open:(book:Book)=>void;
+  open:(book:ShelfBook)=>void;
   hold:(book:Book)=>void;
   details:(book:Book)=>void;
+  redownload:(book:CloudBook)=>void;
 }
-function readLabel(book:Book, actions:Actions) {
-  return tr(actions.choosing ? actions.selected(book.id)?"deselectBook":"selectBook" : "openBook")+" · "+book.title;
+function cloudStatus(book: ShelfBook): "cloudDownloading" | "cloudOnly" | "cloudDownloaded" | undefined {
+  if (isCloudBook(book)) {
+    if (s.downloading()===book.remoteId) return "cloudDownloading";
+    return book.docId?"cloudDownloaded":"cloudOnly";
+  }
+  return book.cloud_downloaded===true?"cloudDownloaded":undefined;
 }
-function BookFace(p:{book:Book;actions:Actions;faceClass:string;style?:ViewStyle;children:JSX.Element}) {
+export function bookReadLabel(book: ShelfBook) {
+  const state = cloudStatus(book);
+  const action = tr(state==="cloudDownloading"?"cloudDownloading":state==="cloudOnly"?"downloadAndOpen":"openBook");
+  return [action, book.title, state && state!=="cloudDownloading" ? tr(state) : ""].filter(Boolean).join(" · ");
+}
+export function CloudMark(p:{book:ShelfBook}) {
+  return <If when={cloudStatus(p.book)}>{status=>
+    <Text accessible={false} testID={"cloud-status-"+p.book.id} tooltip={tr(status())}
+      class="text-sm text-muted-foreground" style={{flexShrink:0}}>
+      {status()==="cloudDownloading"?"…":status()==="cloudDownloaded"?"✓":"☁︎"}
+    </Text>
+  }</If>;
+}
+interface Face {actions:Actions;faceClass:string;style?:ViewStyle;children:JSX.Element}
+function LocalFace(p:Face & {book:Book}) {
   const drag=p.actions.drag, grip=drag.book(()=>p.book.id);
   return <View {...grip.handlers} ref={grip.ref} role="button" accessible focusable testID={"book-"+p.book.id}
-    accessibilityLabel={readLabel(p.book,p.actions)} accessibilityHint={drag.allowed()?ft("dragHint"):undefined}
+    accessibilityLabel={p.actions.choosing ? tr(p.actions.selected(p.book.id)?"deselectBook":"selectBook")+" · "+p.book.title : bookReadLabel(p.book)}
+    accessibilityHint={drag.allowed()?ft("dragHint"):undefined}
     accessibilityState={{selected:p.actions.selected(p.book.id)}}
     onPress={e=>{if (grip.pressed() || e.clickCount===0) p.actions.open(p.book);}}
     onLongPress={()=>{grip.arm();p.actions.hold(p.book);}} onContextMenu={()=>{if (!drag.source() && !drag.held()) p.actions.details(p.book);}}
@@ -85,27 +105,43 @@ function BookFace(p:{book:Book;actions:Actions;faceClass:string;style?:ViewStyle
     {p.children}
   </View>;
 }
-function Caption(p:{book:Book;dense?:boolean}) {
+function BookFace(p:Face & {book:ShelfBook}) {
+  return <If when={isCloudBook(p.book) ? null : p.book} else={
+    <Button testID={"book-"+p.book.id} accessibilityLabel={bookReadLabel(p.book)}
+      disabled={s.working()} onPress={()=>p.actions.open(p.book)} class={p.faceClass} style={p.style}>
+      {p.children}
+    </Button>
+  }>{book=><LocalFace book={book()} actions={p.actions} faceClass={p.faceClass} style={p.style}>{p.children}</LocalFace>}</If>;
+}
+function Caption(p:{book:ShelfBook;dense?:boolean}) {
   return <View class="gap-1" style={{minWidth:0}}>
     <Text class="font-semibold text-foreground" style={{fontSize:16,lineHeight:21,numberOfLines:2,minHeight:p.dense?undefined:42}}>{p.book.title}</Text>
     <Text class="text-xs text-muted-foreground" style={{lineHeight:17,minHeight:17,numberOfLines:1}}>{p.book.authors || tr("unknownAuthor")}</Text>
   </View>;
 }
-export function readingProgress(book:Book) {
+export function readingProgress(book:ShelfBook) {
   if (book.percent>=100) return tr("finished");
   if (book.percent>0) return tr("coverProgress",{n:Math.min(99,Math.max(1,Math.round(book.percent)))});
   return lastReadAt(book,s.recent()[book.id])>0?tr("justStarted"):"";
 }
-function Progress(p:{book:Book;compact?:boolean;details:(b:Book)=>void}) {
+function Progress(p:{book:ShelfBook;compact?:boolean;details:(b:Book)=>void;redownload:(b:CloudBook)=>void}) {
   const percent=()=>Math.max(0,Math.min(100,Math.round(p.book.percent)));
-  return <View class="flex-row items-center gap-1">
+  return <View class="flex-row items-center gap-1" style={{minHeight:touchLayout()?44:28}}>
     <View class="flex-1 gap-1"><Text class="text-xs text-muted-foreground">{p.compact?p.book.format.toUpperCase():readingProgress(p.book) || p.book.format.toUpperCase()}</Text>
     <If when={!p.compact && p.book.percent>0}><View class="rounded-full bg-muted overflow-hidden" style={{height:3}}>
       <View class="bg-ring" style={{height:3,width:(percent()+"%") as `${number}%`}}/>
     </View></If></View>
-    <Button accessibilityLabel={tr("record")+" · "+p.book.title} onPress={()=>p.details(p.book)}
+    <CloudMark book={p.book}/>
+    <If when={isCloudBook(p.book) ? null : p.book}>{book=><Button accessibilityLabel={tr("record")+" · "+book().title} onPress={()=>p.details(book())}
       class="items-center justify-center rounded-md hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
-      style={{minWidth:touchLayout()?44:32,minHeight:touchLayout()?44:28}}><Text class="font-semibold text-muted-foreground">···</Text></Button>
+      style={{minWidth:touchLayout()?44:32,minHeight:touchLayout()?44:28}}><Text class="font-semibold text-muted-foreground">···</Text></Button>}</If>
+    <If when={isCloudBook(p.book) && p.book.docId ? p.book : null}>{book=><Button
+      testID={"redownload-"+book().remoteId} accessibilityLabel={tr("downloadAgain")+" · "+book().title} tooltip={tr("downloadAgain")}
+      disabled={s.working()} onPress={()=>p.redownload(book())}
+      class="items-center justify-center rounded-md hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+      style={{minWidth:touchLayout()?44:32,minHeight:touchLayout()?44:28}}>
+      <Text class="font-semibold text-muted-foreground">↻</Text>
+    </Button>}</If>
   </View>;
 }
 function Board(p:{width:number; material:Material}) {
@@ -119,12 +155,12 @@ function Board(p:{width:number; material:Material}) {
     )}</Each>
   </View>;
 }
-interface ShelfProps extends Actions {books:Book[];width:number;header:JSX.Element;empty:JSX.Element}
+interface ShelfProps extends Actions {books:ShelfBook[];width:number;header:JSX.Element;empty:JSX.Element}
 export function BookShelf(p:ShelfProps) {
   const edge=()=>phone()?6:12, gap=()=>phone()?12:20, count=()=>columns(p.width,phone());
   const jacket=()=>Math.max(24,(p.width-2*edge()-gap()*(count()-1))/count());
   const rows=computed(()=>{
-    const books=p.books, size=count(), grouped:Book[][]=[];
+    const books=p.books, size=count(), grouped:ShelfBook[][]=[];
     for(let i=0;i<books.length;i+=size)grouped.push(books.slice(i,i+size));
     return grouped;
   });
@@ -135,7 +171,7 @@ export function BookShelf(p:ShelfProps) {
         <BookFace book={book()} actions={p} faceClass="flex-1 flex-row items-center gap-3 rounded-sm focus-visible:ring-2 focus-visible:ring-ring">
           <Cover book={book()} width={42}/><View class="flex-1" style={{minWidth:0}}><Caption book={book()} dense/></View>
         </BookFace>
-        <View style={{width:phone()?101:142}}><Progress book={book()} details={p.details}/></View>
+        <View style={{width:phone()?101:142}}><Progress book={book()} details={p.details} redownload={p.redownload}/></View>
       </View>}
     </List>
   }>
@@ -166,9 +202,10 @@ export function BookShelf(p:ShelfProps) {
         </View>
         <View class="flex-row pt-1" style={{paddingHorizontal:edge(),gap:gap()}}>
           <Each of={row()} key={b=>b.id}>{book=><View style={{width:jacket()}}>
-            <Button accessibilityLabel={book().title} onPress={()=>p.open(book())}
+            <Button accessibilityLabel={isCloudBook(book())?bookReadLabel(book()):book().title}
+              disabled={isCloudBook(book()) && s.working()} onPress={()=>p.open(book())}
               class="rounded-sm focus-visible:ring-2 focus-visible:ring-ring"><Caption book={book()}/></Button>
-            <Progress book={book()} details={p.details} compact/>
+            <Progress book={book()} details={p.details} redownload={p.redownload} compact/>
           </View>}</Each>
         </View>
       </View>}

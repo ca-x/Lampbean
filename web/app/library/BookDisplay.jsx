@@ -3,7 +3,7 @@ import { Button } from '@cloudflare/kumo/components/button';
 import { useDraggable } from '@dnd-kit/core';
 import { useDrag } from 'react-aria-components/useDrag';
 import { defaultRangeExtractor, useWindowVirtualizer } from '@tanstack/react-virtual';
-import { CaretRightIcon, CheckIcon, DotsThreeIcon } from '@phosphor-icons/react';
+import { ArrowClockwiseIcon, CaretRightIcon, CheckIcon, CloudArrowDownIcon, CloudCheckIcon, DotsThreeIcon } from '@phosphor-icons/react';
 import { columns, lastReadAt, readerPath } from '../../../client/web/src/model.ts';
 import oak from '../../../client/web/assets/shelf-oak.png';
 import walnut from '../../../client/web/assets/shelf-walnut.png';
@@ -15,9 +15,17 @@ import useShelfDrop from './useShelfDrop.js';
 
 export const finishes = { oak, walnut, metal, glass, enamel };
 
+function CloudStatus({ book, t }) {
+  if (!book.remoteId && !book.cloud_downloaded) return null;
+  const downloaded = book.cloud_downloaded || book.doc_id;
+  const Icon = downloaded ? CloudCheckIcon : CloudArrowDownIcon;
+  const label = downloaded ? t('已下载到书库', 'Downloaded to library') : t('尚未下载', 'Not downloaded');
+  return <span className="lb-cloud-status" role="img" aria-label={label} title={label}><Icon size={17} aria-hidden="true"/></span>;
+}
+
 export function BookCover({ book }) {
   const [image, setImage] = useState(null);
-  const path = '/api/v1/docs/' + encodeURIComponent(book.id) + '/cover';
+  const path = '/api/v1/docs/' + encodeURIComponent(book.doc_id || book.id) + '/cover';
   const status = image?.path === path ? image.status : 'loading';
   return <span className="lb-book-cover">
     {(!book.cover_url || status !== 'ready') && <span className="lb-cover-fallback">
@@ -77,6 +85,7 @@ function BookAction({ book, lang, t, choosing, selected, selection, toggle, hold
   // Keep the same DOM element through a long press so a synthesized click cannot open the book.
   return <a ref={attach} className="lb-book-action" href={choosing ? undefined : readerPath(book.id, lang)}
     role={choosing ? 'button' : undefined} tabIndex={0} aria-pressed={choosing ? selected : undefined}
+    aria-description={book.cloud_downloaded && !choosing ? t('已下载到书库', 'Downloaded to library') : undefined}
     aria-label={label + ' · ' + book.title} data-selected={selected} data-dragging={touch.isDragging || (isDragging && placement.carried.current.length > 0) || undefined}
     {...dropProps} {...dragProps} {...pointerEvents} {...touch.listeners} data-group-target={over || undefined}
     onKeyDown={event => {
@@ -126,7 +135,7 @@ export default function BookDisplay({ books, layout, material, recent, onDetails
     resize.observe(el.parentElement);
     return () => resize.disconnect();
   }, []);
-  const { t, choosing, toggle } = actions;
+  const { t, lang, choosing, toggle, openRemote, remember } = actions;
   const list = layout === 'list', perRow = list ? 1 : size.columns;
   const rowCount = Math.ceil(books.length / perRow), windowed = books.length > 80;
   const rowKey = useCallback(index => layout + '-' + perRow + '-' + books[index * perRow].id, [layout, perRow, books]);
@@ -148,30 +157,53 @@ export default function BookDisplay({ books, layout, material, recent, onDetails
     if (row) pinnedRow.current = Number(row.dataset.index);
   }
   function bookAction(book, children) {
+    if (book.remoteId && book.doc_id) return <a key={book.id} className="lb-book-action"
+      href={readerPath(book.doc_id, lang)} aria-label={t('阅读', 'Read') + ' · ' + book.title}
+      aria-description={t('已下载到书库', 'Downloaded to library')} onClick={() => remember(book.doc_id)}>{children}</a>;
+    if (book.remoteId) return <button key={book.id} type="button" className="lb-book-action lb-remote-action"
+      aria-label={t('下载并阅读', 'Download and read') + ' · ' + book.title}
+      aria-description={book.source_name}
+      onClick={event => openRemote(book, event.currentTarget)}>
+      {children}
+    </button>;
     return <BookAction key={book.id} book={book} selected={selection.includes(book.id)} selection={selection} {...actions}>{children}</BookAction>;
+  }
+  const authors = book => book.remoteId ? book.source_name : book.authors || t('作者未知', 'Unknown author');
+  function redownload(book) {
+    const label = t('重新下载', 'Download again');
+    return <Button variant="ghost" className="lb-remote-redownload" onClick={event => openRemote(book, event.currentTarget)}
+      aria-label={label + ' · ' + book.title} title={label} icon={<ArrowClockwiseIcon size={16} aria-hidden="true"/>}>
+      {!list && label}
+    </Button>;
   }
   function renderRow(index, props) {
     const start = index * perRow, book = books[start];
     if (list) return <li key={rowKey(index)} {...props} aria-setsize={books.length} aria-posinset={index + 1}>
       {bookAction(book, <><BookCover book={book}/><span className="lb-book-caption">
-        <strong>{book.title}</strong><span>{book.authors || t('作者未知', 'Unknown author')}</span></span></>)}
+        <strong>{book.title}</strong><span>{authors(book)}</span></span>{!choosing && <CloudStatus {...{book, t}}/>}</>)}
       <span className="lb-list-progress">{progressLabel(book, recent[book.id], t) || book.format.toUpperCase()}</span>
-      {!choosing && <BookInfoButton book={book} t={t} onDetails={onDetails}/>}
+      {!choosing && !book.remoteId && <BookInfoButton book={book} t={t} onDetails={onDetails}/>}
+      {book.remoteId && book.doc_id && redownload(book)}
     </li>;
     const row = books.slice(start, start + perRow);
     return <div className="lb-shelf-row" key={rowKey(index)} {...props}>
       <div className="lb-shelf-plank">
         <div className="lb-shelf-covers">{row.map(book => {
           const progress = progressLabel(book, recent[book.id], t);
-          return bookAction(book, <><BookCover book={book}/>{progress && <span className="lb-progress-stamp">{progress}</span>}</>);
+          return bookAction(book, <><BookCover book={book}/>{progress && <span className="lb-progress-stamp">{progress}</span>}
+            {!choosing && <CloudStatus {...{book, t}}/>}</>);
         })}</div>
       </div>
-      <div className="lb-shelf-labels">{row.map(book => <Button key={book.id} className="lb-shelf-label"
+      <div className="lb-shelf-labels">{row.map(book => book.remoteId
+        ? <div key={book.id} className="lb-shelf-label lb-remote-caption"><div className="lb-book-caption">
+          <strong>{book.title}</strong><span className="lb-author-line"><span>{authors(book)}</span></span>
+        </div>{book.doc_id && redownload(book)}</div>
+        : <Button key={book.id} className="lb-shelf-label"
         variant="ghost" aria-pressed={choosing ? selection.includes(book.id) : undefined}
         aria-label={(choosing ? t('勾选书籍', 'Select book') : t('书籍详情', 'Book details')) + ' · ' + book.title}
         onClick={() => choosing ? toggle(book.id) : onDetails(book)}>
         <span className="lb-book-caption"><strong>{book.title}</strong>
-          <span className="lb-author-line"><span>{book.authors || t('作者未知', 'Unknown author')}</span>{!choosing && <CaretRightIcon aria-hidden="true" size={13}/>}</span>
+          <span className="lb-author-line"><span>{authors(book)}</span>{!choosing && <CaretRightIcon aria-hidden="true" size={13}/>}</span>
         </span>
       </Button>)}</div>
     </div>;

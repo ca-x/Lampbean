@@ -1,0 +1,32 @@
+[package]
+name = "rd-remote"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Read-only cloud bookshelf plugins for Lampbean"
+
+[dependencies]
+async-trait = "0.1"
+bytes = "1"
+futures-util = "0.3"
+http = "1"
+opendal = { version = "0.59.5", default-features = false, features = [
+    "executors-tokio", "services-b2", "services-dropbox", "services-gdrive",
+    "services-github", "services-koofr", "services-lakefs", "services-onedrive",
+    "services-s3", "services-seafile", "services-swift",
+    "services-upyun", "services-vercel-blob", "services-webdav", "services-yandex-disk",
+] }
+reqsign-aws-v4 = { version = "3.3", default-features = false }
+reqsign-core = { version = "3.3", default-features = false }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots", "stream"] }
+rutis = "0.23"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["net", "time"] }
+url = "2"
+
+[dev-dependencies]
+axum = "0.8"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

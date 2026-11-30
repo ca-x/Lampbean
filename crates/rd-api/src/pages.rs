@@ -192,7 +192,13 @@ fn valid_bridge_path(path: &str) -> bool {
     }
     match path.split(['?', '#']).next() {
         Some("/reader" | "/import" | "/transfer") => true,
-        Some("/settings") => matches!(path, "/settings#account" | "/settings#note-cards"),
+        Some("/settings") => matches!(
+            path,
+            "/settings#account"
+                | "/settings#note-cards"
+                | "/settings#plugins"
+                | "/settings#download-history"
+        ),
         Some("/notes") => valid_note_card_path(path),
         _ => false,
     }
@@ -261,6 +267,8 @@ mod tests {
             "/notes?card=%E6%B5%B7%26%E5%B1%B1&lang=zh-CN",
             "/settings#note-cards",
             "/settings#account",
+            "/settings#plugins",
+            "/settings#download-history",
             "/reader?id=book&lang=en",
         ] {
             assert!(valid_bridge_path(path), "{path}");
@@ -279,6 +287,7 @@ mod tests {
             "/settings",
             "/settings?next=x#note-cards",
             "/settings#note-cards-extra",
+            "/settings#plugins?next=x",
             "//example.org/settings#note-cards",
         ] {
             assert!(!valid_bridge_path(path), "{path}");

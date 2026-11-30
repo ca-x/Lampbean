@@ -19,6 +19,16 @@ pub struct User {
 }
 
 #[derive(Debug, Clone)]
+pub struct RemoteImport {
+    pub request_id: String,
+    pub folder_id: Option<String>,
+    pub redownload: bool,
+    pub object_id: String,
+    pub revision: i64,
+    pub activation: i64,
+}
+
+#[derive(Debug, Clone)]
 pub struct NewDocument {
     pub hash: String,
     pub title: String,
@@ -50,6 +60,8 @@ pub struct Document {
     #[serde(default)]
     pub last_read_at: Option<i64>,
     pub cover_url: String,
+    #[serde(default)]
+    pub cloud_downloaded: bool,
     /// Direct shelf folder, or the root for an unfiled book.
     #[serde(default)]
     pub folder_id: Option<String>,

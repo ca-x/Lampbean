@@ -219,6 +219,9 @@ export function Settings() {
       <Group title={tr("importBooks")}><Row>
         <Action label={tr("importPage")} disabled={s.offline()} onPress={()=>s.smallPage("import")}/>
       </Row></Group>
+      <Group title={tr("plugins")}><Row>
+        <Action id="remote-shelves-settings" label={tr("remoteShelves")} disabled={s.offline()} onPress={()=>void s.openPlugins()}/>
+      </Row></Group>
     </If>
     <If when={current()==="about"}><About/></If>
     <If when={current()==="accounts" && admin()}><Group title={tr("accounts")}><Accounts/></Group></If>

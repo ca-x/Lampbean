@@ -34,6 +34,8 @@ percent-encoding = "2"
 md-5 = "0.10"
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 rd-store = { path = "../rd-store" }
+rd-remote = { path = "../rd-remote" }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots", "json"] }
 rd-format = { path = "../rd-format" }
 rust-embed = { version = "8", features = ["debug-embed", "interpolate-folder-path"] }
 sea-orm = { version = "1.1", default-features = false, features = ["sqlx-sqlite", "runtime-tokio", "macros"] }

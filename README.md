@@ -106,6 +106,16 @@ LAMPBEAN_ADMIN_PASSWORD_FILE="$PWD/admin-password" \
 
 开发版的功能清单及启动、翻页和大书实测数据见[阅读功能清单](docs/reading-features.md)和[性能测量](docs/performance.md)。
 
+## 远程书架
+
+在「设置 → 插件」启用存储服务并连接目录。WebDAV 支持服务器地址和账号、密码或令牌；S3 兼容服务可填写存储桶、区域、端点及访问密钥。其他已集成的渠道会在同一页列出各自的配置项。
+
+从书架打开「远程书架」即可按来源浏览。云朵表示这本书仍在远端。下载时选择书架根目录或文件夹，下载完成后可阅读、批注或重新下载。同一内容沿用原书 ID 和笔记，内容变更时保留原来的版本。本地副本移入回收站后云端对象恢复为可下载，恢复副本会重新显示已下载。「下载记录」可以单独清空。
+
+OneDrive 支持 Microsoft 设备代码登录。自托管管理员可在 Entra 注册支持目标 Microsoft 账号类型的应用，启用公共客户端流并授予委托权限 `Files.Read`。设置 `LAMPBEAN_ONEDRIVE_CLIENT_ID` 后，读者在插件中获取一次性代码、前往 Microsoft 登录即可。使用自己的注册时也可在表单中填写公共客户端 ID。灯豆阅读请求 `offline_access` 以便续期。[Microsoft 设备代码流](https://learn.microsoft.com/entra/identity-platform/v2-oauth2-device-code)
+
+连接凭据使用数据目录里的 `remote-storage.key` 加密。迁移或备份书库时请一并保护和复制该密钥。独立模式支持连接局域网 NAS。自托管服务端默认连接公网，如管理员需要访问自己的局域网存储，可显式设置 `LAMPBEAN_REMOTE_ALLOW_PRIVATE=1`，内网连接仅向管理员账号开放。
+
 ## 数据和运行参数
 
 默认数据库为 **SQLite 3**，通过 SeaORM 访问，使用 WAL 日志。FTS5 提供全文索引，事务保证书库配额、同步日志和幂等写入的一致性。服务端与本机使用同一套数据库结构。

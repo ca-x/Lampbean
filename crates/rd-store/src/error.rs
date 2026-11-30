@@ -49,7 +49,7 @@ impl ApiError {
             error.to_string(),
         )
     }
-    pub(crate) fn conflict(message: &str) -> Self {
+    pub fn conflict(message: &str) -> Self {
         Self::new(StatusCode::CONFLICT, "conflict", message)
     }
 }

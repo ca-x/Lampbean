@@ -9,6 +9,7 @@ import SettingsConnection from "./SettingsConnection.jsx";
 import SettingsFonts from "./SettingsFonts.jsx";
 import SettingsLibrary from "./SettingsLibrary.jsx";
 import SettingsAbout from "./SettingsAbout.jsx";
+import SettingsPlugins from "./SettingsPlugins.jsx";
 import SettingsTimeZone from "./SettingsTimeZone.jsx";
 import { watchLibrary } from "../libraryEvents.js";
 import "./settings.css";
@@ -114,19 +115,22 @@ function General({ api, user, lang, t, navigate, refreshUser, status, appearance
 
 const tabs = [
   ["general", "通用", "General"], ["fonts", "字体管理", "Fonts"], ["library", "书库整理", "Library"],
-  ["connection", "连接与设备", "Connections"], ["ocr", "文字识别", "OCR"], ["about", "关于", "About"],
+  ["plugins", "插件", "Plugins"], ["connection", "连接与设备", "Connections"],
+  ["ocr", "文字识别", "OCR"], ["about", "关于", "About"],
 ];
 
 function SettingsPage(props) {
   const { t, navigate, offline, status } = props;
-  const location = useLocation(), connection = useRef(null), fonts = useRef(null), cardHeading = useRef(null);
-  const hash = location.hash.slice(1), active = tabs.some(([key]) => key === hash) ? hash : "general";
+  const location = useLocation(), connection = useRef(null), fonts = useRef(null), plugins = useRef(null);
+  const downloadHistory = useRef(null), cardHeading = useRef(null);
+  const hash = location.hash.slice(1), active = hash === "download-history" ? "plugins" : tabs.some(([key]) => key === hash) ? hash : "general";
   const query = new URLSearchParams(location.search);
   const book = query.get("book");
   const disconnected = offline && status.mode === "server";
   useEffect(() => {
     if (location.state?.settingsTab) return;
-    const target = hash === "connection" ? connection.current : hash === "fonts" ? fonts.current : hash === "note-cards" ? cardHeading.current : null;
+    const targets = {connection, fonts, plugins, "download-history":downloadHistory, "note-cards":cardHeading};
+    const target = Object.hasOwn(targets, hash) ? targets[hash].current : null;
     if (target) {
       target.focus({ preventScroll: true });
       target.scrollIntoView({ block: "nearest" });
@@ -149,6 +153,9 @@ function SettingsPage(props) {
       <Tabs.Panel value="general" className="st-panel"><General {...props} cardHeading={cardHeading}/></Tabs.Panel>
       <Tabs.Panel value="fonts" className="st-panel"><SettingsFonts {...props} book={book} headingRef={fonts}/></Tabs.Panel>
       <Tabs.Panel value="library" className="st-panel"><SettingsLibrary {...props}/></Tabs.Panel>
+      <Tabs.Panel value="plugins" className="st-panel">
+        <SettingsPlugins {...props} headingRef={plugins} historyHeadingRef={downloadHistory} showHistoryFirst={hash === "download-history"}/>
+      </Tabs.Panel>
       <Tabs.Panel value="connection" className="st-panel">
         <SettingsConnection {...props} headingRef={connection}/>
       </Tabs.Panel>

@@ -13,6 +13,7 @@ mod library;
 mod models;
 mod notes;
 mod reading;
+mod remote_import;
 mod routes;
 mod search;
 mod stats;
@@ -89,6 +90,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/008_profiles_clients.sql"),
     include_str!("../migrations/009_shelf_last_read.sql"),
     include_str!("../migrations/010_live_credentials.sql"),
+    include_str!("../migrations/011_remote_shelves.sql"),
 ];
 
 impl Store {

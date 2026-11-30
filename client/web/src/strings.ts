@@ -2,6 +2,21 @@ import { locale } from "nsh";
 import { addTranslations, t } from "nsh/i18n";
 
 const words = {
+  plugins: ["Plugins", "插件"],
+  remoteShelves: ["Remote bookshelves", "远程书架"],
+  emptyRemoteShelves: ["No cloud books yet", "暂无云端书籍"],
+  manageSources: ["Manage sources", "管理来源"],
+  downloadHistory: ["Download history", "下载记录"],
+  source: ["Source", "来源"],
+  allSources: ["All sources", "全部来源"],
+  cloudOnly: ["Cloud only", "仅在云端"],
+  cloudDownloaded: ["Downloaded to this library", "已下载到书库"],
+  downloadAndOpen: ["Download and open", "下载并打开"],
+  downloadAgain: ["Download again", "重新下载"],
+  downloadFolder: ["Download to", "下载到"],
+  chooseFolder: ["Choose a folder", "选择文件夹"],
+  cloudDownloading: ["Downloading…", "正在下载…"],
+  cloudDownloadError: ["Could not download “%{name}”.", "无法下载《%{name}》。"],
   checkingFile: ["Checking %{name} · %{percent}%", "正在校验《%{name}》· %{percent}%"],
   sendingFile: ["Uploading %{name} · %{percent}%", "正在上传《%{name}》· %{percent}%"],
   parsingFile: ["Processing %{name}…", "正在解析《%{name}》…"], retryingFile: ["Reconnecting to resume %{name}…", "正在重新连接以续传《%{name}》…"],

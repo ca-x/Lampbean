@@ -59,6 +59,9 @@
     },
     {
       "name": "Operations"
+    },
+    {
+      "name": "Remote shelves"
     }
   ],
   "paths": {
@@ -8407,6 +8410,749 @@
           }
         }
       }
+    },
+    "/api/v1/remote/plugins": {
+      "get": {
+        "operationId": "listStoragePlugins",
+        "tags": [
+          "Remote shelves"
+        ],
+        "summary": "Read the installed storage plugins, field schemas and this owner’s enablement",
+        "security": [
+          {
+            "SessionBearer": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StoragePlugin"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ExpectedRemoteOwner"
+        }
+      ]
+    },
+    "/api/v1/remote/plugins/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "Resource identifier."
+        },
+        {
+          "$ref": "#/components/parameters/ExpectedRemoteOwner"
+        }
+      ],
+      "put": {
+        "operationId": "setStoragePlugin",
+        "tags": [
+          "Remote shelves"
+        ],
+        "summary": "Enable or disable a storage plugin for this owner",
+        "security": [
+          {
+            "SessionBearer": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Completed"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "enabled"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/remote/sources": {
+      "get": {
+        "operationId": "listRemoteSources",
+        "tags": [
+          "Remote shelves"
+        ],
+        "summary": "List owned connections without credentials",
+        "security": [
+          {
+            "SessionBearer": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RemoteSource"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createRemoteSource",
+        "tags": [
+          "Remote shelves"
+        ],
+        "summary": "Connect and scan a storage folder",
+        "security": [
+          {
+            "SessionBearer": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteSource"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "provider": {
+                    "type": "string"
+                  },
+                  "options": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "authorization_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "provider"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ExpectedRemoteOwner"
+        }
+      ]
+    },
+    "/api/v1/remote/sources/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "Resource identifier."
+        },
+        {
+          "$ref": "#/components/parameters/ExpectedRemoteOwner"
+        }
+      ],
+      "delete": {
+        "operationId": "disconnectRemoteSource",
+        "tags": [
+          "Remote shelves"
+        ],
+        "summary": "Disconnect a remote source and retain downloaded documents",
+        "security": [
+          {
+            "SessionBearer": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Completed"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/api/v1/remote/sources/{id}/sync": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "Resource identifier."
+        },
+        {
+          "$ref": "#/components/parameters/ExpectedRemoteOwner"
+        }
+      ],
+      "post": {
+        "operationId": "scanRemoteSource",
+        "tags": [
+          "Remote shelves"
+        ],
+        "summary": "Refresh the source listing atomically",
+        "security": [
+          {
+            "SessionBearer": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteSource"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/api/v1/remote/books": {
+      "get": {
+        "operationId": "listRemoteBooks",
+        "tags": [
+          "Remote shelves"
+        ],
+        "summary": "List the enabled sources’ books and their current local copy IDs",
+        "security": [
+          {
+            "SessionBearer": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RemoteBook"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ExpectedRemoteOwner"
+        }
+      ]
+    },
+    "/api/v1/remote/books/{id}/download": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "Resource identifier."
+        },
+        {
+          "$ref": "#/components/parameters/ExpectedRemoteOwner"
+        }
+      ],
+      "post": {
+        "operationId": "downloadRemoteBook",
+        "tags": [
+          "Remote shelves"
+        ],
+        "summary": "Import or re-download into the selected library folder",
+        "security": [
+          {
+            "SessionBearer": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "folder_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "redownload": {
+                    "type": "boolean"
+                  },
+                  "request_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "folder_id"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/remote/history": {
+      "get": {
+        "operationId": "listRemoteDownloads",
+        "tags": [
+          "Remote shelves"
+        ],
+        "summary": "List successful remote downloads for this account",
+        "security": [
+          {
+            "SessionBearer": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RemoteDownloadRecord"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "clearRemoteDownloads",
+        "tags": [
+          "Remote shelves"
+        ],
+        "summary": "Clear this account’s download history and retain its books",
+        "security": [
+          {
+            "SessionBearer": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Completed"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ExpectedRemoteOwner"
+        }
+      ]
+    },
+    "/api/v1/remote/onedrive/authorize": {
+      "post": {
+        "operationId": "startOneDriveAuthorization",
+        "tags": [
+          "Remote shelves"
+        ],
+        "summary": "Start Microsoft public-client device authorization",
+        "security": [
+          {
+            "SessionBearer": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "user_code": {
+                      "type": "string"
+                    },
+                    "verification_uri": {
+                      "type": "string"
+                    },
+                    "expires_in": {
+                      "type": "integer"
+                    },
+                    "interval": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "user_code",
+                    "verification_uri",
+                    "expires_in",
+                    "interval"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "client_id": {
+                    "type": "string"
+                  }
+                },
+                "required": []
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ExpectedRemoteOwner"
+        }
+      ]
+    },
+    "/api/v1/remote/onedrive/authorize/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "Resource identifier."
+        },
+        {
+          "$ref": "#/components/parameters/ExpectedRemoteOwner"
+        }
+      ],
+      "post": {
+        "operationId": "pollOneDriveAuthorization",
+        "tags": [
+          "Remote shelves"
+        ],
+        "summary": "Check a pending Microsoft device authorization",
+        "security": [
+          {
+            "SessionBearer": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "pending",
+                        "authorized"
+                      ],
+                      "type": "string"
+                    },
+                    "interval": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "interval"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -9051,6 +9797,11 @@
             ],
             "format": "int64",
             "description": "Latest saved progress or reading session across the owner’s devices, in Unix milliseconds. Null when the book has no reading history."
+          },
+          "cloud_downloaded": {
+            "type": "boolean",
+            "default": false,
+            "description": "An imported remote copy in this library. Unset on older clients or snapshots."
           }
         },
         "required": [
@@ -10226,7 +10977,7 @@
           "path": {
             "type": "string",
             "maxLength": 3000,
-            "description": "Same-origin reader, import or transfer destination, /settings#account, /settings#note-cards, or /notes?card=<encoded annotation id>&lang=en|zh-CN."
+            "description": "Same-origin reader, import or transfer destination, /settings#account, /settings#note-cards, /settings#plugins, /settings#download-history, or /notes?card=<encoded annotation id>&lang=en|zh-CN."
           }
         },
         "required": [
@@ -11741,6 +12492,192 @@
           "received",
           "doc_id"
         ]
+      },
+      "StorageField": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "secret": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "kind",
+          "required",
+          "secret"
+        ]
+      },
+      "StoragePlugin": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorageField"
+            }
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "device_login_configured": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "fields",
+          "enabled"
+        ]
+      },
+      "RemoteSource": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "last_synced_at": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "undownloaded_count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Cloud objects without a live copy in this account. Zero for a disabled source."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "provider",
+          "enabled",
+          "last_synced_at",
+          "undownloaded_count"
+        ]
+      },
+      "RemoteBook": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "source_id": {
+            "type": "string"
+          },
+          "source_name": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string"
+          },
+          "size": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "doc_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "source_id",
+          "source_name",
+          "provider",
+          "path",
+          "title",
+          "format",
+          "size",
+          "doc_id"
+        ]
+      },
+      "RemoteDownloadRecord": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "source_name": {
+            "type": "string"
+          },
+          "doc_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "folder_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "downloaded_at": {
+            "type": "integer"
+          },
+          "redownload": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "path",
+          "source_name",
+          "doc_id",
+          "folder_name",
+          "downloaded_at",
+          "redownload"
+        ]
       }
     },
     "responses": {
@@ -11974,6 +12911,15 @@
           "type": "string"
         },
         "description": "An allowed same-origin path to open after authentication."
+      },
+      "ExpectedRemoteOwner": {
+        "name": "X-Lampbean-Owner",
+        "in": "header",
+        "required": false,
+        "schema": {
+          "type": "string"
+        },
+        "description": "Optional account expectation for long-lived browser forms. A session belonging to another account returns 403."
       }
     }
   }

@@ -106,6 +106,16 @@ Both screenshots show the same on-device library. After a cold start, *A Lunar A
 
 The development notes cover implemented features, remaining requests and measurements of startup, rendering and large-book imports. [Reading feature inventory](docs/reading-features.md#english) · [Performance measurements](docs/performance.md)
 
+## Remote bookshelves
+
+Enable a provider under **Settings → Plugins** and connect a storage folder. WebDAV accepts a server address and credentials or a token. S3-compatible storage has fields for the bucket, region, optional endpoint and access keys. Each additional provider exposes its own settings in the same list.
+
+Open **Remote shelves** from the bookshelf to browse by source. A cloud marks a remote book. Choose the library root or a folder before downloading. Use **Download again** to fetch a fresh copy. Identical content keeps its book ID and notes. Changed content is imported as another edition. Moving a local copy to Trash makes its cloud item available to download, and restoring the copy marks it downloaded again. You can clear **Download history** independently.
+
+OneDrive uses Microsoft device authorization. A self-hosting administrator can register an Entra app for the desired Microsoft account types, enable public client flows and grant delegated `Files.Read`. Set `LAMPBEAN_ONEDRIVE_CLIENT_ID` so readers can sign in with a short code. Readers with their own registration may enter its public client ID in the form. Lampbean requests `offline_access` to renew access. [Microsoft device authorization flow](https://learn.microsoft.com/entra/identity-platform/v2-oauth2-device-code)
+
+Connection credentials are encrypted with `remote-storage.key` in the data directory. Protect and include it when moving or backing up the library. Standalone installations can use a NAS on the local network. The self-hosted server defaults to public network endpoints. Set `LAMPBEAN_REMOTE_ALLOW_PRIVATE=1` to let the server’s administrator account connect to private storage.
+
 ## Storage and runtime
 
 **SQLite 3** is the default database, accessed through SeaORM in WAL mode. FTS5 indexes text. Transactions protect quota updates, synchronization history and idempotent writes. Local and server libraries use the same schema.

@@ -1,10 +1,10 @@
 import { computed, effect, Scroll, signal, Text, View, type InputRef } from "nsh";
 import { Button } from "nsh/base";
-import type { Book, Sort } from "./model";
-import { matchesReadingState, readingStates, sortedBooks, type ReadingState } from "./model";
+import type { Book, CloudBook, Locator, ShelfBook, Sort } from "./model";
+import { cloudBook, isCloudBook, matchesReadingState, readingStates, sortedBooks, type ReadingState } from "./model";
 import * as s from "./service";
 import { AddBooksToCategory, CategoryIndex, Membership, ShelfEditor, shelfBooks } from "./Collections";
-import { createFolderBrowser, FilingDialogs, FolderChoice, FolderEditor, FolderNavigation, MoveBooks } from "./Folders";
+import { createFolderBrowser, DownloadFolderDialog, FilingDialogs, FolderChoice, FolderEditor, FolderNavigation, MoveBooks } from "./Folders";
 import { createShelfDrag, parentDrop, type ShelfDrag } from "./ShelfDrag";
 import { folderContentsCount, ft } from "./folder-strings";
 import { SearchScope, ShelfSearch } from "./ShelfSearch";
@@ -22,18 +22,31 @@ export function Library() {
   const active=()=>!s.offline() && categories.rows().some(c=>c.id===category())?category():"";
   const members=shelfBooks(active);
   const reading=signal<ReadingState>("allStates");
-  const source=computed(()=>(active()?members.rows():s.books()).filter(b=>folders.accepts(b) && matchesReadingState(b,reading(),s.recent()[b.id])));
+  const choosing=signal(false), selection=signal<string[]>([]);
+  const cloudView=signal(false), selectedSource=signal("");
+  const download=signal<{book:CloudBook;redownload:boolean}|null>(null);
+  const cloudEntries=computed(()=>s.remoteBooks().map(cloudBook));
+  const sources=computed(()=>[...new Map(cloudEntries().map(b=>[b.sourceId,b.authors]))].map(([value,title])=>({value,title}))
+    .sort((a,b)=>a.title.localeCompare(b.title,language()) || a.value.localeCompare(b.value)));
+  const cloudSource=()=>sources().some(source=>source.value===selectedSource())?selectedSource():"";
+  const catalog=computed<ShelfBook[]>(()=>cloudView()?cloudEntries():[...s.books(), ...cloudEntries().filter(b=>!b.docId)]);
+  const source=computed(()=>{
+    if (cloudView()) return cloudEntries().filter(book=>!cloudSource() || book.sourceId===cloudSource());
+    const local = (active()?members.rows():s.books()).filter(b=>folders.accepts(b));
+    const cloud = active() || choosing() || folders.scope()!=="all" ? [] : cloudEntries().filter(b=>!b.docId);
+    return [...local, ...cloud].filter(b=>matchesReadingState(b,reading(),s.recent()[b.id]));
+  });
   const visible=computed(()=>new Set(source().map(book=>book.id)));
   const scope=computed(()=>{
+    if (cloudView()) return sources().find(source=>source.value===cloudSource())?.title ?? "";
     const folder=folders.current(), cat=categories.rows().find(c=>c.id===active());
     return [folder?tr("scopeFolder",{name:folder.name}):folders.scope()==="root"?ft("root"):"",
       cat?tr("scopeCategory",{name:cat.name}):"",reading()==="allStates"?"":tr(reading())].filter(Boolean).join(" · ");
   });
-  function clearScope() {folders.select("all");category.set("");reading.set("allStates");}
+  function clearScope() {folders.select("all");category.set("");reading.set("allStates");selectedSource.set("");}
   const width=signal(720), details=signal<Book|null>(null), panel=signal<Panel>("books");
-  const choosing=signal(false), selection=signal<string[]>([]);
   const eligible=computed(()=>selection().filter(id=>s.books().some(b=>b.id===id)));
-  const drag=createShelfDrag(()=>folders.writable() && !s.working() && panel()==="books" && !details(),(source,target)=>{
+  const drag=createShelfDrag(()=>!cloudView() && folders.writable() && !s.working() && panel()==="books" && !details(),(source,target)=>{
     const ids=selection().includes(source)?eligible():[source];
     if (target===parentDrop) {
       const folder=folders.current();
@@ -47,15 +60,26 @@ export function Library() {
     }
   });
   effect(()=>{s.connection();folders.scope();drag.cancel();});
-  const titles=computed(()=>sortedBooks(s.books(),q(),s.sort(),s.recent(),language()));
+  effect(()=>{if (s.offline()) {cloudView.set(false);download.set(null);}});
+  const titles=computed(()=>sortedBooks(catalog(),q(),s.sort(),s.recent(),language()));
   const result=computed(()=>titles().filter(book=>visible().has(book.id)));
-  const searchInside=()=>fullText() && !s.offline() && !choosing() && !!q().trim();
+  const searchInside=()=>fullText() && !s.offline() && !cloudView() && !choosing() && !!q().trim();
   const lead=computed(()=>sortedBooks(source().filter(b=>matchesReadingState(b,"inProgress",s.recent()[b.id])),"","recent",s.recent(),language())[0]);
   let input:InputRef|undefined;
   effect(()=>{if(s.searchFocus())input?.focus();});
   function inspect(b:Book) {details.set(b);}
-  function open(b:Book) {
-    if(!choosing()){s.openBook(b.id,b.title);return;}
+  function chooseDestination(book:CloudBook,redownload:boolean) {
+    if (s.working() || s.offline()) return;
+    s.error.set("");
+    download.set({book,redownload});
+  }
+  function openResult(book:ShelfBook,locator?:Locator) {
+    if (isCloudBook(book) && !book.docId) chooseDestination(book,false);
+    else void s.openShelfBook(book,locator);
+  }
+  function open(b:ShelfBook) {
+    if (!choosing()) { openResult(b); return; }
+    if (isCloudBook(b)) return;
     selection.update(ids=>ids.includes(b.id)?ids.filter(id=>id!==b.id):[...ids,b.id]);
   }
   function hold(b:Book) {
@@ -64,9 +88,12 @@ export function Library() {
     selection.update(ids=>ids.includes(b.id)?ids:[...ids,b.id]);
   }
   function finishSelection() {selection.set([]);choosing.set(false);panel.set("books");}
+  function toggleCloudView() {
+    finishSelection(); drag.cancel(); q.set(""); cloudView.update(value=>!value);
+  }
   function SearchField() {
-    return <If when={s.books().length}><View class="flex-row items-center gap-2">
-      <View class="flex-1"><Field label={tr("search")} placeholder={tr(fullText()&&!s.offline()?"fullPlaceholder":"titlePlaceholder")} id="shelf-search" inputRef={r=>{input=r;}}
+    return <If when={catalog().length}><View class="flex-row items-center gap-2">
+      <View class="flex-1"><Field label={tr("search")} placeholder={tr(searchInside()?"fullPlaceholder":"titlePlaceholder")} id="shelf-search" inputRef={r=>{input=r;}}
         value={q()} change={v=>q.set(v)}/></View>
       <If when={q()}><Action label={tr("clear")} quiet onPress={()=>{q.set("");input?.focus();}}/></If>
     </View></If>;
@@ -74,43 +101,53 @@ export function Library() {
   function ShelfControls() {
     return <View class="gap-2 pb-3" style={{paddingHorizontal:shortPhone()?0:inset()}}>
         <View class="flex-row items-center justify-between gap-2">
-          <View class="flex-1 gap-1" style={{minWidth:0}}><Heading>{tr("shelf")}</Heading><Muted>{folderCards()?folderContentsCount(source().length,folders.children().length):countBooks(source().length)}</Muted></View>
-          <If when={!s.offline()}><Row><Action quiet label={tr("organize")} onPress={()=>{finishSelection();panel.set(folders.supported()?"folders":"categories");}}/>
+          <View class="flex-1 gap-1" style={{minWidth:0}}><Heading>{tr(cloudView()?"remoteShelves":"shelf")}</Heading><Muted>{folderCards()?folderContentsCount(source().length,folders.children().length):countBooks(source().length)}</Muted></View>
+          <If when={!s.offline() && !cloudView()}><Row><Action quiet label={tr("organize")} onPress={()=>{finishSelection();panel.set(folders.supported()?"folders":"categories");}}/>
             <Action label={tr("importBooks")} primary onPress={()=>void s.importFiles()} disabled={s.working()}/></Row></If>
         </View>
+        <If when={(s.remoteAvailable() || cloudView()) && !choosing()}><Row>
+          <Action id="open-remote-shelves" quiet label={tr(cloudView()?"back":"remoteShelves")} onPress={toggleCloudView}/>
+          <If when={cloudView()}>
+            <Action id="manage-remote-sources" quiet label={tr("manageSources")} onPress={()=>void s.openPlugins()}/>
+            <Action id="open-download-history" quiet label={tr("downloadHistory")} onPress={()=>void s.openDownloadHistory()}/>
+          </If>
+        </Row></If>
         <If when={!shortPhone()}><SearchField/></If>
-        <If when={q().trim() && !choosing()}><If when={!s.offline()} else={<Muted>{tr("cachedSearch")}</Muted>}>
+        <If when={q().trim() && !choosing() && !cloudView()}><If when={!s.offline()} else={<Muted>{tr("cachedSearch")}</Muted>}>
           <Row><Muted>{tr("searchIn")}</Muted>
             <Choice label={tr("searchIn")} value={fullText()?"text":"titles"} change={v=>fullText.set(v==="text")}
               items={[{value:"titles",title:tr("searchTitles")},{value:"text",title:tr("searchFull")}]}/>
           </Row>
         </If></If>
-        <If when={s.books().length}>
+        <If when={catalog().length}>
           <View class="flex-row flex-wrap items-center justify-between gap-1">
             <If when={!searchInside()}><Row><Choice label={tr("layoutMenu")} value={s.layout()} items={["grid","list"].map(v=>({value:v,title:tr(v==="grid"?"grid":"list")}))}
                 change={v=>{if (v==="grid" || v==="list") s.chooseLayout(v);}}/>
               <If when={s.layout()==="grid"}><StyleChoice/></If></Row></If>
             <Row><Choice label={tr("sort")} value={s.sort()} items={sorts.map(v=>({value:v,title:tr(v)}))} change={v=>s.chooseSort(v as Sort)}/>
-              <Choice label={tr("readingState")} value={reading()} items={readingStates.map(value=>({value,title:tr(value)}))}
-                change={value=>{const state=readingStates.find(v=>v===value);if(state)reading.set(state);}}/></Row>
+              <If when={cloudView()} else={
+                <Choice label={tr("readingState")} value={reading()} items={readingStates.map(value=>({value,title:tr(value)}))}
+                  change={value=>{const state=readingStates.find(v=>v===value);if(state)reading.set(state);}}/>
+              }><If when={sources().length>1}><Choice label={tr("source")} value={cloudSource()}
+                items={[{value:"",title:tr("allSources")},...sources()]} change={selectedSource.set}/></If></If></Row>
           </View>
         </If>
-        <If when={!s.books().length}><Row><StyleChoice/></Row></If>
-        <If when={folders.rows().length || (categories.rows().length && !s.offline())}><View class="flex-row items-center gap-2 border-t border-border pt-2">
+        <If when={!catalog().length}><Row><StyleChoice/></Row></If>
+        <If when={!cloudView() && (folders.rows().length || (categories.rows().length && !s.offline()))}><View class="flex-row items-center gap-2 border-t border-border pt-2">
           <If when={folders.rows().length}><FolderChoice browser={folders}/></If>
-          <If when={categories.rows().length && !s.offline()}><CategoryIndex categories={categories.rows()} total={s.books().length}
+          <If when={categories.rows().length && !s.offline()}><CategoryIndex categories={categories.rows()} total={catalog().length}
             value={active()} change={v=>category.set(v)}/></If>
         </View></If>
       </View>;
   }
-  const showFolders=()=>folders.supported() && (folders.scope()!=="all" || !s.books().length) && (!q().trim() || choosing());
+  const showFolders=()=>!cloudView() && folders.supported() && (folders.scope()!=="all" || !catalog().length) && (!q().trim() || choosing());
   const folderCards=()=>showFolders() && !choosing() && !active() && reading()==="allStates" && folders.children().length>0;
   function EmptyResults() {
-    return <If when={!folderCards()}><If when={!s.books().length} else={<If when={!q() && !active() && reading()==="allStates" && folders.scope()!=="all"} else={
+    return <If when={!folderCards()}><If when={!catalog().length} else={<If when={!q() && !active() && reading()==="allStates" && folders.scope()!=="all"} else={
             <Empty title={tr(!q()&&active()?"emptyCollection":"noMatches")} hint={tr(!q()&&active()?"emptyCollectionHint":"noMatchesHint")}>
               <If when={!q().trim()}><Action label={tr("clear")} onPress={clearScope}/></If></Empty>
           }><Empty title={tr("emptyFolder")} hint={s.offline()?undefined:tr("emptyFolderHint")}/></If>}>
-            <Empty illustration title={tr("emptyShelf")} hint={tr("emptyHint")}/>
+            <Empty illustration={!cloudView()} title={tr(cloudView()?"emptyRemoteShelves":"emptyShelf")} hint={cloudView()?undefined:tr("emptyHint")}/>
           </If></If>;
   }
   function ResultHeader() {
@@ -118,7 +155,7 @@ export function Library() {
       <If when={shortPhone()}><ShelfControls/></If>
       <If when={q().trim() && !choosing() && !members.loading()}><SearchScope scope={scope()} hidden={titles().length-result().length} clearScope={clearScope}/></If>
       <If when={showFolders()}><FolderNavigation browser={folders} drag={drag} preview={folderCards()}/></If>
-      <If when={!choosing()&&!q()&&!s.offline()?lead():undefined}>{get=>
+      <If when={!cloudView()&&!choosing()&&!q()&&!s.offline()?lead():undefined}>{get=>
         <Button accessibilityLabel={tr("resume")+" · "+get().title} onPress={()=>s.openBook(get().id,get().title)}
           class="flex-row items-center gap-2 border-b border-border pb-2 mb-1 focus-visible:ring-2 focus-visible:ring-ring" style={{minHeight:touchLayout()?44:undefined}}>
           <Text class="text-xs font-semibold text-muted-foreground">{tr("resume")}</Text>
@@ -147,9 +184,9 @@ export function Library() {
       <If when={!shortPhone()} else={<View class="px-4 pb-1"><SearchField/></View>}><ShelfControls/></If>
       <If when={searchInside()} else={
         <BookShelf books={result()} drag={drag} width={Math.max(1,width()-2*inset())} header={<ResultHeader/>} empty={<EmptyResults/>} choosing={choosing()}
-          selected={id=>selection().includes(id)} open={open} hold={hold} details={inspect}/>
+          selected={id=>selection().includes(id)} open={open} hold={hold} details={inspect} redownload={book=>chooseDestination(book,true)}/>
       }>
-        <ShelfSearch query={q()} titles={titles()} visible={visible()} scope={scope()} clearScope={clearScope} scopeLoading={members.loading()}
+        <ShelfSearch query={q()} titles={titles()} visible={visible()} scope={scope()} clearScope={clearScope} scopeLoading={members.loading()} open={openResult}
           header={<If when={shortPhone()}><ShelfControls/></If>}/>
       </If>
       <If when={drag.source() && folders.current()}><ParentDropZone drag={drag} label={ft("moveUp",folders.name(folders.current()?.parent_id ?? "root"))}/></If>
@@ -166,6 +203,8 @@ export function Library() {
       </View></If>
     </If>}>{b=><Details book={b()} shelf={active()} folders={folders} close={()=>details.set(null)}/>}</If>
     <FilingDialogs browser={folders} onGrouped={()=>{q.set("");category.set("");reading.set("allStates");finishSelection();}}/>
+    <If when={download()}>{draft=><DownloadFolderDialog browser={folders} book={draft().book}
+      redownload={draft().redownload} dismiss={()=>download.set(null)}/>}</If>
   </View>;
 }
 function ParentDropZone(p:{drag:ShelfDrag;label:string}) {

@@ -1,7 +1,8 @@
 import { batch, cleanup, computed, effect, List, reduceMotion, Scroll, signal, Text, token, untracked, View } from "nsh";
 import { Button, Dialog, Select } from "nsh/base";
 import type { Schemas } from "./generated-api";
-import type { Book, Connection } from "./model";
+import { downloadRequestId } from "./model";
+import type { Book, CloudBook, Connection } from "./model";
 import * as s from "./service";
 import * as cache from "./shelf-cache";
 import { folderContentsCount, ft } from "./folder-strings";
@@ -225,14 +226,14 @@ export function FilingDialogs(p:{browser:Browser; onGrouped:()=>void}) {
   </>;
 }
 
-function FolderPicker(p: {browser:Browser; value:string; change:(id:string)=>void; label:string; id:string; includeAll?:boolean; exclude?:string; compact?:boolean}) {
+function FolderPicker(p: {browser:Browser; value:string; change:(id:string)=>void; label:string; id:string; includeAll?:boolean; exclude?:string; compact?:boolean; emptyLabel?:string; disabled?:boolean}) {
   const items = computed(() => [
     ...(p.includeAll ? [{value:all,title:tr("collected")}] : []),
     {value:root,title:ft("root")},
     ...p.browser.paths().filter(path => !p.exclude || !path.trail.some(f => f.id === p.exclude)).map(({value,title}) => ({value,title}))
   ]);
-  const title = () => p.compact && p.value !== all ? p.browser.name(p.value) : items().find(item => item.value === p.value)?.title ?? ft("root");
-  return <Select testID={p.id} accessibilityLabel={p.label} value={p.value} items={items()}
+  const title = () => p.compact && p.value !== all ? p.browser.name(p.value) : items().find(item => item.value === p.value)?.title ?? p.emptyLabel ?? ft("root");
+  return <Select testID={p.id} accessibilityLabel={p.label} value={p.value || null} items={items()} disabled={p.disabled}
     onChange={e => { if (e.value !== null) p.change(e.value); }}
     searchable={items().length > 7} searchPlaceholder={ft("search")} searchAccessibilityLabel={ft("search")}
     style={{minWidth:0,maxWidth:p.compact?220:undefined,flexShrink:1}}
@@ -248,6 +249,34 @@ function FolderPicker(p: {browser:Browser; value:string; change:(id:string)=>voi
 export function FolderChoice(p: {browser:Browser}) {
   return <If when={p.browser.supported()}><FolderPicker browser={p.browser} label={ft("folder")} id="folder-scope"
     includeAll compact value={p.browser.scope()} change={p.browser.select} /></If>;
+}
+
+export function DownloadFolderDialog(p:{browser:Browser;book:CloudBook;redownload:boolean;dismiss:()=>void}) {
+  const picked=signal("");
+  let request: {folder:string;id?:string} | undefined;
+  const valid=()=>picked()===root || (p.browser.writable() && p.browser.rows().some(folder=>folder.id===picked()));
+  const close=()=>{ if (!s.working()) { p.dismiss(); s.error.set(""); } };
+  const submit=()=>{
+    if (!valid() || s.working()) return;
+    const folder=picked();
+    if (request?.folder!==folder) request={folder,id:downloadRequestId()};
+    void s.downloadBook(p.book,{folder_id:folder===root?null:folder,redownload:p.redownload,request_id:request.id},p.dismiss);
+  };
+  return <Dialog testID="download-folder-dialog" accessibilityLabel={tr("downloadFolder")} animation={reduceMotion()?"none":"fade"}
+    style={{margin:"auto",width:400,maxWidth:"92%"}} backdropStyle={{backgroundColor:token("shelf-shadow")}}
+    closeOnEscape={!s.working()} closeOnBackdropPress={!s.working()} closeOnSwipe={!s.working()}
+    onOpenChange={e=>{if (!e.open) close();}}>
+    <View class="gap-3 rounded-xl border border-border bg-card p-4">
+      <Heading small>{tr("downloadFolder")}</Heading>
+      <Muted>{p.book.title}</Muted>
+      <FolderPicker browser={p.browser} value={picked()} change={picked.set} label={tr("downloadFolder")}
+        id="download-folder" emptyLabel={tr("chooseFolder")} disabled={s.working()}/>
+      <If when={s.error()}><Text role="alert" class="text-sm text-destructive">{s.error()}</Text></If>
+      <Row><Action id="confirm-cloud-download" primary disabled={!valid() || s.working() || s.offline()} onPress={submit}
+        label={tr(s.working()?"cloudDownloading":p.redownload?"downloadAgain":"downloadAndOpen")}/>
+        <Action id="cancel-cloud-download" label={tr("cancel")} disabled={s.working()} onPress={close}/></Row>
+    </View>
+  </Dialog>;
 }
 
 function FolderMark() {

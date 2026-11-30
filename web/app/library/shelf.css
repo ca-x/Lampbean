@@ -23,6 +23,18 @@
 .lb-shelf-heading p, .lb-muted, .lb-book-caption>span, .lb-list-progress, .lb-shelf-dialog small { color: var(--muted); }
 .lb-shelf-heading p { margin-top: 6px; }
 .lb-heading-actions { gap: 7px; flex-wrap: wrap; justify-content: end; }
+.lb-remote-entry, .lb-remote-nav a {
+  display:inline-flex; align-items:center; gap:6px; width:fit-content; min-height:36px;
+  color:var(--brand); text-decoration:none; font-weight:550;
+}
+.lb-remote-entry:hover, .lb-remote-nav a:hover { text-decoration:underline; text-underline-offset:3px; }
+.lb-remote-entry svg { flex:none; }
+.lb-remote-count { color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; }
+.lb-remote-header .lb-shelf-heading { flex-wrap:wrap; }
+.lb-remote-nav { gap:16px; }
+.lb-remote-toolbar [role=combobox] { min-width:9rem; max-width:min(100%, 16rem); }
+.lb-remote-file { display:grid; gap:4px; overflow-wrap:anywhere; }
+.lb-remote-file small { color:var(--muted); }
 .lb-library :is(button, [data-kumo-component="Button"], input), .lb-shelf-dialog :is(button, input) { font-size: 14px; }
 .lb-library :is(button, [data-kumo-component="Button"]), .lb-shelf-dialog button { transition-property: transform; }
 .lb-shelf-toolbar { gap: 10px; flex-wrap: wrap; }
@@ -108,6 +120,13 @@
 .lb-shelf-covers { align-items: end; }
 .lb-book-action { display:block; position:relative; min-width:0; text-align:start; text-decoration:none; line-height:1; color:inherit; cursor:pointer; touch-action:manipulation; -webkit-touch-callout:none; user-select:none; }
 .lb-shelf-covers .lb-book-action { width:min(100%, 174px); margin-inline:auto; transform-origin:center bottom; }
+.lb-remote-action { border:0; padding:0; background:transparent; font:inherit; }
+.lb-cloud-status {
+  flex:none; display:grid; place-items:center; inline-size:25px; block-size:25px;
+  color:var(--ink); background:var(--panel); border:1px solid var(--line); border-radius:5px;
+}
+.lb-shelf-covers .lb-cloud-status { position:absolute; inset:6px 6px auto auto; }
+.lb-book-list .lb-cloud-status { background:transparent; border-color:transparent; }
 .lb-book-cover {
   display: block; width: 100%; aspect-ratio: 0.71; position: relative; overflow: hidden;
   background: var(--panel, #fffefa); border-radius: 2px 4px 4px 2px;
@@ -137,6 +156,12 @@
   padding:0; white-space:normal; font-weight:400; text-align:start; background:transparent;
 }
 .lb-shelf-label > span { width:100%; min-width:0; }
+.lb-library .lb-remote-caption { display:grid; gap:4px; align-content:start; }
+.lb-library .lb-remote-redownload {
+  justify-content:start; width:fit-content; height:auto; min-height:32px; max-width:100%; padding-inline:5px;
+  gap:5px; text-align:start; white-space:normal; color:var(--brand);
+}
+.lb-book-list .lb-remote-redownload { flex:none; justify-content:center; min-width:32px; }
 .lb-shelf-label .lb-book-caption { height:100%; align-content:space-between; }
 .lb-book-caption .lb-author-line { display:flex; gap:4px; align-items:center; min-width:0; white-space:nowrap; font-size:14px; }
 .lb-author-line > span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; }
@@ -288,6 +313,8 @@
   .lb-shelf-menu [role="menuitemradio"] { min-height:44px; }
   .lb-library .lb-book-info { width:44px; height:44px; min-height:44px; margin-inline-end:-8px; }
   .lb-library .lb-layout-choice button { width:44px; height:44px; min-height:44px; }
+  .lb-library .lb-remote-redownload, .lb-remote-entry, .lb-remote-nav a { min-height:44px; }
+  .lb-book-list .lb-remote-redownload { min-width:44px; }
   .lb-index-scroll { scrollbar-width:none; }
 }
 @media(max-width:649px) {
@@ -297,6 +324,8 @@
   .lb-heading-actions { gap:3px; }
   .lb-shelf-toolbar { gap:5px; }
   .lb-shelf-search { flex:1 1 100%; }
+  .lb-remote-toolbar .lb-shelf-search { order:-1; }
+  .lb-remote-nav { gap:12px; }
   .lb-shelf-filters { gap:12px 8px; }
   .lb-shelf-filters>div { min-width:0; flex:1 1 44%; }
   .lb-shelf-labels { padding-top:7px; }

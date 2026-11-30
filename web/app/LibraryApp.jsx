@@ -36,6 +36,13 @@ function LibraryApp({ initialSession, Shelf = LazyShelf }) {
   const [lang, setLanguage] = useState(preferredLanguage);
   const [appearance, setAppearanceValue] = useState(() => localStorage.getItem('lampbean.appearance') || 'system');
   const [session, setSession] = useState(initialSession);
+  const owner = session?.user?.id;
+  const scopedApi = useCallback((path, options = {}) => {
+    if (!owner || !path.startsWith('/remote/')) return api(path, options);
+    const headers = new Headers(options.headers);
+    headers.set('X-Lampbean-Owner', owner);
+    return api(path, { ...options, headers });
+  }, [owner]);
   const activeSession = useRef(null);
   const signingOut = useRef(false);
   useLayoutEffect(() => {
@@ -169,7 +176,7 @@ function LibraryApp({ initialSession, Shelf = LazyShelf }) {
   if (publicRoute) return waiting;
   const admin = status.mode === 'server' && user.role === 'admin';
   const localeLink = path => path + '?' + new URLSearchParams({ lang });
-  const props = { api, user, status, t, lang, navigate, refreshUser, appearance, setAppearance, setLang, signOut, offline };
+  const props = { api: scopedApi, user, status, t, lang, navigate, refreshUser, appearance, setAppearance, setLang, signOut, offline };
   return <div className="library-layout">
     <a href="#content" className="skip-content">{t('跳到内容','Skip to content')}</a>
     <aside className="library-sidebar">
@@ -193,7 +200,7 @@ function LibraryApp({ initialSession, Shelf = LazyShelf }) {
         <Route path="/" element={<Shelf key={user.id} {...props}/>}/>
         <Route path="/notes" element={<Notebook {...props}/>}/>
         <Route path="/stats" element={<Statistics {...props}/>}/>
-        <Route path="/settings" element={<Settings {...props} adminLink={admin &&
+        <Route path="/settings" element={<Settings key={user.id} {...props} adminLink={admin &&
           <Link className="settings-admin-link" to="/admin"><img src={adminIcon} alt=""/>{t('管理成员','Manage members')}</Link>}/>}/>
         <Route path="/admin" element={admin ? <Admin {...props}/> : <Navigate replace to="/"/>}/>
         <Route path="*" element={<Navigate replace to="/"/>}/>
