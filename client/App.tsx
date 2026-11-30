@@ -1,8 +1,9 @@
 import process from "process";
-import { cleanup, effect, keymap, mount, platform, Text, View, type ViewRef } from "nsh";
+import { cleanup, effect, keymap, mount, Picker, platform, Text, View, type ViewRef } from "nsh";
 import { Button } from "nsh/base";
 import { Application, Menu, Window, type MenuItem } from "nsh/desktop";
 import { LibraryHost } from "lampbean-native";
+import { Camera } from "nsh-extra";
 import { Shell } from "./web/src/Shell";
 import * as s from "./web/src/service";
 import { sections, type Connection, type NativeLibrary, type Section } from "./web/src/model";
@@ -15,6 +16,17 @@ const host: NativeLibrary = {
     return JSON.parse(await LibraryHost.open(process.dataDir)) as Connection;
   },
   async importPath(path, conn) { await LibraryHost.importFile(path, conn.origin, conn.token); },
+  cameraAvailable: () => Camera.available(),
+  async scanOrigin(camera) {
+    const image = camera
+      ? await Camera.takePhoto({maxDimension:2048})
+      : (await Picker.pickImages({maxDimension:2048, format:"compatible"}))[0];
+    if (!image) return null;
+    if (image.file.size > 12 * 1024 * 1024) throw new Error(tr("qrUnreadable"));
+    const payload = await LibraryHost.readQr(new Uint8Array(await image.file.arrayBuffer()));
+    if (!payload) throw new Error(tr("qrUnreadable"));
+    return payload;
+  },
   beforePage: finishReaderSignOut
 };
 

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Lampbean reader API",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "license": {
       "name": "Apache License 2.0",
       "identifier": "Apache-2.0"
@@ -352,7 +352,7 @@
         "tags": [
           "Accounts"
         ],
-        "summary": "Update your IANA time zone or locale",
+        "summary": "Update your nickname, IANA time zone or locale",
         "security": [
           {
             "SessionBearer": []
@@ -7687,6 +7687,205 @@
           }
         }
       }
+    },
+    "/api/v1/me/password": {
+      "post": {
+        "operationId": "changePassword",
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "Verify your current password, set a new one and revoke other client logins",
+        "security": [
+          {
+            "SessionBearer": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "204": {
+            "description": "Password changed."
+          }
+        },
+        "x-mode": "server",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordChange"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/avatar": {
+      "get": {
+        "operationId": "getAvatar",
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "Read your current profile image",
+        "security": [
+          {
+            "SessionBearer": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "200": {
+            "description": "Account thumbnail",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "parameters": [
+          {
+            "name": "v",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Expected avatar revision."
+          }
+        ]
+      },
+      "put": {
+        "operationId": "putAvatar",
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "Replace your profile image with a cropped thumbnail (2 MiB upload limit)",
+        "security": [
+          {
+            "SessionBearer": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/webp": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeAvatar",
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "Remove your profile image",
+        "security": [
+          {
+            "SessionBearer": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -7813,6 +8012,16 @@
           },
           "disabled": {
             "type": "boolean"
+          },
+          "nickname": {
+            "type": "string"
+          },
+          "avatar_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Private, versioned thumbnail of the current user."
           }
         },
         "required": [
@@ -7838,6 +8047,10 @@
             "format": "password",
             "writeOnly": true,
             "description": "New passwords require 8 to 1024 UTF-8 bytes."
+          },
+          "client_name": {
+            "type": "string",
+            "maxLength": 120
           }
         },
         "required": [
@@ -7861,6 +8074,10 @@
           },
           "invite": {
             "type": "string"
+          },
+          "client_name": {
+            "type": "string",
+            "maxLength": 120
           }
         },
         "required": [
@@ -7991,6 +8208,11 @@
           },
           "locale": {
             "type": "string"
+          },
+          "nickname": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "additionalProperties": false
@@ -8005,11 +8227,19 @@
             "type": "integer",
             "format": "int64",
             "description": "Unix time in seconds."
+          },
+          "name": {
+            "type": "string"
+          },
+          "current": {
+            "type": "boolean"
           }
         },
         "required": [
           "id",
-          "expires_at"
+          "expires_at",
+          "name",
+          "current"
         ]
       },
       "InviteInput": {
@@ -8419,6 +8649,11 @@
             "minLength": 1,
             "maxLength": 160
           },
+          "author_id": {
+            "type": "string",
+            "readOnly": true,
+            "description": "Account that owns this annotation, assigned by the server."
+          },
           "seq": {
             "type": "integer",
             "minimum": 0
@@ -8501,6 +8736,7 @@
           "doc_id",
           "type",
           "quote",
+          "author_id",
           "note",
           "color",
           "locator_start",
@@ -8864,6 +9100,11 @@
           "coverage": {
             "type": "string"
           },
+          "owned": {
+            "type": "boolean",
+            "readOnly": true,
+            "description": "Whether the signed-in account uploaded this font."
+          },
           "shared": {
             "type": "boolean"
           }
@@ -8877,6 +9118,7 @@
           "mime",
           "size",
           "coverage",
+          "owned",
           "shared"
         ]
       },
@@ -9441,7 +9683,7 @@
           "path": {
             "type": "string",
             "maxLength": 3000,
-            "description": "Same-origin /reader, /import or /transfer path, optionally with a query or fragment."
+            "description": "Same-origin reader, import or transfer destination, or exactly /settings#account."
           }
         },
         "required": [
@@ -10750,6 +10992,25 @@
         },
         "required": [
           "doc_ids"
+        ]
+      },
+      "PasswordChange": {
+        "type": "object",
+        "properties": {
+          "current_password": {
+            "type": "string",
+            "format": "password",
+            "writeOnly": true
+          },
+          "new_password": {
+            "type": "string",
+            "format": "password",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "current_password",
+          "new_password"
         ]
       }
     },

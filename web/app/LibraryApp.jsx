@@ -1,17 +1,19 @@
-import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { Button } from '@cloudflare/kumo/components/button';
 import { HardDrivesIcon } from '@phosphor-icons/react/HardDrives';
 import { CaretRightIcon } from '@phosphor-icons/react/CaretRight';
-import { ShieldCheckIcon } from '@phosphor-icons/react/ShieldCheck';
+import { WifiSlashIcon } from '@phosphor-icons/react/WifiSlash';
 import { api, applicationPaths, preferredLanguage, returnPath } from './api.js';
 import Access, { Brand } from './Access.jsx';
+import ProfileMenu from './ProfileMenu.jsx';
 import shelfIcon from '../../client/web/assets/shelf.png';
 import notesIcon from '../../client/web/assets/notes.png';
 import statsIcon from '../../client/web/assets/stats.png';
 import settingsIcon from '../../client/web/assets/settings.png';
 import transferIcon from '../../client/web/assets/transfer.png';
+import adminIcon from './art/admin.svg';
 import { signOut as clearOffline, rememberSession } from '../assets/offline.js';
 import '@cloudflare/kumo/styles/standalone';
 import './shell.css';
@@ -34,6 +36,8 @@ function LibraryApp() {
   const [lang, setLanguage] = useState(preferredLanguage);
   const [appearance, setAppearanceValue] = useState(() => localStorage.getItem('lampbean.appearance') || 'system');
   const [session, setSession] = useState(null);
+  const activeSession = useRef(null);
+  useLayoutEffect(() => { activeSession.current = session; }, [session]);
   const [failed, setFailed] = useState(false);
   const [offline, setOffline] = useState(!navigator.onLine);
   const [revision, setRevision] = useState(0);
@@ -61,7 +65,7 @@ function LibraryApp() {
   useEffect(() => {
     const online = () => { setOffline(false); setRevision(n => n + 1); };
     const disconnected = () => setOffline(true);
-    const expire = () => { void clearOffline().catch(() => {}); setSession(last => last ? { ...last, user: null } : last); };
+    const expire = () => { activeSession.current = null; void clearOffline().catch(() => {}); setSession(last => last ? { ...last, user: null } : last); };
     const message = event => { if (event.data?.type === 'signed-out') expire(); };
     const storage = event => {
       if (event.key === 'lampbean.session-event') setRevision(n => n + 1);
@@ -93,26 +97,36 @@ function LibraryApp() {
   const navigate = useCallback((path, options) => {
     const safe = returnPath(path);
     if (applicationPaths.includes(new URL(safe, window.location.origin).pathname)) route(safe, options);
+    else if (options?.replace) window.location.replace(safe);
     else window.location.assign(safe);
   }, [route]);
-  const refreshUser = useCallback(async () => {
-    const user = await api('/me');
-    setSession(last => ({ ...last, user }));
+  const publicRoute = ['/login', '/setup', '/join'].includes(location.pathname);
+  const afterSignIn = session?.user && publicRoute ? returnPath(new URLSearchParams(location.search).get('next')) : null;
+  useEffect(() => {
+    if (afterSignIn !== null) navigate(afterSignIn, {replace: true});
+  }, [afterSignIn, navigate]);
+  const refreshUser = useCallback(async updated => {
+    const user = updated || await api('/me');
+    const active = activeSession.current;
+    if (active?.user?.id === user.id) {
+      setSession(last => last?.user?.id === user.id ? { ...last, user } : last);
+      await rememberSession(active.status, user).catch(() => {});
+    }
     return user;
   }, []);
   async function signOut() {
     await api('/auth/logout', { method: 'POST' });
+    activeSession.current = null;
     await clearOffline().catch(() => {});
     setSession(old => ({ ...old, user: null }));
     localStorage.setItem('lampbean.session-event', String(Date.now()));
     route('/login', { replace: true });
   }
-  async function signedIn(user, next) {
+  async function signedIn(user) {
     const status = { ...session.status, registered: true };
     await rememberSession(status, user).catch(() => {});
     setSession({ status, user });
     localStorage.setItem('lampbean.session-event', String(Date.now()));
-    navigate(next, {replace: true});
   }
 
   const waiting = <p className="shell-status" role="status">{t('正在打开书库…', 'Opening library…')}</p>;
@@ -120,7 +134,7 @@ function LibraryApp() {
     <Button onClick={() => { setFailed(false); setRevision(n => n + 1); }}>{t('重新连接', 'Reconnect')}</Button></main>;
   if (!session) return waiting;
   const { status, user } = session;
-  const path = location.pathname, publicRoute = ['/login', '/setup', '/join'].includes(path);
+  const path = location.pathname;
   if (!user) {
     const first = status.mode === 'server' && !status.registered;
     const destination = first ? '/setup' : '/login';
@@ -130,11 +144,10 @@ function LibraryApp() {
     }
     return <Access key={path} t={t} lang={lang} setLang={setLang} mode={path.slice(1)} local={status.mode === 'local'} onSuccess={signedIn} />;
   }
-  if (publicRoute) return <Navigate replace to="/" />;
+  if (publicRoute) return waiting;
   const admin = status.mode === 'server' && user.role === 'admin';
   const localeLink = path => path + '?' + new URLSearchParams({ lang });
   const props = { api, user, status, t, lang, navigate, refreshUser, appearance, setAppearance, setLang, signOut, offline };
-  const connection = status.mode === 'local' ? t('本机书库','Device library') : t('服务端书库','Server library');
   return <div className="library-layout">
     <a href="#content" className="skip-content">{t('跳到内容','Skip to content')}</a>
     <aside className="library-sidebar">
@@ -142,23 +155,27 @@ function LibraryApp() {
       <nav className="library-nav" aria-label={t('书库导航','Library navigation')}>
         {navigation.map(([href, zh, en, icon]) => {
           const children = <><img src={icon} alt="" /><span>{t(zh,en)}</span></>;
-          return href === '/transfer' ? <a key={href} href={localeLink(href)}>{children}</a> : <NavLink key={href} end to={href}>{children}</NavLink>;
+          return href === '/transfer' ? <a key={href} href={localeLink(href)}>{children}</a> : <NavLink key={href} end to={href}
+            data-parent-current={href === '/settings' && path === '/admin' || undefined}>{children}</NavLink>;
         })}
-        {admin && <NavLink className="admin-link" to="/admin"><ShieldCheckIcon size={22}/><span>{t('管理','Administration')}</span></NavLink>}
+        {admin && <NavLink className="admin-link" to="/admin"><img src={adminIcon} alt=""/><span>{t('管理','Administration')}</span></NavLink>}
       </nav>
-      <Link className="connection-link" to="/settings#connection"><HardDrivesIcon size={22}/><span><strong>{connection}</strong><small>{offline ? t('离线','Offline') : user.name}</small></span><CaretRightIcon size={14}/></Link>
+      {status.mode === 'local' && <Link className="connection-link" to="/settings#connection"><HardDrivesIcon size={22} aria-hidden="true"/><span>
+        <strong>{t('本机书库','Device library')}</strong><small>{offline ? t('离线','Offline') : t('已连接','Connected')}</small>
+      </span><CaretRightIcon size={14} aria-hidden="true"/></Link>}
     </aside>
+    <header className="library-topbar"><ProfileMenu key={user.id} {...props}/></header>
     <main className="library-content" id="content" tabIndex={-1}>
-      {offline && <div className="offline-banner" role="status">{t('正在浏览已缓存的书库。','Viewing your cached library.')}</div>}
+      {offline && <div className="offline-banner" role="status"><WifiSlashIcon size={18} aria-hidden="true"/>{t('正在浏览已缓存的书库。','Viewing your cached library.')}</div>}
       <Suspense fallback={waiting}><Routes>
         <Route path="/" element={<Shelf key={user.id} {...props}/>}/>
         <Route path="/notes" element={<Notebook {...props}/>}/>
         <Route path="/stats" element={<Statistics {...props}/>}/>
-        <Route path="/settings" element={<Settings {...props}/>}/>
+        <Route path="/settings" element={<Settings {...props} adminLink={admin &&
+          <Link className="settings-admin-link" to="/admin"><img src={adminIcon} alt=""/>{t('管理成员','Manage members')}</Link>}/>}/>
         <Route path="/admin" element={admin ? <Admin {...props}/> : <Navigate replace to="/"/>}/>
         <Route path="*" element={<Navigate replace to="/"/>}/>
       </Routes></Suspense>
-      {admin && path === '/settings' && <Link className="mobile-admin" to="/admin"><ShieldCheckIcon size={18}/>{t('管理书库成员','Manage library members')}</Link>}
     </main>
   </div>;
 }

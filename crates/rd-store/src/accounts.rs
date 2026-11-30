@@ -115,6 +115,7 @@ async fn create_first_admin(tx: &Tx, username: String, hash: String) -> Result<u
 
 pub(super) async fn register(
     State(store): State<Store>,
+    headers: axum::http::HeaderMap,
     Body(input): Body<Credentials>,
 ) -> Result<Response> {
     if store.mode() != Mode::Server {
@@ -149,7 +150,8 @@ pub(super) async fn register(
         };
         password_account(username, hash, role).insert(&tx).await?
     };
-    let token = auth::mint(&tx, &account.id).await?;
+    let label = crate::client_sessions::label(input.client_name.as_deref(), &headers)?;
+    let token = auth::mint(&tx, &account.id, label).await?;
     tx.commit().await?;
     Ok(auth::signed_in(token, account.into()))
 }
@@ -203,6 +205,7 @@ pub(super) async fn set_registration(
 #[serde(deny_unknown_fields)]
 pub(super) struct AccountInput {
     name: Option<String>,
+    nickname: Option<String>,
     password: Option<String>,
     role: Option<String>,
     quota_bytes: Option<i64>,
@@ -213,6 +216,9 @@ pub(super) struct AccountInput {
 
 impl AccountInput {
     fn apply(self, row: &mut users::ActiveModel) -> Result<()> {
+        if let Some(value) = self.nickname {
+            row.nickname = Set(Some(name(&value)?.to_owned()));
+        }
         if let Some(value) = self.name {
             row.name = Set(name(&value)?.to_owned());
         }

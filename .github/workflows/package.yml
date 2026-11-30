@@ -53,6 +53,7 @@ jobs:
           nsh check client/web
           nsh test client/web/App.test.tsx
           nsh test client/web/Folders.test.tsx
+          nsh test client/web/src/LibraryPreferences.test.tsx
       - name: Archive generated assets
         run: tar -czf "$RUNNER_TEMP/web.tar.gz" client/dist-web web/assets/pdf web/assets/fluent.js web/assets/app
       - uses: actions/upload-artifact@v4

@@ -17,15 +17,19 @@ export interface Schemas {
     tz: string;
     locale: string;
     disabled: boolean;
+    nickname?: string;
+    avatar_url?: string | null;
   };
   Login: {
     name: string;
     password: string;
+    client_name?: string;
   };
   Registration: {
     name: string;
     password: string;
     invite?: string;
+    client_name?: string;
   };
   SignedIn: {
     user: Schemas["User"];
@@ -58,10 +62,13 @@ export interface Schemas {
   ProfileUpdate: {
     tz?: string;
     locale?: string;
+    nickname?: string;
   };
   SessionInfo: {
     id: string;
     expires_at: number;
+    name: string;
+    current: boolean;
   };
   InviteInput: {
     role?: "admin" | "member";
@@ -143,6 +150,7 @@ export interface Schemas {
   };
   Annotation: {
     id: string;
+    author_id: string;
     seq: number;
     doc_id: string;
     type: "highlight" | "note" | "bookmark";
@@ -236,6 +244,7 @@ export interface Schemas {
     mime: string;
     size: number;
     coverage: string;
+    owned: boolean;
     shared: boolean;
   };
   FontSharing: {
@@ -598,6 +607,10 @@ export interface Schemas {
   };
   TrashSelection: {
     doc_ids: Array<string>;
+  };
+  PasswordChange: {
+    current_password: string;
+    new_password: string;
   };
 }
 
@@ -2243,6 +2256,47 @@ export interface Operations {
       "503": string;
     };
   };
+  changePassword: {
+    body: Schemas["PasswordChange"];
+    responses: {
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "500": Schemas["ApiError"] | string;
+      "400": Schemas["ApiError"] | string;
+      "204": void;
+    };
+  };
+  getAvatar: {
+    query?: {
+      v?: string;
+    };
+    responses: {
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "500": Schemas["ApiError"] | string;
+      "200": Uint8Array;
+      "404": Schemas["ApiError"] | string;
+    };
+  };
+  putAvatar: {
+    body: Uint8Array;
+    responses: {
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "500": Schemas["ApiError"] | string;
+      "400": Schemas["ApiError"] | string;
+      "413": Schemas["ApiError"] | string;
+      "200": Schemas["User"];
+    };
+  };
+  removeAvatar: {
+    responses: {
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "500": Schemas["ApiError"] | string;
+      "200": Schemas["User"];
+    };
+  };
 }
 
 export interface Paths {
@@ -2582,6 +2636,14 @@ export interface Paths {
   "/index.html": {
     get: Operations["openLibraryIndex"];
   };
+  "/api/v1/me/password": {
+    post: Operations["changePassword"];
+  };
+  "/api/v1/me/avatar": {
+    get: Operations["getAvatar"];
+    put: Operations["putAvatar"];
+    delete: Operations["removeAvatar"];
+  };
 }
 
 export type EndpointPath = keyof Paths;
@@ -2600,7 +2662,7 @@ export const endpoints = {
   logout: { method: "POST", path: "/api/v1/auth/logout", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
   /** Read your profile */
   getMe: { method: "GET", path: "/api/v1/me", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"], ["ReadKey"]] },
-  /** Update your IANA time zone or locale */
+  /** Update your nickname, IANA time zone or locale */
   updateMe: { method: "PATCH", path: "/api/v1/me", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
   /** List your unexpired sessions */
   listSessions: { method: "GET", path: "/api/v1/auth/sessions", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
@@ -2852,4 +2914,12 @@ export const endpoints = {
   openAdmin: { method: "GET", path: "/admin", servers: ["/"], security: [] },
   /** Open the browser library entry page */
   openLibraryIndex: { method: "GET", path: "/index.html", servers: ["/"], security: [] },
+  /** Verify your current password, set a new one and revoke other client logins */
+  changePassword: { method: "POST", path: "/api/v1/me/password", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]], mode: "server" },
+  /** Read your current profile image */
+  getAvatar: { method: "GET", path: "/api/v1/me/avatar", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
+  /** Replace your profile image with a cropped thumbnail (2 MiB upload limit) */
+  putAvatar: { method: "PUT", path: "/api/v1/me/avatar", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
+  /** Remove your profile image */
+  removeAvatar: { method: "DELETE", path: "/api/v1/me/avatar", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
 } as const;

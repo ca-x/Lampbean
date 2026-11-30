@@ -23,7 +23,7 @@ Native phones keep bottom navigation in both orientations. On a short landscape 
 
 ## Build
 
-Run commands from the repository root. The native app uses **NSH 0.7.2** and its matching platform components. Lampbean's app version is **0.2.0**, build **2**. Use Node 22 and a Rust toolchain supporting edition 2024. Set `NSH=/path/to/nsh` when the CLI is outside PATH.
+Run commands from the repository root. The native app uses **NSH 0.7.2** and its matching platform components. Lampbean's app version is **0.3.0**, build **3**. Use Node 22 and a Rust toolchain supporting edition 2024. Set `NSH=/path/to/nsh` when the CLI is outside PATH.
 
 Build the hosted browser UI, reader and NSH companion assets before building the server on a fresh checkout.
 
@@ -52,7 +52,7 @@ client/scripts/package.sh linux
 client/.nsh/out/linux/Lampbean/Lampbean
 ```
 
-The Linux archive is `dist/Lampbean-0.2.0-linux-x86_64.tar.gz` relative to this README. On x86_64 Arch Linux, the script also builds `dist/lampbean-0.2.0-1-x86_64.pkg.tar.zst` with makepkg. Install it using `sudo pacman -U client/dist/lampbean-0.2.0-1-x86_64.pkg.tar.zst` from the repository root. The package installs the desktop entry, icon and launcher.
+The Linux archive is `dist/Lampbean-0.3.0-linux-x86_64.tar.gz` relative to this README. On x86_64 Arch Linux, the script also builds `dist/lampbean-0.3.0-1-x86_64.pkg.tar.zst` with makepkg. Install it using `sudo pacman -U client/dist/lampbean-0.3.0-1-x86_64.pkg.tar.zst` from the repository root. The package installs the desktop entry, icon and launcher.
 
 ### Android
 
@@ -63,7 +63,7 @@ export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
 rustup target add aarch64-linux-android x86_64-linux-android
 nsh component add android
 client/scripts/package.sh android
-adb install -r client/dist/Lampbean-0.2.0-android-arm64-v8a-x86_64.apk
+adb install -r client/dist/Lampbean-0.3.0-android-arm64-v8a-x86_64.apk
 ```
 
 The default package contains both ABIs. For custom signing pass `--abi arm64-v8a,x86_64 --keystore FILE --key-alias ALIAS` and supply `NSH_KEYSTORE_PASSWORD` through the environment. NSH uses the Android debug key when no release key is supplied. The APK targets API 36, with API 26 as its minimum.

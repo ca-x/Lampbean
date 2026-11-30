@@ -1,5 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '@cloudflare/kumo/components/button';
+import { useDraggable } from '@dnd-kit/core';
+import { useDrag } from 'react-aria-components/useDrag';
 import { CaretRightIcon, CheckIcon, DotsThreeIcon } from '@phosphor-icons/react';
 import { columns, readerPath } from '../../../client/web/src/model.ts';
 import oak from '../../../client/web/assets/shelf-oak.png';
@@ -7,6 +9,7 @@ import walnut from '../../../client/web/assets/shelf-walnut.png';
 import metal from '../../../client/web/assets/shelf-metal.png';
 import glass from '../../../client/web/assets/shelf-glass.png';
 import enamel from '../../../client/web/assets/shelf-enamel.png';
+import { maxSelection, shelfBookType } from './catalog.js';
 
 export const finishes = { oak, walnut, metal, glass, enamel };
 
@@ -20,13 +23,29 @@ export function BookCover({ book }) {
   </span>;
 }
 
-function BookAction({ book, lang, t, choosing, selected, toggle, hold, remember, children }) {
+function BookAction({ book, lang, t, choosing, selected, selection, toggle, hold, remember, placement, children }) {
   const timer = useRef(0), start = useRef(null), held = useRef(false);
   const cancel = () => { clearTimeout(timer.current); start.current = null; };
   useEffect(() => cancel, []);
+  const ids = selected ? selection : [book.id];
+  const disabled = placement.locked || ids.length > maxSelection;
+  const touch = useDraggable({
+    id:book.id, disabled,
+    data:{ book, ids, lifted:() => { cancel(); held.current = true; } },
+  });
+  const { dragProps, isDragging } = useDrag({
+    isDisabled:disabled, hasDragButton:!choosing,
+    getItems:() => ids.map(id => ({[shelfBookType]:id})),
+    getAllowedDropOperations:() => ['move', 'copy'],
+    onDragStart:() => { cancel(); placement.carried.current = ids; },
+    onDragEnd:() => { placement.carried.current = []; },
+  });
   function onPointerDown(event) {
     cancel();
     held.current = false;
+    // The touch sensor owns this gesture. Suppress an OS-native drag until the next mouse press.
+    event.currentTarget.draggable = event.pointerType !== 'touch' && !disabled;
+    if (event.pointerType === 'touch') return;
     if (event.button !== 0 || !event.isPrimary || choosing) return;
     start.current = [event.clientX, event.clientY];
     timer.current = setTimeout(() => { held.current = true; hold(book.id); }, 500);
@@ -43,14 +62,16 @@ function BookAction({ book, lang, t, choosing, selected, toggle, hold, remember,
   };
   const label = choosing ? t('选择', 'Select') : t('阅读', 'Read');
   // Keep the same DOM element through a long press so a synthesized click cannot open the book.
-  return <a className="lb-book-action" href={choosing ? undefined : readerPath(book.id, lang)}
+  return <a ref={touch.setNodeRef} className="lb-book-action" href={choosing ? undefined : readerPath(book.id, lang)}
     role={choosing ? 'button' : undefined} tabIndex={0} aria-pressed={choosing ? selected : undefined}
-    aria-label={label + ' · ' + book.title} data-selected={selected} {...pointerEvents}
+    aria-label={label + ' · ' + book.title} data-selected={selected} data-dragging={touch.isDragging || (isDragging && placement.carried.current.length > 0) || undefined}
+    {...dragProps} {...pointerEvents} {...touch.listeners}
     onKeyDown={event => {
-      if (choosing && (event.key === ' ' || event.key === 'Enter')) { event.preventDefault(); toggle(book.id); }
+      if (choosing && event.key === ' ') { event.preventDefault(); toggle(book.id); }
     }}
     onClick={event => {
       if (held.current) { event.preventDefault(); held.current = false; return; }
+      // A click also selects for touch readers. React Aria handles keyboard pickup with Enter.
       if (choosing) { event.preventDefault(); toggle(book.id); } else remember(book.id);
     }}>
     {children}
@@ -86,9 +107,9 @@ export default function BookDisplay({ books, layout, material, recent, onDetails
     resize.observe(el);
     return () => resize.disconnect();
   }, []);
-  const { t } = actions;
+  const { t, choosing, toggle } = actions;
   function bookAction(book, children) {
-    return <BookAction key={book.id} book={book} selected={selection.includes(book.id)} {...actions}>{children}</BookAction>;
+    return <BookAction key={book.id} book={book} selected={selection.includes(book.id)} selection={selection} {...actions}>{children}</BookAction>;
   }
   let rows = [];
   for (let i = 0; i < books.length; i += count) rows.push(books.slice(i, i + count));
@@ -98,7 +119,7 @@ export default function BookDisplay({ books, layout, material, recent, onDetails
       {bookAction(book, <><BookCover book={book}/><span className="lb-book-caption">
         <strong>{book.title}</strong><span>{book.authors || t('作者未知', 'Unknown author')}</span></span></>)}
       <span className="lb-list-progress">{progressLabel(book, recent[book.id], t) || book.format.toUpperCase()}</span>
-      <BookInfoButton book={book} t={t} onDetails={onDetails}/>
+      {!choosing && <BookInfoButton book={book} t={t} onDetails={onDetails}/>}
     </li>)}</ul> : rows.map(row => <div className="lb-shelf-row" key={row[0].id}>
       <div className="lb-shelf-plank">
         <div className="lb-shelf-covers">{row.map(book => {
@@ -107,9 +128,11 @@ export default function BookDisplay({ books, layout, material, recent, onDetails
         })}</div>
       </div>
       <div className="lb-shelf-labels">{row.map(book => <Button key={book.id} className="lb-shelf-label"
-        variant="ghost" aria-label={t('书籍详情', 'Book details') + ' · ' + book.title} onClick={() => onDetails(book)}>
+        variant="ghost" aria-pressed={choosing ? selection.includes(book.id) : undefined}
+        aria-label={(choosing ? t('勾选书籍', 'Select book') : t('书籍详情', 'Book details')) + ' · ' + book.title}
+        onClick={() => choosing ? toggle(book.id) : onDetails(book)}>
         <span className="lb-book-caption"><strong>{book.title}</strong>
-          <span className="lb-author-line"><span>{book.authors || t('作者未知', 'Unknown author')}</span><CaretRightIcon aria-hidden="true" size={13}/></span>
+          <span className="lb-author-line"><span>{book.authors || t('作者未知', 'Unknown author')}</span>{!choosing && <CaretRightIcon aria-hidden="true" size={13}/>}</span>
         </span>
       </Button>)}</div>
     </div>)}

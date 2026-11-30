@@ -1,8 +1,8 @@
 {
   "name": "Lampbean",
   "id": "io.github.cax.lampbean",
-  "version": "0.2.0",
-  "build": 2,
+  "version": "0.3.0",
+  "build": 3,
   "appearance": "system",
   "icon": {
     "android": "web/assets/lampbean.png",
@@ -56,6 +56,10 @@
   "dependencies": {
     "lampbean-native": {
       "path": "ext/lampbean-native"
+    },
+    "nsh-extra": {
+      "version": "0.7.2",
+      "features": ["camera"]
     }
   },
   "android": {
@@ -83,10 +87,12 @@
     },
     "infoPlistStrings": {
       "en": {
+        "NSCameraUsageDescription": "Photograph a server connection QR code to fill in its address.",
         "CFBundleDisplayName": "Lampbean",
         "CFBundleName": "Lampbean"
       },
       "zh-Hans": {
+        "NSCameraUsageDescription": "拍摄服务端连接二维码，以填写书库地址。",
         "CFBundleDisplayName": "灯豆阅读",
         "CFBundleName": "灯豆阅读",
         "NSLocalNetworkUsageDescription": "连接你在局域网中选择的灯豆阅读书库。"

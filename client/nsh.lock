@@ -3,9 +3,17 @@
   "packages": [
     {
       "name": "lampbean-native",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "path": "ext/lampbean-native",
       "module": "lampbean-native"
+    },
+    {
+      "name": "nsh-extra",
+      "version": "0.7.2",
+      "source": "crates.io",
+      "checksum": "sha256-9d795100afbb3b9515a2ba98fad9e33e99c5b58b5cb45ca841a83d7bd10983d5",
+      "dir": "nsh-extra/0.7.2",
+      "module": "nsh-extra"
     }
   ]
 }

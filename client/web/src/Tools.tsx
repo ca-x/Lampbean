@@ -31,11 +31,11 @@ export function Fonts() {
     });
   }
   return <View class="gap-3">
-    <Muted>{tr("fontHint")}</Muted>
+    <Row><Action label={tr("uploadFont")} primary onPress={()=>void upload()} disabled={s.working() || s.offline()}/></Row>
+    <If when={!fonts.rows().length}><Muted>{tr(fonts.loading()?"loading":"emptyFonts")}</Muted></If>
     <Each of={fonts.rows()} key={f=>f.id}>{f=><View class="border-b border-border py-2 gap-1">
-      <Text class="font-medium text-foreground">{f().family}</Text><Muted>{f().style} · {f().weight} · {Math.ceil(f().size/1024)} KB</Muted>
+      <Text class="font-medium text-foreground">{f().family}</Text><Muted>{f().style} · {f().weight} · {Math.ceil(f().size/1024)} KB{f().shared?" · "+tr("sharedFont"):""}</Muted>
     </View>}</Each>
-    <Row><Action label={tr("uploadFont")} onPress={()=>void upload()} disabled={s.working()}/></Row>
   </View>;
 }
 export function Jobs() {
@@ -104,9 +104,10 @@ export function Devices() {
     <Text class="font-semibold text-foreground">{tr("sessions")}</Text><Muted>{tr("devicesHint")}</Muted>
     <Each of={sessions.rows()} key={d=>d.id}>{d=><View class="gap-2 border-t border-border py-2">
       <View class="flex-row items-center gap-2">
-        <View class="flex-1 gap-1"><Text class="font-medium text-foreground">{tr("sessionId",{id:d().id.slice(0,8)})}</Text>
+        <View class="flex-1 gap-1"><Text class="font-medium text-foreground">{d().name || tr("sessionId",{id:d().id.slice(0,8)})}</Text>
+          <If when={d().current}><Muted>{tr("currentSession")}</Muted></If>
           <Muted>{tr("expires",{date:new Intl.DateTimeFormat(language(),{year:"numeric",month:"short",day:"numeric"}).format(new Date(d().expires_at*1000))})}</Muted></View>
-        <If when={!s.serverLocal() && selected()!==d().id}><Action label={tr("revoke")} onPress={()=>selected.set(d().id)}/></If>
+        <If when={!s.serverLocal() && !d().current && selected()!==d().id}><Action label={tr("revoke")} onPress={()=>selected.set(d().id)}/></If>
       </View>
       <If when={selected()===d().id}><Muted>{tr("revokeHint")}</Muted><Row><Action label={tr("signOutSession")} primary onPress={()=>void revoke(d().id)}/><Action label={tr("cancel")} onPress={()=>selected.set("")}/></Row></If>
     </View>}</Each>

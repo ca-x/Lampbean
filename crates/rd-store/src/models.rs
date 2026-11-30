@@ -7,6 +7,10 @@ use crate::{ApiError, Result};
 pub struct User {
     pub id: String,
     pub name: String,
+    #[serde(default)]
+    pub nickname: String,
+    #[serde(default)]
+    pub avatar_url: Option<String>,
     pub role: String,
     pub quota_bytes: i64,
     pub tz: String,
@@ -156,6 +160,9 @@ pub enum AnnotationKind {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Annotation {
     pub id: String,
+    /// Account that owns the annotation. Recovered from the row key for older libraries.
+    #[serde(default)]
+    pub author_id: String,
     /// Last committed change, suitable as base_seq for an offline edit.
     #[serde(default)]
     pub seq: i64,

@@ -1,39 +1,87 @@
-import React,{useRef,useState} from 'react';
-import {Action,mount} from '../standalone.jsx';
+import React, {useRef, useState} from 'react';
+import {FilesIcon} from '@phosphor-icons/react/Files';
+import {FolderOpenIcon} from '@phosphor-icons/react/FolderOpen';
+import {Action, mount} from '../standalone.jsx';
+import transferIcon from '../../../client/web/assets/transfer.png';
 
-function DropArea({t,title,upload,directories=false,samples}) {
-  const input=useRef(null),folder=useRef(null);
-  const [busy,setBusy]=useState(false),[dragging,setDragging]=useState(false);
-  function picked(e){const files=Array.from(e.target.files);e.target.value='';if(files.length)upload(files);}
-  return <div id="drop" className={'drop'+(dragging?' drag':'')} onDragOver={e=>{e.preventDefault();setDragging(true);}}
-    onDragLeave={()=>setDragging(false)} onDrop={e=>{e.preventDefault();setDragging(false);upload(Array.from(e.dataTransfer.files));}}>
-    <h2>{t(title)}</h2><p className="subtle">{t('formats')}</p>
-    <div className="actions">
-      <Action id="choose" variant="primary" className="primary" onClick={()=>input.current.click()}>{t('upload')}</Action>
-      {directories&&<Action onClick={()=>folder.current.click()}>{t('choose-folder')}</Action>}
-      {samples&&<Action id="samples" disabled={busy} onClick={async()=>{setBusy(true);try{await samples();}finally{setBusy(false);}}}>{t('samples')}</Action>}
+function DropArea({t, title, upload, directories = false, samples}) {
+  const input = useRef(null), folder = useRef(null), dragDepth = useRef(0);
+  const [busy, setBusy] = useState(false), [dragging, setDragging] = useState(false);
+  function picked(event) {
+    const files = Array.from(event.target.files);
+    event.target.value = '';
+    if (files.length) upload(files);
+  }
+  function enter(event) {
+    if (!event.dataTransfer.types.includes('Files')) return;
+    event.preventDefault();
+    dragDepth.current++;
+    setDragging(true);
+  }
+  function leave() {
+    dragDepth.current = Math.max(0, dragDepth.current - 1);
+    if (!dragDepth.current) setDragging(false);
+  }
+  function drop(event) {
+    event.preventDefault();
+    dragDepth.current = 0;
+    setDragging(false);
+    const files = Array.from(event.dataTransfer.files);
+    if (files.length) upload(files);
+  }
+  async function addSamples() {
+    setBusy(true);
+    try { await samples(); }
+    finally { setBusy(false); }
+  }
+  return <div className="utility-intake">
+    <div id="drop" className={'drop' + (dragging ? ' drag' : '')} onDragEnter={enter} onDragLeave={leave}
+      onDragOver={event => {event.preventDefault(); event.dataTransfer.dropEffect = 'copy';}} onDrop={drop}>
+      <img className="drop-mark" src={transferIcon} alt=""/>
+      <h2>{t(title)}</h2><p className="subtle">{t('formats')}</p>
+      <div className="actions">
+        <Action id="choose" variant="primary" className="primary" icon={<FilesIcon size={18}/>} onClick={() => input.current.click()}>{t('upload')}</Action>
+        {directories && <Action variant="secondary" icon={<FolderOpenIcon size={18}/>} onClick={() => folder.current.click()}>{t('choose-folder')}</Action>}
+      </div>
+      <input id="files" ref={input} type="file" multiple hidden onChange={picked}/>
+      {directories && <input ref={folder} type="file" webkitdirectory="" multiple hidden onChange={picked}/>}
     </div>
-    <input id="files" ref={input} type="file" multiple hidden onChange={picked}/>
-    {directories&&<input ref={folder} type="file" webkitdirectory="" multiple hidden onChange={picked}/>}
+    {samples && <Action id="samples" className="utility-samples" disabled={busy} aria-busy={busy} onClick={addSamples}>{t('samples')}</Action>}
   </div>;
 }
-function UtilityForm({fields,label,submit,onError}) {
-  const [busy,setBusy]=useState(false);
-  async function send(e){
-    e.preventDefault();if(busy)return;
-    const values=Object.fromEntries(new FormData(e.currentTarget));setBusy(true);
-    try{await submit(values);}catch(error){onError(error);}finally{setBusy(false);}
+
+function UtilityForm({fields, label, submit, onError}) {
+  const [busy, setBusy] = useState(false);
+  async function send(event) {
+    event.preventDefault();
+    if (busy) return;
+    const values = Object.fromEntries(new FormData(event.currentTarget));
+    setBusy(true);
+    try { await submit(values); }
+    catch (error) { onError(error); }
+    finally { setBusy(false); }
   }
-  return <form className="form" onSubmit={send}>{fields.map(({name,label,options,value,attrs})=><label key={name}>{label}
-    {options?<select name={name} aria-label={label} defaultValue={value}>{options.map(v=><option key={v}>{v}</option>)}</select>:
-      <input name={name} required {...attrs}/>}
+  return <form className="form" onSubmit={send} aria-busy={busy}>
+    {fields.map(({name, label, options, value, attrs}) => <label key={name}>{label}
+      {options ? <select name={name} defaultValue={value} disabled={busy}>{options.map(v => <option key={v}>{v}</option>)}</select> :
+        <input name={name} required {...attrs}/>}
     </label>)}
     <Action type="submit" variant="primary" className="primary" disabled={busy}>{label}</Action>
   </form>;
 }
-const page=location.pathname==='/import'?'import':'transfer';
-import(/* @vite-ignore */ new URL('/assets/'+page+'.js',location.origin).href)
-  .then(module=>module.startUtility({
-    dropArea:(target,props)=>mount(target,<DropArea {...props}/>).unmount,
-    form:(target,props)=>mount(target,<UtilityForm {...props}/>).unmount
+
+const scheme = matchMedia('(prefers-color-scheme: dark)');
+function setAppearance() {
+  const saved = localStorage.getItem('lampbean.appearance');
+  document.body.dataset.appearance = saved === 'dark' || saved === 'light' ? saved : scheme.matches ? 'dark' : 'light';
+}
+setAppearance();
+scheme.addEventListener('change', setAppearance);
+window.addEventListener('storage', event => { if (event.key === 'lampbean.appearance') setAppearance(); });
+
+const page = location.pathname === '/import' ? 'import' : 'transfer';
+import(/* @vite-ignore */ new URL('/assets/' + page + '.js', location.origin).href)
+  .then(module => module.startUtility({
+    dropArea: (target, props) => mount(target, <DropArea {...props}/>).unmount,
+    form: (target, props) => mount(target, <UtilityForm {...props}/>).unmount,
   }));

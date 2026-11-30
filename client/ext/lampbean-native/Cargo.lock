@@ -1857,9 +1857,11 @@ dependencies = [
 
 [[package]]
 name = "lampbean-native"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
+ "image",
  "nsh-core",
+ "quircs",
  "rd-api",
  "reqwest",
  "serde_json",
@@ -2274,6 +2276,17 @@ name = "num-conv"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "521739c6d2bac4aa25192232afe6841231376b2b26d4d9fae5ecf8ca5772e441"
+
+[[package]]
+name = "num-derive"
+version = "0.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ed3955f1a9c7c0c15e092f9c887db08b1fc683305fdf6eb6684f22555355e202"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
 
 [[package]]
 name = "num-integer"
@@ -2741,6 +2754,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "quircs"
+version = "0.10.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d71dee9e56835add6f9c26227e6c690b19eda9414f5affc666c3ec833ba140dc"
+dependencies = [
+ "num-derive",
+ "num-traits",
+ "thiserror",
+]
+
+[[package]]
 name = "quote"
 version = "1.0.47"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2867,7 +2891,7 @@ dependencies = [
 
 [[package]]
 name = "rd-api"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -2910,7 +2934,7 @@ dependencies = [
 
 [[package]]
 name = "rd-format"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "base64 0.22.1",
  "blake3",
@@ -2936,7 +2960,7 @@ dependencies = [
 
 [[package]]
 name = "rd-store"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "argon2",
  "axum",
@@ -2946,6 +2970,7 @@ dependencies = [
  "getrandom 0.3.4",
  "hex",
  "icu_segmenter",
+ "image",
  "sea-orm",
  "serde",
  "serde_json",

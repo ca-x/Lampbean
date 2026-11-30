@@ -1,6 +1,8 @@
 //! SQLite persistence and owner-scoped reader routes. Mount the router under /api/v1.
 mod accounts;
 mod auth;
+mod avatars;
+mod client_sessions;
 mod collections;
 mod devices;
 mod entities;
@@ -81,6 +83,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/005_collections_devices_goals.sql"),
     include_str!("../migrations/006_registration.sql"),
     include_str!("../migrations/007_folders.sql"),
+    include_str!("../migrations/008_profiles_clients.sql"),
 ];
 
 impl Store {

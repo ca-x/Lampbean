@@ -3,7 +3,7 @@ import { Button } from "nsh/base";
 import type { Book, Hit, Sort } from "./model";
 import { matchesReadingState, readingStates, sortedBooks, type ReadingState } from "./model";
 import * as s from "./service";
-import { AddBooksToCategory, Membership, ShelfEditor, shelfBooks } from "./Collections";
+import { AddBooksToCategory, CategoryIndex, Membership, ShelfEditor, shelfBooks } from "./Collections";
 import { createFolderBrowser, FolderChoice, FolderEditor, FolderNavigation, MoveBooks } from "./Folders";
 import { BookContents } from "./BookContents";
 import { BookShelf, Cover, StyleChoice } from "./BookShelf";
@@ -72,12 +72,11 @@ export function Library() {
           </View>
         </If>
         <If when={!s.books().length}><Row><StyleChoice/></Row></If>
-        <If when={folders.rows().length || categories.rows().length}><Row>
+        <If when={folders.rows().length || (categories.rows().length && !s.offline())}><View class="flex-row items-center gap-2 border-t border-border pt-2">
           <If when={folders.rows().length}><FolderChoice browser={folders}/></If>
-          <If when={categories.rows().length && !s.offline()}><Choice label={tr("collections")} value={active()}
-            items={[{value:"",title:tr("allCategories")},...categories.rows().map(c=>({value:c.id,title:c.name+" · "+c.doc_count}))]}
-            change={v=>category.set(v)}/></If>
-        </Row></If>
+          <If when={categories.rows().length && !s.offline()}><CategoryIndex categories={categories.rows()} total={s.books().length}
+            value={active()} change={v=>category.set(v)}/></If>
+        </View></If>
       </View>;
   }
   function EmptyResults() {

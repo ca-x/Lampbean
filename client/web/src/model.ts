@@ -33,6 +33,8 @@ export function locationIndex(locator: Locator): number {
 }
 export interface NativeLibrary {
   open(): Promise<Connection>;
+  cameraAvailable?(): Promise<boolean>;
+  scanOrigin?(camera:boolean): Promise<string | null>;
   beforePage?(origin:string):Promise<void>;
   importPath?(path: string, connection: Connection): Promise<void>;
 }
@@ -41,7 +43,9 @@ export const formats = ["pdf","epub","txt","md","cbz","fb2","png","jpg","jpeg","
 
 export function serverOrigin(value: string): string | null {
   try {
-    const u = new URL(value.trim());
+    const input = value.trim();
+    if (input.length > 2048 || !/^https?:\/\/[^\s\\/?#@]+\/?$/i.test(input) || /[\u0000-\u001f\u007f]/.test(input)) return null;
+    const u = new URL(input);
     if (!["http:", "https:"].includes(u.protocol) || u.username || u.password || u.search || u.hash || u.pathname !== "/") return null;
     return u.origin;
   } catch { return null; }

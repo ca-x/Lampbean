@@ -160,6 +160,7 @@ impl TryFrom<sync_log::Model> for Change {
             && let Some(object) = data.as_object_mut()
         {
             object.insert("seq".into(), Value::from(row.seq));
+            object.insert("author_id".into(), Value::from(row.user_id));
         }
         if entity == Entity::Document
             && let Some(object) = data.as_object_mut()

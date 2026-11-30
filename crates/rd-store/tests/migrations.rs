@@ -68,7 +68,9 @@ async fn upgrade_populated_v1_preserves_ids_indexes_notes_and_connection_setting
         api.get("/search?q=%E7%86%8A%E7%8C%AB", &token).await[0]["doc_id"],
         "d"
     );
-    assert_eq!(api.get("/annotations?q=Kept", &token).await[0]["id"], "n");
+    let notes = api.get("/annotations?q=Kept", &token).await;
+    assert_eq!(notes[0]["id"], "n");
+    assert_eq!(notes[0]["author_id"], user.id);
     let snapshot = api.post("/sync/pull", &token, json!({})).await;
     let changes = snapshot["changes"].as_array().unwrap();
     assert_eq!(changes.len(), 3);
@@ -76,10 +78,10 @@ async fn upgrade_populated_v1_preserves_ids_indexes_notes_and_connection_setting
         changes[0]["data"].get("folder_id"),
         Some(&serde_json::Value::Null)
     );
-    assert_eq!(
-        changes[1]["data"]["seq"],
-        api.get("/docs/d/annotations/n", &token).await["seq"]
-    );
+    let old_note = api.get("/docs/d/annotations/n", &token).await;
+    assert_eq!(old_note["author_id"], user.id);
+    assert_eq!(changes[1]["data"]["seq"], old_note["seq"]);
+    assert_eq!(changes[1]["data"]["author_id"], user.id);
     let again = Store::open(root.path(), Mode::Local).await.unwrap();
     assert_eq!(again.pull("u", 0, 10).await.unwrap().changes.len(), 3);
     let versions: Vec<i64> =
@@ -87,7 +89,7 @@ async fn upgrade_populated_v1_preserves_ids_indexes_notes_and_connection_setting
             .fetch_all(store.pool())
             .await
             .unwrap();
-    assert_eq!(versions, vec![1, 2, 3, 4, 5, 6, 7]);
+    assert_eq!(versions, vec![1, 2, 3, 4, 5, 6, 7, 8]);
 
     // Both APIs use the same pool, also observable through connection-local temp state.
     assert!(std::ptr::eq(

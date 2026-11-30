@@ -41,11 +41,10 @@ export function rememberUser(origin:string, user:User, local:boolean) {
       await Storage.removeItem(key);
       await Storage.removeItem(libraryKey(origin, prior));
     }
-    const {id, name, role, tz, locale, quota_bytes, disabled} = user;
-    const data:Snapshot = {user:{id,name,role,tz,locale,quota_bytes,disabled}, local,
+    const data:Snapshot = {user:cachedUser(user), local,
       books:same?.books ?? [], updated:same?.updated ?? 0, folders:same?.folders};
-    await Storage.setItem(libraryKey(origin, id), JSON.stringify(data));
-    await Storage.setItem(key, id);
+    await Storage.setItem(libraryKey(origin, user.id), JSON.stringify(data));
+    await Storage.setItem(key, user.id);
   });
 }
 export function rememberBooks(origin:string, id:string, books:Book[], updated:number) {
@@ -53,6 +52,17 @@ export function rememberBooks(origin:string, id:string, books:Book[], updated:nu
     if (await Storage.getItem(ownerKey(origin)) !== id) return;
     const old = await read(origin,id);
     if (old) await Storage.setItem(libraryKey(origin,id),JSON.stringify({...old, books, updated}));
+  });
+}
+function cachedUser(user:User):User {
+  const {id,name,role,tz,locale,quota_bytes,disabled} = user;
+  return {id,name,role,tz,locale,quota_bytes,disabled,nickname:user.nickname ?? name,avatar_url:user.avatar_url ?? null};
+}
+export function rememberProfile(origin:string, user:User) {
+  return ordered(async () => {
+    if (await Storage.getItem(ownerKey(origin)) !== user.id) return;
+    const old = await read(origin, user.id);
+    if (old) await Storage.setItem(libraryKey(origin, user.id), JSON.stringify({...old, user:cachedUser(user)}));
   });
 }
 export function forget(origin:string, explicit = false) {

@@ -1,14 +1,17 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, LinkButton } from '@cloudflare/kumo/components/button';
 import { DropdownMenu } from '@cloudflare/kumo/components/dropdown';
 import { Empty } from '@cloudflare/kumo/components/empty';
 import { Input } from '@cloudflare/kumo/components/input';
 import { Select } from '@cloudflare/kumo/components/select';
-import { BooksIcon, CaretRightIcon, CheckSquareOffsetIcon, FolderIcon, FunnelIcon, ListIcon, MagnifyingGlassIcon, PlusIcon } from '@phosphor-icons/react';
+import { I18nProvider } from 'react-aria-components/I18nProvider';
+import { BooksIcon, CaretRightIcon, CheckIcon, CheckSquareOffsetIcon, FunnelIcon, ListIcon, MagnifyingGlassIcon, PlusIcon } from '@phosphor-icons/react';
 import { materials, matchesReadingState, readerPath, sortedBooks } from '../../../client/web/src/model.ts';
 import BookDisplay, { finishes, progressLabel } from './BookDisplay.jsx';
 import CatalogDialogs from './CatalogDialogs.jsx';
-import { folderChoices, folderTrail, requestOptions, useResource } from './catalog.js';
+import { Organizer, ShelfIndex } from './ShelfIndex.jsx';
+import ShelfTouch from './ShelfTouch.jsx';
+import { folderChoices, maxSelection, requestOptions, useResource } from './catalog.js';
 import './shelf.css';
 
 const all = 'all';
@@ -70,6 +73,7 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
   const [panel, setPanel] = useState(null), [error, setError] = useState(''), [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false), pending = useRef(false);
   const [dragged, setDragged] = useState(false), enterCount = useRef(0);
+  const carried = useRef([]);
   const [connected, setConnected] = useState(navigator.onLine);
   const search = useRef(null);
   const offline = cachedMode || !connected;
@@ -115,15 +119,17 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
   const lead = !query && !choosing && sortedBooks(source.filter(b => matchesReadingState(b, 'inProgress', recent[b.id])), '', 'recent', recent, lang)[0];
   const SORTS = { recent:t('最近阅读', 'Recently read'), added:t('添加时间', 'Date added'), title:t('书名', 'Title'), progress:t('阅读进度', 'Reading progress') };
   const STATES = { allStates:t('全部状态', 'All reading states'), inProgress:t('正在读', 'Reading'), halfway:t('已读过半', 'Past halfway'), unread:t('未开始', 'Unread'), finished:t('已读完', 'Finished') };
-  const fChoices = folderChoices(folders, t);
-  const bookIds = new Set(books.map(book => book.id));
-  const selected = selection.filter(id => bookIds.has(id));
-  const filterCount = Number(currentFolder !== all) + Number(!!currentCategory) + Number(reading !== 'allStates') + Number(searchInside);
+  const fChoices = useMemo(() => folderChoices(folders, t), [folders, t]);
+  const shownIds = new Set(shown.map(book => book.id));
+  const selected = selection.filter(id => shownIds.has(id));
+  const filterCount = Number(currentFolder !== all) + Number(reading !== 'allStates') + Number(searchInside);
   const activeFolder = folders.find(f => f.id === currentFolder);
-  const childFolders = folders.filter(f => f.parent_id === (activeFolder?.id || null));
   const close = () => setPanel(null);
-  function finishSelection() { setSelection([]); setChoosing(false); close(); }
-  function hold(id) { if (!offline) { setChoosing(true); setSelection(ids => ids.includes(id) ? ids : [...ids, id]); } }
+  function finishSelection() { carried.current = []; setSelection([]); setChoosing(false); close(); }
+  function organize(ids = []) {
+    if (offline) return;
+    setChoosing(true); setSelection(ids); setFullText(false); setFilters(false); setNotice(''); setError(''); close();
+  }
   function toggle(id) { setSelection(ids => ids.includes(id) ? ids.filter(existing => existing !== id) : [...ids, id]); }
   const reload = () => setRevision(n => n + 1);
   async function mutate(path, method, body) {
@@ -139,7 +145,8 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
     finally { pending.current = false; setBusy(false); reload(); }
   }
   function drop(event) {
-    event.preventDefault(); enterCount.current = 0; setDragged(false);
+    if (!event.dataTransfer.types.includes('Files')) return;
+    event.preventDefault(); event.stopPropagation(); enterCount.current = 0; setDragged(false);
     const files = Array.from(event.dataTransfer.files);
     if (offline || !files.length) return;
     action(async () => {
@@ -151,24 +158,52 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
   }
   function clearFilters() { setReading('allStates'); setFolder(all); setCategory(all); setFullText(false); setQuery(''); }
   const bookCount = count => t(count + ' 本书', count + (count === 1 ? ' book' : ' books'));
-  return <section className="lb-library" onDragEnter={event => {
+  function place(target, ids) {
+    if (pending.current || offline) return;
+    const accepted = ids.filter(id => shownIds.has(id));
+    if (!accepted.length) {
+      document.querySelector('.lb-book-action')?.focus();
+      return;
+    }
+    if (accepted.length > maxSelection) { setError(t('每次最多整理 256 本书', 'Select up to 256 books at a time.')); return; }
+    const count = bookCount(accepted.length);
+    action(async () => {
+      if (target.kind === 'folder') {
+        await api('/folders/books', requestOptions('PUT', { doc_ids:accepted, folder_id:target.id === 'root' ? null : target.id }));
+        setNotice(t(count + '已移至「' + target.name + '」', 'Moved ' + count + ' to “' + target.name + '”.'));
+      } else {
+        await api('/collections/' + encodeURIComponent(target.id) + '/docs', requestOptions('POST', { doc_ids:accepted }));
+        setNotice(t(count + '已归入「' + target.name + '」', count + (accepted.length === 1 ? ' is' : ' are') + ' in “' + target.name + '”.'));
+      }
+    });
+  }
+  const placement = { selected, carried, place, offline, locked:offline || busy };
+  const create = kind => setPanel({ mode:'create', kind });
+  const feedback = <>
+    {notice && <p className="lb-saved" role="status"><CheckIcon size={16}/>{notice}</p>}
+    {error && <p className="lb-shelf-error" role="alert">{error}</p>}
+  </>;
+  const loadError = library.error || folderData.error || categoryData.error || members.error;
+  return <I18nProvider locale={lang}><ShelfTouch {...{ choosing, organize, placement, t }}><section className="lb-library" onDragEnterCapture={event => {
     if (!offline && event.dataTransfer.types.includes('Files')) { event.preventDefault(); enterCount.current++; setDragged(true); }
-  }} onDragOver={event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); }}
-    onDragLeave={() => { if (--enterCount.current <= 0) { enterCount.current = 0; setDragged(false); } }}
-    onDrop={drop}>
+  }} onDragOverCapture={event => { if (event.dataTransfer.types.includes('Files')) { event.preventDefault(); event.stopPropagation(); event.dataTransfer.dropEffect = offline ? 'none' : 'copy'; } }}
+    onDragLeaveCapture={event => { if (event.dataTransfer.types.includes('Files') && --enterCount.current <= 0) { enterCount.current = 0; setDragged(false); } }}
+    onDropCapture={drop}>
     <header className="lb-shelf-heading">
-      <div><h1>{t('我的书架', 'Bookshelf')}</h1>{library.data && <p>{bookCount(books.length)}</p>}</div>
+      <div><h1>{choosing ? t('整理书架', 'Organize shelf') : t('我的书架', 'Bookshelf')}</h1>{library.data && <p>{choosing
+        ? [activeFolder?.name, currentCategory?.name, bookCount(shown.length)].filter(Boolean).join(' · ') : bookCount(books.length)}</p>}</div>
       <div className="lb-heading-actions">
-        <Button variant="ghost" disabled={offline} onClick={() => setPanel({ mode:'organize' })} icon={<CheckSquareOffsetIcon size={18}/>}>{t('整理', 'Organize')}</Button>
-        {!offline && <LinkButton variant="primary" href={'/import?lang=' + encodeURIComponent(lang)} icon={<PlusIcon size={18}/>} >{t('导入书籍', 'Import books')}</LinkButton>}
+        <Button variant={choosing ? 'primary' : 'ghost'} disabled={offline && !choosing} onClick={() => choosing ? finishSelection() : organize()}
+          icon={choosing ? <CheckIcon size={17}/> : <CheckSquareOffsetIcon size={18}/>}>{choosing ? t('完成', 'Done') : t('整理', 'Organize')}</Button>
+        {!offline && !choosing && <LinkButton variant="primary" href={'/import?lang=' + encodeURIComponent(lang)} icon={<PlusIcon size={18}/>} >{t('导入书籍', 'Import books')}</LinkButton>}
       </div>
     </header>
     {dragged && <div className="lb-drop-message" role="status">{t('松开以导入书籍', 'Drop to import books')}</div>}
-    {notice && <p className="lb-muted" role="status">{notice}</p>}
-    {(error || library.error) && <p className="lb-shelf-error" role="alert">{error || library.error.message}
-      <Button variant="ghost" onClick={() => { setError(''); reload(); }}>{t('重试', 'Retry')}</Button></p>}
+    {!choosing && feedback}
+    {loadError && <p className="lb-shelf-error" role="alert">{loadError.message}
+      <Button variant="ghost" onClick={reload}>{t('重试', 'Retry')}</Button></p>}
     {!library.data && !library.error && <p className="lb-muted" role="status">{t('正在打开书架…', 'Opening bookshelf…')}</p>}
-    {!!books.length && <>
+    {!!books.length && !choosing && <>
       <div className="lb-shelf-toolbar">
         <div className="lb-shelf-search"><MagnifyingGlassIcon aria-hidden="true" size={18}/>
           <Input id="shelf-search" type="search" ref={search} aria-label={t('搜索书架', 'Search bookshelf')}
@@ -184,23 +219,17 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
         <Select label={t('阅读状态', 'Reading state')} value={reading} onValueChange={setReading} items={STATES}/>
         {!!folders.length && <Select label={t('文件夹', 'Folder')} value={currentFolder} onValueChange={setFolder}
           items={[{ value:all, label:t('所有文件夹', 'All folders') }, ...fChoices]} />}
-        {!!categories.length && <Select label={t('分类', 'Category')} value={currentCategory?.id || all} onValueChange={setCategory}
-          items={[{ value:all, label:t('所有分类', 'All categories') }, ...categories.map(c => ({ value:c.id, label:c.name }))]}/>}
         <Select label={t('搜索范围', 'Search in')} value={searchInside ? 'text' : 'titles'} disabled={offline || choosing}
           onValueChange={value => setFullText(value === 'text')} items={{ titles:t('书名和作者', 'Titles and authors'), text:t('书中内容', 'Book text') }}/>
         {filterCount > 0 && <Button variant="ghost" onClick={clearFilters}>{t('清除筛选', 'Clear filters')}</Button>}
       </div>}
     </>}
-    {!!folders.length && !query && !choosing && <div className="lb-folder-nav">
-      {currentFolder !== all && <nav aria-label={t('文件夹路径', 'Folder path')} className="lb-breadcrumbs">
-        <Button variant="ghost" onClick={() => setFolder(all)}>{t('全部书籍', 'All books')}</Button>
-        <CaretRightIcon size={13}/><Button variant="ghost" onClick={() => setFolder('root')}>{t('书架根目录', 'Shelf root')}</Button>
-        {folderTrail(folders, currentFolder).map(f => <React.Fragment key={f.id}><CaretRightIcon size={13}/>
-          <Button variant="ghost" onClick={() => setFolder(f.id)}>{f.name}</Button></React.Fragment>)}
-      </nav>}
-      {!!childFolders.length && <div className="lb-child-folders">{childFolders.map(f => <Button key={f.id} variant="ghost" icon={<FolderIcon weight="duotone" size={18}/>}
-        onClick={() => setFolder(f.id)}>{f.name}</Button>)}</div>}
-    </div>}
+    {choosing ? <Organizer {...{ t, categories, placement, feedback, create }} folderOptions={fChoices} currentFolder={activeFolder}
+      manage={() => setPanel({ mode:'manage' })} remove={() => setPanel({ mode:'delete', ids:selected })}
+      allSelected={!!shown.length && selected.length === shown.length}
+      selectAll={() => setSelection(selected.length === shown.length ? [] : shown.map(b => b.id))}/>
+      : library.data && (!!books.length || !!categories.length || !!folders.length) && <ShelfIndex {...{ t, folders, categories, placement, create }}
+        total={books.length} folder={currentFolder} category={currentCategory} chooseCategory={setCategory} chooseFolder={setFolder}/>}
     {lead && !searchInside && <a className="lb-resume" href={readerPath(lead.id, lang)} onClick={() => remember(lead.id)}>
       <span>{t('继续阅读', 'Continue reading')}</span><strong>{lead.title}</strong><span>{progressLabel(lead, recent[lead.id], t)}</span><CaretRightIcon size={15}/></a>}
     {library.data && (searchInside ? <div className="lb-search-hits">
@@ -209,25 +238,16 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
         : !matches.length ? <Empty size="sm" title={t('没有找到匹配的原文', 'No matching passages')}/>
         : <ul>{matches.map((hit, i) => <li key={hit.doc_id + '-' + i}><a href={readerPath(hit.doc_id, lang, hit.locator)} onClick={() => remember(hit.doc_id)}>
           <strong>{hit.title}</strong><span>{hit.quote}</span></a></li>)}</ul>}
-    </div> : shown.length ? <BookDisplay books={shown} selection={selected} {...{ t, lang, choosing, layout, material, recent, toggle, hold, remember }}
+    </div> : currentCategory && !members.data ? !members.error && <p className="lb-muted" role="status">{t('正在打开分类…', 'Opening category…')}</p>
+      : shown.length ? <BookDisplay books={shown} selection={selected} {...{ t, lang, choosing, layout, material, recent, toggle, remember, placement }} hold={id => organize([id])}
       onDetails={book => setPanel({ mode:'detail', book })}/>
       : !books.length ? <Empty className="lb-shelf-empty" icon={<img src="/logo.png" width="96" height="96" alt=""/>}
         title={t('书架还是空的', 'Your bookshelf is empty')} description={t('导入一本自己的书，或从馆藏样书开始。', 'Import a book of your own or start with the sample collection.')}
         contents={<Button onClick={() => action(() => api('/samples', { method:'POST' }))} disabled={busy || offline}>{t('添加样书', 'Add sample books')}</Button>}/>
       : <Empty className="lb-shelf-empty" size="sm" icon={<BooksIcon size={32}/>} title={t('这里暂时没有书', 'No books here')}
         contents={<Button onClick={clearFilters}>{t('查看全部书籍', 'Show all books')}</Button>}/>)}
-    {members.error && <p className="lb-shelf-error" role="alert">{members.error.message}</p>}
-    {choosing && <div className="lb-selection-bar" role="group" aria-label={t('批量整理', 'Organize selection')}>
-      <strong aria-live="polite">{t('已选 ' + selected.length + ' 本', selected.length + ' selected')}</strong>
-      <Button variant="ghost" onClick={() => setSelection(shown.map(b => b.id))}>{t('全选', 'Select all')}</Button>
-      <Button disabled={!selected.length || selected.length > 256 || offline} onClick={() => setPanel({ mode:'move', ids:selected })}>{t('移动', 'Move')}</Button>
-      {!!categories.length && <Button disabled={!selected.length || selected.length > 256 || offline} onClick={() => setPanel({ mode:'category', ids:selected })}>{t('加入分类', 'Categorize')}</Button>}
-      <Button variant="secondary-destructive" disabled={!selected.length || selected.length > 256 || offline} onClick={() => setPanel({ mode:'delete', ids:selected })}>{t('移除', 'Remove')}</Button>
-      <Button variant="ghost" onClick={finishSelection}>{t('完成', 'Done')}</Button>
-      {selected.length > 256 && <span>{t('每次最多整理 256 本书', 'Select up to 256 books at a time')}</span>}
-    </div>}
     <CatalogDialogs {...{ panel, close, api, lang, t, folders, categories, currentFolder, mutate, revision, remember, offline }}
-      startSelecting={() => { setChoosing(true); setFullText(false); }} hasBooks={!!books.length}
+      organizeBook={id => organize([id])}
       complete={finishSelection} />
-  </section>;
+  </section></ShelfTouch></I18nProvider>;
 }

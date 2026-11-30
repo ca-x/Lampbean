@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
 
+export const shelfBookType = 'application/x-lampbean-book';
+export const maxSelection = 256;
+
 export function useResource(api, path, revision) {
   const [result, setResult] = useState(null);
   useEffect(() => {
@@ -15,7 +18,10 @@ export function useResource(api, path, revision) {
 }
 
 export function folderTrail(folders, id) {
-  const byId = new Map(folders.map(folder => [folder.id, folder]));
+  return ancestry(new Map(folders.map(folder => [folder.id, folder])), id);
+}
+
+function ancestry(byId, id) {
   const trail = [], seen = new Set();
   let folder = byId.get(id);
   while (folder && !seen.has(folder.id)) {
@@ -27,7 +33,8 @@ export function folderTrail(folders, id) {
 }
 
 export function folderChoices(folders, t, exclude) {
-  const paths = folders.map(folder => ({ id:folder.id, trail:folderTrail(folders, folder.id) }));
+  const byId = new Map(folders.map(folder => [folder.id, folder]));
+  const paths = folders.map(folder => ({ id:folder.id, trail:ancestry(byId, folder.id) }));
   const choices = paths.filter(({ trail }) => !exclude || !trail.some(f => f.id === exclude))
     .map(({ id, trail }) => ({ value:id, label:trail.map(f => f.name).join(' / ') }))
     .sort((a, b) => a.label.localeCompare(b.label));

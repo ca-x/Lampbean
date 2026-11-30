@@ -13,6 +13,7 @@ let owner,doc,toc=[],annotations=[],fonts=[],pdf,position=0,paragraph=0,savedRan
 let prefs,device,flushing,offlineFile,loadController,serviceMode;
 let column=0,columns=[],searchTerm='',requestedPosition=0,ready=false;
 let controls, navigation, unmountPanel, sheetOpener, sheetMotion, turnMotion, lastTurn=-Infinity;
+let noteCards;
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const typePresets={
   compact:{size:18,leading:1.5,gap:.65},
@@ -45,7 +46,8 @@ function animateSheet(closing) {
   sheetMotion?.cancel();
   if(!canAnimate()||!dialog.animate)return;
   const raised={opacity:1,transform:'translateY(0)'};
-  const resting={opacity:0,transform:'translateY('+(narrow.matches?'14px':'5px')+')'};
+  const shift=dialog.dataset.panel==='contents'&&!narrow.matches?'translateX(-18px)':'translateY('+(narrow.matches?'14px':'5px')+')';
+  const resting={opacity:0,transform:shift};
   sheetMotion=dialog.animate(closing?[raised,resting]:[resting,raised],{duration:closing?100:150,easing:'cubic-bezier(.23,1,.32,1)'});
   return sheetMotion;
 }
@@ -55,6 +57,7 @@ function closePanel() {
   if(motion)motion.onfinish=()=>dialog.close();else dialog.close();
 }
 function modal(label,opener=document.activeElement) {
+  noteCards?.close();
   $('selection').hidden=true;
   $('panel-title').textContent=t(label);
   $('panel-context').hidden=true;
@@ -89,8 +92,7 @@ function locationText(index) {
 function openContents() {
   const root=modal('contents',$('toc'));
   const entries=toc.length?toc:Array.from({length:doc.pages},(_,index)=>({index,title:t(doc.kind==='fixed'?'page':'section')+' '+(index+1),level:1}));
-  const context=$('panel-context');context.textContent=locationText(position);context.hidden=false;
-  unmountPanel=controls.contents(root,{entries,current:toc.length?chapterAt(position):entries[position],t,
+  unmountPanel=controls.contents(root,{book:doc,entries,locationLabel:locationText(position),current:toc.length?chapterAt(position):entries[position],t,
     choose:entry=>openPosition(doc.kind==='fixed'?{page:entry.index}:{section:entry.index})});
 }
 function locator(index=position,para=paragraph) {
@@ -127,7 +129,8 @@ async function installFont(font) {
 }
 function prefsPanel() {
   const root=modal('appearance',$('settings'));
-  unmountPanel=controls.appearance(root,{t,prefs,presets:typePresets,reflow:doc.kind==='reflow',fonts,narrow:narrow.matches,
+  const fontSettingsURL='/settings?'+new URLSearchParams({book:id,lang})+'#fonts';
+  unmountPanel=controls.appearance(root,{t,prefs,presets:typePresets,reflow:doc.kind==='reflow',fonts,narrow:narrow.matches,fontSettingsURL,
     change(values,commit){
       Object.assign(prefs,values);applyPrefs();updateGuide();
       if(values.theme && article.classList.contains('fixed'))article.className='fixed '+prefs.theme;
@@ -156,7 +159,7 @@ function rangeIn(root,quote,anchor) {
   const r=new Range();r.setStart(first[0],start-first[1]);r.setEnd(last[0],end-last[1]);return r;
 }
 function currentBookmark() {
-  return annotations.find(a=>a.type==='bookmark' && indexOf(a)===position && (doc.kind==='fixed'||(a.locator_start.para||0)===paragraph));
+  return annotations.find(a=>owns(a) && a.type==='bookmark' && indexOf(a)===position && (doc.kind==='fixed'||(a.locator_start.para||0)===paragraph));
 }
 function updateBookmark() {
   const saved=Boolean(currentBookmark()),b=$('bookmark');
@@ -170,7 +173,7 @@ function updateGuide() {
 }
 function wrapMark(range,annotation) {
   const start=range.startContainer,end=range.endContainer,from=range.startOffset,to=range.endOffset;
-  let nodes=[start];
+  let nodes=[start], first=true;
   if(start!==end){
     const walker=document.createTreeWalker(range.commonAncestorContainer,NodeFilter.SHOW_TEXT);
     walker.currentNode=start;let node;
@@ -183,6 +186,15 @@ function wrapMark(range,annotation) {
     const part=left?node.splitText(left):node;
     const mark=el('mark',null,'book-mark'+(annotation.note?' has-note':''));
     mark.dataset.markId=annotation.id;
+    mark.dataset.authorId=annotation.author_id||'';
+    if(annotation.note){
+      if(first){
+        mark.tabIndex=0;mark.setAttribute('role','button');
+        mark.setAttribute('aria-description',t('note-preview-action'));
+        mark.setAttribute('aria-haspopup','dialog');mark.setAttribute('aria-expanded','false');
+      }
+      first=false;
+    }
     mark.style.setProperty('--mark',colors[annotation.color]||colors.yellow);
     part.replaceWith(mark);mark.append(part);
   }
@@ -196,6 +208,7 @@ function paintAnnotations() {
     if(!scope)continue;
     const range=rangeIn(scope,a.quote,a.locator_start?.anchor);if(range)wrapMark(range,a);
   }
+  noteCards?.refresh();
   if(!globalThis.CSS?.highlights||!globalThis.Highlight)return;
   const hits=new Highlight();
   if(searchTerm){
@@ -252,15 +265,60 @@ function cleanSection(html,n) {
   }
   return body;
 }
+const readAsset=path=>readData('asset/'+path,async()=>(await api(path.slice('/api/v1'.length))).blob());
+
+// rd-format's CSS parser has already resolved every font source to a flat,
+// content-addressed resource. Only those generated references need rebasing
+// when the saved stylesheet is opened from a Blob on this device.
+const publicationFont=/url\("([0-9a-f]{64}\.(?:woff2?|ttf|otf))"\)/g;
+function publicationFonts(css) {
+  return new Set(Array.from(css.matchAll(publicationFont),([,name])=>origin+'/resources/'+name));
+}
+async function savePublicationStyle(path) {
+  const entry=key('publication-style/'+path);
+  if(await cached(entry)!==undefined)return;
+  const css=await (await api(path.slice('/api/v1'.length))).text();
+  for(const fontPath of publicationFonts(css)){
+    if(!await cached(key('asset/'+fontPath)))await readAsset(fontPath);
+  }
+  // Publish the offline copy only after all of its font files are on this device.
+  await remember(entry,css);
+}
+async function savedStyleURL(path) {
+  if(linkedBlobs.has(path))return linkedBlobs.get(path);
+  const css=await cached(key('publication-style/'+path));
+  if(css===undefined)return path;
+  for(const fontPath of publicationFonts(css)){
+    if(linkedBlobs.has(fontPath))continue;
+    const data=await cached(key('asset/'+fontPath));
+    if(data)linkedBlobs.set(fontPath,URL.createObjectURL(data));
+  }
+  const local=css.replace(publicationFont,(_,name)=>{
+    const fontPath=origin+'/resources/'+name;
+    return 'url("'+(linkedBlobs.get(fontPath)||fontPath)+'")';
+  });
+  const url=URL.createObjectURL(new Blob([local],{type:'text/css'}));
+  linkedBlobs.set(path,url);
+  return url;
+}
+async function publicationStyles(body,download=false) {
+  for(const link of body.querySelectorAll('link[rel~="stylesheet"][href]')){
+    const path=link.getAttribute('href');
+    if(!path.startsWith(origin+'/resources/'))continue;
+    if(download)await savePublicationStyle(path);
+    else link.href=await savedStyleURL(path);
+  }
+}
 async function sectionAssets(body,attach) {
   const paths=new Set([...body.querySelectorAll('img[src]')].map(img=>img.getAttribute('src')));
   for(const path of paths){
     if(!path.startsWith(origin+'/resources/'))continue;
-    const data=await readData('asset/'+path,async()=>(await api(path.substring('/api/v1'.length))).blob());
+    const data=await readAsset(path);
     if(!attach)continue;
     if(!linkedBlobs.has(path))linkedBlobs.set(path,URL.createObjectURL(data));
     for(const img of body.querySelectorAll('img[src]'))if(img.getAttribute('src')===path)img.src=linkedBlobs.get(path);
   }
+  await publicationStyles(body,!attach);
 }
 async function showPage(target,para=0,{end=false,anchor,animate=false}={}) {
   if(!doc)return;
@@ -373,10 +431,11 @@ function capture(r) {
   return {quote,locator_start:loc,locator_end:loc};
 }
 async function saveAnnotation(a,remove=false) {
-  const data={...a,device_id:device};delete data.seq;
+  if(!owns(a)||await activeOwner()!==owner)throw Error(t('note-read-only'));
+  const data={...a,device_id:device};delete data.seq;delete data.author_id;
   const time=Date.now();
   await enqueue({op_id:uid(),owner,created:time,hlc:{millis:time,counter:0},entity:'annotation',id:a.id,doc_id:id,op:remove?'delete':'upsert',base_seq:a.seq||0,data});
-  annotations=annotations.filter(x=>x.id!==a.id);if(!remove)annotations.push(a);
+  annotations=annotations.filter(x=>x.id!==a.id||!owns(x));if(!remove)annotations.push(a);
   await remember(key('annotations'),annotations);getSelection()?.removeAllRanges();savedRange=null;$('selection').hidden=true;paintAnnotations();
   try{await flush();}catch(error){if(error.status)throw error;notice(t('offline-changes'));}
 }
@@ -392,14 +451,23 @@ async function flush() {
       if(op.doc_id===id&&op.entity==='annotation')touched=true;
     }
     if(touched && await activeOwner()===owner){
-      annotations=await readData('annotations',()=>api(resource+'/annotations'));paintAnnotations();
+      annotations=await readAnnotations();paintAnnotations();
     }
   };
   flushing=(navigator.locks?navigator.locks.request('lampbean-sync/'+owner,send):send()).finally(()=>flushing=null);
   return flushing;
 }
-function edit(a,fromReview=false) {
-  const root=modal(a.type==='bookmark'?'bookmark-item':'note'),quote=el('blockquote',a.quote),form=el('form',null,'form'),label=el('label',t('note')),area=el('textarea');
+function owns(a){return !!owner && a.author_id===owner;}
+function markedAnnotation(mark){return annotations.find(a=>a.id===mark.dataset.markId && (a.author_id||'')===mark.dataset.authorId);}
+async function readAnnotations(){
+  // Older servers and cached lists contain only this account's private notes.
+  const rows=await readData('annotations',()=>api(resource+'/annotations'));
+  const legacyPrivate=rows.every(a=>!Object.hasOwn(a,'author_id'));
+  return legacyPrivate?rows.map(a=>({...a,author_id:owner})):rows;
+}
+function edit(a,fromReview=false,opener=document.activeElement) {
+  if(!owns(a))return;
+  const root=modal(a.type==='bookmark'?'bookmark-item':'note',opener),quote=el('blockquote',a.quote),form=el('form',null,'form'),label=el('label',t('note')),area=el('textarea');
   area.rows=4;area.maxLength=16000;area.value=a.note||'';label.append(area);let color=a.color||'yellow';
   const swatches=el('div',null,'colors actions');swatches.setAttribute('role','group');swatches.setAttribute('aria-label',t('selection-color'));
   for(const [name,hex] of Object.entries(colors)){
@@ -408,22 +476,21 @@ function edit(a,fromReview=false) {
   }
   const finish=()=>fromReview?notesPanel():closePanel();
   const actions=el('div',null,'actions'),save=el('button',t('save'),'primary');save.type='submit';actions.append(save);
-  if(annotations.some(existing=>existing.id===a.id))actions.append(button(t('delete'),async()=>{
+  if(annotations.some(existing=>existing.id===a.id&&owns(existing)))actions.append(button(t('delete'),async()=>{
     try{await saveAnnotation(a,true);finish();notice(t('deleted'),t('undo'),()=>saveAnnotation(a).then(()=>{if(dialog.open)notesPanel();}).catch(e=>notice(errorText(e))));}catch(e){notice(errorText(e));}
   }));
   form.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{await saveAnnotation({...a,color,note:area.value,type:a.type==='bookmark'?'bookmark':area.value.trim()?'note':'highlight'});finish();}catch(e){notice(errorText(e));}finally{save.disabled=false;}};
   form.append(label);if(a.type!=='bookmark')form.append(swatches);form.append(actions);if(a.quote)root.append(quote);root.append(form);area.focus();
 }
 function notesPanel() {
-  const root=modal('notebook'),items=el('div',null,'list');
-  if(!annotations.length)items.append(el('p',t('highlight-list-empty'),'subtle'));
-  for(const a of [...annotations].sort((a,b)=>indexOf(a)-indexOf(b)||(a.locator_start.para||0)-(b.locator_start.para||0))) {
-    const row=el('div',null,'note-item'),jump=button('',()=>openPosition(a.locator_start),'passage');
-    const label=t(a.type==='bookmark'?'bookmark-item':a.note?'note-item':'highlight-item');
-    jump.append(el('span',label+' · '+locationText(indexOf(a)),'subtle'),el('span',a.note||a.quote||chapterAt(indexOf(a))?.title||t('bookmark-item'),'excerpt'));
-    row.append(jump,button(t('edit-mark'),()=>edit(a,true)));items.append(row);
-  }
-  root.append(items);
+  const root=modal('notebook');
+  const ordered=[...annotations].sort((a,b)=>indexOf(a)-indexOf(b)||(a.locator_start.para||0)-(b.locator_start.para||0));
+  const rows=ordered.map(note=>{
+    const page=indexOf(note);
+    const label=t(note.type==='bookmark'?'bookmark-item':note.note?'note-item':'highlight-item');
+    return {note,location:label+' · '+locationText(page),excerpt:note.note||note.quote||chapterAt(page)?.title||t('bookmark-item')};
+  });
+  unmountPanel=controls.noteList(root,{rows,t,open:openPosition,owns,edit:note=>edit(note,true)});
 }
 function queuePosition(){
   clearTimeout(progressTimer);
@@ -460,6 +527,7 @@ async function downloadOffline() {
     }
     else{await readData('image/'+n,async()=>(await api(resource+'/pages/'+n+'/img')).blob());await readData('boxes/'+n,()=>api(resource+'/pages/'+n+'/text')).catch(()=>[]);}
   }
+  if(doc.kind==='reflow')await publicationStyles(article);
   notice(t('saved-offline'));
 }
 function toolsPanel() {
@@ -481,6 +549,7 @@ function toolsPanel() {
 }
 function placeSelection() {
   const toolbar=$('selection'),r=selection();
+  if(r)noteCards?.close();
   if(!r||dialog.open){
     if(!toolbar.contains(document.activeElement))toolbar.hidden=true;
     return;
@@ -528,6 +597,7 @@ function wire(){
     const gesture=clickGesture;clickGesture=null;
     const keyboard=e.detail===0;
     if(!keyboard&&(!gesture||performance.now()-gesture.at>650||selection()))return;
+    if(keyboard && marked && markedAnnotation(marked)?.note){noteCards.show(marked,'focus');return;}
     if(link&&link.closest('.rd-book')&&doc.kind==='reflow'){
       const target=link.dataset.section?Number(link.dataset.section):position;
       const fragment=link.getAttribute('href').replace(/^#/,'');
@@ -556,8 +626,12 @@ function wire(){
     if(waitForDoubleClick&&e.detail>1)return;
     function tap(){
       if(selection()||dialog.open)return;
-      const annotation=marked&&annotations.find(a=>a.id===marked.dataset.markId);
-      if(annotation){edit(annotation);return;}
+      const annotation=marked&&markedAnnotation(marked);
+      if(annotation){
+        if(annotation.note)noteCards.show(marked,'press',{x:e.clientX,y:e.clientY});
+        else if(owns(annotation))edit(annotation,false,marked);
+        return;
+      }
       if(x<1/3||x>2/3)go((x<1/3?-1:1)*(viewport.dir==='rtl'?-1:1));
       else setImmersive(!document.body.classList.contains('immersive'),true);
     }
@@ -588,12 +662,13 @@ function wire(){
     if(dialog.open)return;
     unmountPanel?.();unmountPanel=null;
     const target=sheetOpener?.isConnected&&!sheetOpener.closest('[inert],[hidden]')?sheetOpener:viewport;
-    target.focus({preventScroll:true});placeSelection();
+    if(!noteCards.restoreFocus(sheetOpener))target.focus({preventScroll:true});
+    placeSelection();
   });
   $('find').onclick=findPanel;$('tools').onclick=toolsPanel;$('review').onclick=notesPanel;
   $('bookmark').onclick=async()=>{
     paragraph=visibleParagraph();const b=$('bookmark'),found=currentBookmark();b.disabled=true;
-    try{await saveAnnotation(found||{id:uid(),type:'bookmark',quote:'',note:'',color:'yellow',tags:[],locator_start:locator()},!!found);}
+    try{await saveAnnotation(found||{id:uid(),author_id:owner,type:'bookmark',quote:'',note:'',color:'yellow',tags:[],locator_start:locator()},!!found);}
     catch(e){notice(errorText(e));}finally{b.disabled=false;}
   };
   document.addEventListener('selectionchange',placeSelection);
@@ -601,11 +676,11 @@ function wire(){
   $('selection').addEventListener('mousedown',e=>e.preventDefault());
   $('highlight').onclick=async()=>{
     if(!savedRange)return;
-    const a={id:uid(),type:'highlight',color:'yellow',note:'',tags:[],...capture(savedRange)};
-    try{await saveAnnotation(a);notice(t('highlighted'),t('add-note'),()=>edit(annotations.find(x=>x.id===a.id)||a));}
+    const a={id:uid(),author_id:owner,type:'highlight',color:'yellow',note:'',tags:[],...capture(savedRange)};
+    try{await saveAnnotation(a);notice(t('highlighted'),t('add-note'),()=>edit(annotations.find(x=>x.id===a.id&&owns(x))||a));}
     catch(e){notice(errorText(e));}
   };
-  $('note').onclick=()=>{if(savedRange)edit({id:uid(),type:'note',note:'',color:'yellow',tags:[],...capture(savedRange)});};
+  $('note').onclick=()=>{if(savedRange)edit({id:uid(),author_id:owner,type:'note',note:'',color:'yellow',tags:[],...capture(savedRange)});};
   $('copy').onclick=async()=>{
     if(!savedRange)return;
     if(navigator.clipboard)try{await navigator.clipboard.writeText(savedRange.toString());notice(t('copied'));return;}catch{}
@@ -619,7 +694,7 @@ function wire(){
   });
   document.addEventListener('keydown',e=>{
     activity=Date.now();
-    if(dialog.open||e.defaultPrevented||e.target.closest('input,textarea,select,[contenteditable=true]'))return;
+    if(dialog.open||e.defaultPrevented||e.target.closest('#note-preview,input,textarea,select,[contenteditable=true]'))return;
     if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='f'){e.preventDefault();findPanel();return;}
     if(e.ctrlKey||e.altKey||e.metaKey)return;
     if(e.key==='F10'&&e.shiftKey&&selection()){e.preventDefault();$('highlight').focus({preventScroll:true});return;}
@@ -652,11 +727,14 @@ async function init() {
   let status;
   [doc,toc,annotations,fonts,status]=await Promise.all([
     readData('meta',()=>api(resource)),readData('toc',()=>api(resource+'/toc')),
-    readData('annotations',()=>api(resource+'/annotations')),readData('fonts',()=>api('/fonts')).catch(()=>[]),
+    readAnnotations(),readData('fonts',()=>api('/fonts')).catch(()=>[]),
     readData('service-mode',()=>api('/status')).catch(()=>null)
   ]);
   serviceMode=status?.mode;
-  for(const op of await changes(owner))if(op.entity==='annotation'&&op.doc_id===id){annotations=annotations.filter(a=>a.id!==op.id);if(op.op!=='delete')annotations.push(op.data);}
+  for(const op of await changes(owner))if(op.entity==='annotation'&&op.doc_id===id){
+    annotations=annotations.filter(a=>a.id!==op.id||!owns(a));
+    if(op.op!=='delete')annotations.push({...op.data,author_id:op.owner,seq:op.base_seq});
+  }
   const remote=await readData('remote-progress',()=>api(resource+'/progress')).catch(()=>null);
   const local=await cached(key('position'));
   const saved=local||(remote?.device_id===device?remote:null);
@@ -664,6 +742,12 @@ async function init() {
   if(doc.kind==='fixed' && prefs.mode==='scroll')prefs.mode='paged';applyPrefs();setImmersive(prefs.immersive);wire();
   await showPage(params.has('page')?Number(params.get('page')):saved?.locator?.page??saved?.locator?.section??0,params.has('page')?0:saved?.locator?.para??0);
   ready=true;document.body.classList.add('ready');
+  if(params.get('panel')==='appearance' && doc.kind==='reflow'){
+    setImmersive(false);
+    prefsPanel();
+    panel.querySelector('.reader-type-picker select')?.focus({preventScroll:true});
+    const address=new URL(location.href);address.searchParams.delete('panel');history.replaceState(history.state,'',address);
+  }
   if(remote&&remote.device_id!==device&&remote.percent>(local?.percent||0)+3)notice(t('other-device'),t('jump'),()=>openPosition(remote.locator,false));
   await flush().catch(()=>{});
 }
@@ -678,6 +762,8 @@ function entryError(error){
 }
 export function startReader(ui){
   controls=ui;decorateIcons();
+  noteCards=ui.notePreview({article,t,lookup:markedAnnotation,owns,edit:(note,mark)=>edit(note,false,mark),
+    canOpen:()=>ready&&!dialog.open&&!selection()});
   navigation=ui.navigation(document.querySelector('.bottom'),{t,turn:go,jump:page=>showPage(page).catch(failed),contents:openContents,settings:prefsPanel});
   init().catch(entryError);
 }

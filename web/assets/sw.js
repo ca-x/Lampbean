@@ -5,11 +5,11 @@ import { version } from '/assets/app/version.js';
 const cacheName = 'lampbean-reading-v6-' + version;
 const readerAssets = [
   '/reader', '/import', '/transfer', '/assets/import.js', '/assets/transfer.js', '/assets/lan.js', '/logo.png', '/assets/register-offline.js', '/assets/reader.css', '/assets/base.css',
-  '/assets/reader.js', '/assets/reader-type.js', '/assets/common.js', '/assets/icons.js', '/assets/fluent.js',
+  '/assets/reader.js', '/assets/reader-type.js', '/assets/reader-notes.css', '/assets/common.js', '/assets/icons.js', '/assets/fluent.js',
   '/assets/en.ftl', '/assets/zh-CN.ftl', '/assets/offline.js', '/assets/pdf-page.js',
   '/assets/pdf/pdf.mjs', '/assets/pdf/worker.mjs'
 ];
-const shelfPaths = new Set(['/me', '/docs', '/annotations', '/collections', '/folders', '/stats/books', '/stats/daily', '/stats/goal']);
+const shelfPaths = new Set(['/me', '/me/avatar', '/docs', '/annotations', '/collections', '/folders', '/stats/books', '/stats/daily', '/stats/goal']);
 const shelfResource = /^\/(?:docs\/[^/]+\/(?:cover|toc)|collections\/[^/]+\/docs)$/;
 const authPaths = new Set(['/auth/login', '/auth/register', '/auth/local']);
 let shellPaths;

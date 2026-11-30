@@ -2,13 +2,21 @@ import React, { useState } from "react";
 import { Button } from "@cloudflare/kumo/components/button";
 import { Input } from "@cloudflare/kumo/components/input";
 import { Switch } from "@cloudflare/kumo/components/switch";
+import { Tabs } from "@cloudflare/kumo/primitives/tabs";
+import { useLocation } from "react-router-dom";
 import { Table } from "@cloudflare/kumo/components/table";
 import { Choice, Feedback, Modal, dateTime, jsonRequest, useAction, useResources } from "./PageParts.jsx";
 
 const sources = ["/users", "/invites", "/settings/registration"];
 const mib = 1024 * 1024;
 
-function AdminPage({ api, user, t, lang, refreshUser }) {
+const sections = [
+  ["members", "成员", "Members"], ["invitations", "邀请码", "Invitations"], ["registration", "注册", "Registration"],
+];
+
+function AdminPage({ api, user, t, lang, refreshUser, navigate }) {
+  const location = useLocation(), fragment = location.hash.slice(1);
+  const tab = sections.some(([value]) => value === fragment) ? fragment : "members";
   const rows = useResources(api,sources), action = useAction();
   const [users = [], invites = [], registration] = rows.data || [];
   const [member, setMember] = useState(null), [name, setName] = useState(""), [password, setPassword] = useState("");
@@ -47,39 +55,60 @@ function AdminPage({ api, user, t, lang, refreshUser }) {
     });
   }
   const confirmTitle = confirm?.kind === "invite" ? t("撤销邀请码？","Revoke invitation?") : confirm?.item.disabled ? t("启用账号？","Enable account?") : t("停用账号？","Disable account?");
-  return <section className="lb-page" aria-labelledby="admin-title"><header className="lb-header">
-    <h1 id="admin-title">{t("用户管理","Administration")}</h1>
-    <Button variant="primary" onClick={() => edit({})}>{t("创建账号","Create account")}</Button></header>
-    <Feedback error={rows.error || (!member && !confirm && !issued && action.error)} notice={action.notice} retry={rows.error && rows.reload} t={t}/>
+  function selectTab(value) {
+    if (value !== tab) navigate("/admin" + location.search + (value === "members" ? "" : "#" + value), {preventScrollReset:true});
+  }
+  return <section className="lb-page admin-page" aria-labelledby="admin-title">
+    <header className="lb-header"><h1 id="admin-title">{t("用户管理","Administration")}</h1></header>
+    <Feedback error={rows.error} retry={rows.error && rows.reload} t={t}/>
     {!rows.data && rows.loading && <p role="status">{t("正在加载成员…","Loading members…")}</p>}
-    {rows.data && <>
-      <section className="lb-section"><h2>{t("书库成员","Library members")}</h2>
-        <div className="lb-table"><Table><Table.Header><Table.Row>
-          <Table.Head>{t("账号","Account")}</Table.Head><Table.Head>{t("权限","Role")}</Table.Head><Table.Head>{t("操作","Actions")}</Table.Head></Table.Row></Table.Header>
-          <Table.Body>{users.map(account => <Table.Row key={account.id}><Table.Cell><strong>{account.name}</strong>
-            {account.disabled && <p className="lb-subtle">{t("已停用","Disabled")}</p>}</Table.Cell><Table.Cell>{roleName(account.role)}</Table.Cell>
-            <Table.Cell><div className="lb-row"><Button variant="ghost" aria-label={t("编辑 ","Edit ")+account.name} onClick={() => edit(account)}>{t("编辑","Edit")}</Button>
-              {account.id !== user.id && <Button variant="ghost" onClick={() => setConfirm({kind:"member",item:account})}>{account.disabled?t("启用","Enable"):t("停用","Disable")}</Button>}
-            </div></Table.Cell></Table.Row>)}</Table.Body></Table></div>
-      </section>
-      <section className="lb-section lb-surface"><h2>{t("注册方式","Registration")}</h2>
-        <Switch checked={registration.open} disabled={action.busy} label={t("允许公开注册","Allow public registration")}
-          onCheckedChange={open => action.run(async () => {await api("/settings/registration",jsonRequest("PATCH",{open}));rows.reload();})}/>
-        <p className="lb-subtle">{registration.open?t("访客可以创建成员账号。","Visitors can create member accounts."):t("新成员需要邀请码或管理员创建的账号。","New members need an invitation or an account created by an administrator.")}</p>
-      </section>
-      <section className="lb-section"><h2>{t("邀请码","Invitations")}</h2>
-        <form className="lb-tools" onSubmit={e => {e.preventDefault();action.run(async () => {
-          setIssued(await api("/invites",jsonRequest("POST",{role:inviteRole})));rows.reload();
-        });}}>
-          <Choice label={t("受邀者权限","Invitee role")} options={roles} value={inviteRole} onChange={setInviteRole}/>
-          <Button type="submit" disabled={action.busy}>{t("创建邀请码","Create invitation")}</Button></form>
-        {invites.length ? <ul className="lb-lines">{invites.map(invite => <li className="lb-row lb-between" key={invite.id}>
-          <div className="lb-row-text"><strong>{roleName(invite.role)} · {invite.id.slice(0,8)}</strong>
-            <p className="lb-subtle">{t("到期","Expires")} · {dateTime(invite.expires_at,lang)}</p></div>
-          <Button variant="secondary" onClick={() => setConfirm({kind:"invite",item:invite})}>{t("撤销","Revoke")}</Button>
-        </li>)}</ul> : <p className="lb-subtle">{t("没有有效的邀请码。","No active invitations.")}</p>}
-      </section>
-    </>}
+    <Tabs.Root value={tab} onValueChange={selectTab}>
+      <Tabs.List className="admin-tabs" aria-label={t("管理功能","Administration sections")}>
+        {sections.map(([value,zh,en]) => <Tabs.Tab key={value} value={value}>{t(zh,en)}</Tabs.Tab>)}
+      </Tabs.List>
+      <Tabs.Panel value="members" className="admin-panel">
+        {rows.data && <>
+          <div className="admin-section-head"><h2>{t("书库成员","Library members")} <span className="admin-count">{users.length}</span></h2>
+            <Button variant="primary" onClick={() => edit({})}>{t("创建账号","Create account")}</Button></div>
+          <div className="admin-members lb-table"><Table><Table.Header><Table.Row>
+            <Table.Head>{t("账号","Account")}</Table.Head><Table.Head>{t("权限","Role")}</Table.Head><Table.Head>{t("操作","Actions")}</Table.Head></Table.Row></Table.Header>
+            <Table.Body>{users.map(account => <Table.Row key={account.id}><Table.Cell><strong>{account.name}</strong>
+              {account.id === user.id && <small className="admin-account-state">{t("当前账号","Your account")}</small>}
+              {account.disabled && <small className="admin-account-state">{t("已停用","Disabled")}</small>}</Table.Cell>
+              <Table.Cell>{roleName(account.role)}</Table.Cell>
+              <Table.Cell><div className="admin-member-actions">
+                <Button variant="ghost" aria-label={t("编辑 ","Edit ")+account.name} onClick={() => edit(account)}>{t("编辑","Edit")}</Button>
+                {account.id !== user.id && <Button variant="ghost" aria-label={(account.disabled?t("启用 ","Enable "):t("停用 ","Disable "))+account.name}
+                  onClick={() => setConfirm({kind:"member",item:account})}>{account.disabled?t("启用","Enable"):t("停用","Disable")}</Button>}
+              </div></Table.Cell></Table.Row>)}</Table.Body></Table></div>
+        </>}
+      </Tabs.Panel>
+      <Tabs.Panel value="invitations" className="admin-panel">
+        {rows.data && <>
+          <form className="admin-invite-form" onSubmit={e => {e.preventDefault();action.run(async () => {
+            setIssued(await api("/invites",jsonRequest("POST",{role:inviteRole})));rows.reload();
+          });}}>
+            <Choice label={t("受邀者权限","Invitee role")} options={roles} value={inviteRole} onChange={setInviteRole}/>
+            <Button type="submit" variant="primary" disabled={action.busy}>{t("创建邀请码","Create invitation")}</Button>
+          </form>
+          <h2>{t("有效邀请码","Active invitations")} <span className="admin-count">{invites.length}</span></h2>
+          {invites.length ? <ul className="admin-invites">{invites.map(invite => <li key={invite.id}>
+            <div><strong>{roleName(invite.role)}</strong> <code>{invite.id.slice(0,8)}</code>
+              <p className="lb-subtle">{t("到期","Expires")} · {dateTime(invite.expires_at,lang)}</p></div>
+            <Button variant="secondary" aria-label={t("撤销 ","Revoke ")+invite.id.slice(0,8)} onClick={() => setConfirm({kind:"invite",item:invite})}>{t("撤销","Revoke")}</Button>
+          </li>)}</ul> : <p className="admin-empty">{t("没有有效的邀请码。","No active invitations.")}</p>}
+        </>}
+      </Tabs.Panel>
+      <Tabs.Panel value="registration" className="admin-panel">
+        {registration && <section className="admin-registration">
+          <h2>{t("注册方式","Registration policy")}</h2>
+          <Switch checked={registration.open} disabled={action.busy || rows.loading} label={t("允许公开注册","Allow public registration")}
+            onCheckedChange={open => action.run(async () => {await api("/settings/registration",jsonRequest("PATCH",{open}));rows.reload();})}/>
+          <p className="lb-subtle">{registration.open?t("访客可以创建成员账号。","Visitors can create member accounts."):t("新成员需要邀请码或管理员创建的账号。","New members need an invitation or an account created by an administrator.")}</p>
+        </section>}
+      </Tabs.Panel>
+    </Tabs.Root>
+    <Feedback error={!member && !confirm && !issued && action.error} notice={!issued && action.notice} t={t}/>
     <Modal open={!!member} close={closeEditor} busy={action.busy} title={member?.id?t("编辑账号","Edit account"):t("创建账号","Create account")}>
       <form className="lb-form" onSubmit={save}>
         <Input label={t("用户名","Username")} value={name} required maxLength={128} autoComplete="off" autoFocus onChange={e => setName(e.target.value)}/>
@@ -101,6 +130,7 @@ function AdminPage({ api, user, t, lang, refreshUser }) {
         },t("已复制邀请码","Invitation copied"))}>{t("复制邀请码","Copy invitation")}</Button></div>
     </Modal>
     <Modal open={!!confirm} close={() => setConfirm(null)} busy={action.busy} title={confirmTitle}>
+      <p><strong>{confirm?.kind === "invite" ? confirm.item.id.slice(0,8) : confirm?.item.name}</strong></p>
       <p>{confirm?.kind === "invite"?t("此邀请码将立即失效。","This invitation will expire immediately."):confirm?.item.disabled?
         t("此成员将可以重新登录。","This member will be able to sign in again."):t("此账号的所有会话将退出，书库数据将保留。","This member’s sessions will end. Their library data will be retained.")}</p>
       <Feedback error={action.error} t={t}/><div className="lb-actions"><Button variant="secondary" onClick={() => setConfirm(null)}>{t("取消","Cancel")}</Button>

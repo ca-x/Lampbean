@@ -10,6 +10,8 @@ pub(super) mod users {
         pub id: String,
         pub name: String,
         pub role: String,
+        pub nickname: Option<String>,
+        pub avatar_hash: Option<String>,
         pub password_hash: Option<String>,
         pub quota_bytes: i64,
         pub tz: String,
@@ -38,6 +40,8 @@ pub(super) mod auth_sessions {
         pub user_id: String,
         pub expires_at: i64,
         pub session_id: Option<String>,
+        pub parent_id: Option<String>,
+        pub client_name: String,
     }
 
     #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
@@ -482,6 +486,36 @@ pub(super) mod registration_settings {
         #[sea_orm(primary_key, auto_increment = false)]
         pub id: i32,
         pub open: bool,
+    }
+    #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+    pub enum Relation {}
+    impl ActiveModelBehavior for ActiveModel {}
+}
+
+pub(super) mod user_avatars {
+    use sea_orm::entity::prelude::*;
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "user_avatars")]
+    pub struct Model {
+        #[sea_orm(primary_key, auto_increment = false)]
+        pub user_id: String,
+        pub png: Vec<u8>,
+    }
+    #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+    pub enum Relation {}
+    impl ActiveModelBehavior for ActiveModel {}
+}
+
+pub(super) mod client_handoffs {
+    use sea_orm::entity::prelude::*;
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "client_handoffs")]
+    pub struct Model {
+        #[sea_orm(primary_key, auto_increment = false)]
+        pub hash: Vec<u8>,
+        pub parent_id: String,
+        pub path: String,
+        pub expires_at: i64,
     }
     #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
     pub enum Relation {}

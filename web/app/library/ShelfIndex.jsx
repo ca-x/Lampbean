@@ -1,0 +1,125 @@
+import React, { useCallback, useRef } from 'react';
+import { useDroppable } from '@dnd-kit/core';
+import { Button } from '@cloudflare/kumo/components/button';
+import { DropdownMenu } from '@cloudflare/kumo/components/dropdown';
+import { useDrop } from 'react-aria-components/useDrop';
+import { ArrowBendUpLeftIcon, BooksIcon, CaretRightIcon, CheckIcon, DotsThreeIcon, FolderIcon, FoldersIcon, PlusIcon, TagIcon, TrashIcon } from '@phosphor-icons/react';
+import { folderTrail, maxSelection, shelfBookType } from './catalog.js';
+
+function Destination({ target, placement, onClick, children, label, active }) {
+  const ref = useRef(null);
+  const { setNodeRef, isOver } = useDroppable({ id:target.kind + ':' + target.id, data:{target}, disabled:placement.locked });
+  const attach = useCallback(node => { ref.current = node; setNodeRef(node); }, [setNodeRef]);
+  const operation = target.kind === 'folder' ? 'move' : 'copy';
+  const { dropProps, isDropTarget } = useDrop({
+    ref, isDisabled:placement.locked,
+    getDropOperation:types => types.has(shelfBookType) && placement.carried.current.length ? operation : 'cancel',
+    onDrop:event => {
+      if (event.dropOperation !== 'cancel' && event.items.some(item => item.kind === 'text' && item.types.has(shelfBookType))) {
+        placement.place(target, placement.carried.current);
+      }
+    },
+  });
+  return <Button {...dropProps} ref={attach} variant="ghost" className="lb-index-item"
+    data-kind={target.kind} data-drop-target={isDropTarget || isOver || undefined} aria-pressed={active} aria-label={label} title={label}
+    onClick={onClick || (() => placement.place(target, placement.selected))}>
+    {children}
+  </Button>;
+}
+
+const folderTarget = (id, name) => ({kind:'folder', id, name});
+const categoryTarget = category => ({kind:'category', id:category.id, name:category.name});
+
+export function ShelfIndex({ t, folders, categories, folder, category, chooseFolder, chooseCategory, total, create, placement }) {
+  const trail = folderTrail(folders, folder);
+  const children = folders.filter(f => (f.parent_id || 'root') === (trail.at(-1)?.id || 'root'));
+  const root = t('书架根目录', 'Shelf root');
+  return <div className="lb-shelf-index">
+    <nav className="lb-index-row lb-category-index" aria-label={t('按分类浏览', 'Browse by category')}>
+      <span className="lb-index-label"><TagIcon size={17}/>{t('分类', 'Categories')}</span>
+      <Button variant="ghost" className="lb-index-item" aria-pressed={!category} onClick={() => chooseCategory('all')}>
+        {!category && <CheckIcon size={14}/>}<span>{t('全部', 'All')}</span><span className="lb-index-count">{total}</span>
+      </Button>
+      <div className="lb-index-scroll">
+        {categories.map(c => <Destination key={c.id} target={categoryTarget(c)} placement={placement} active={c.id === category?.id}
+          label={t(c.name + '，' + c.doc_count + ' 本书', c.name + ', ' + c.doc_count + (c.doc_count === 1 ? ' book' : ' books'))}
+          onClick={() => chooseCategory(c.id)}>
+          {c.id === category?.id && <CheckIcon size={14}/>}<span className="lb-index-name">{c.name}</span><span className="lb-index-count">{c.doc_count}</span>
+        </Destination>)}
+        {!placement.offline && !categories.length && <Button variant="ghost" className="lb-new-index" onClick={() => create('category')} icon={<PlusIcon size={14}/>}>{t('新建分类', 'New category')}</Button>}
+      </div>
+    </nav>
+    {!!folders.length && <nav className="lb-index-folders" aria-label={t('文件夹路径', 'Folder path')}>
+      {folder !== 'all' && <div className="lb-breadcrumbs">
+        <Button variant="ghost" onClick={() => chooseFolder('all')}>{t('所有文件夹', 'All folders')}</Button><CaretRightIcon size={13}/>
+        <Destination target={folderTarget('root',root)} placement={placement} onClick={() => chooseFolder('root')} label={root} active={folder === 'root'}>
+          <FolderIcon size={16}/><span>{root}</span>
+        </Destination>
+        {trail.map(f => <React.Fragment key={f.id}><CaretRightIcon size={13}/>
+          <Destination target={folderTarget(f.id,f.name)} placement={placement} onClick={() => chooseFolder(f.id)} label={f.name} active={folder === f.id}>
+            <span className="lb-index-name">{f.name}</span>
+          </Destination>
+        </React.Fragment>)}
+      </div>}
+      {!!children.length && <div className="lb-index-row">
+        <span className="lb-index-label"><FoldersIcon size={17}/>{t('文件夹', 'Folders')}</span>
+        <div className="lb-index-scroll">{children.map(f => <Destination key={f.id} target={folderTarget(f.id,f.name)} placement={placement}
+          onClick={() => chooseFolder(f.id)} label={f.name}>
+          <FolderIcon size={17} weight="duotone"/><span className="lb-index-name">{f.name}</span>
+        </Destination>)}</div>
+      </div>}
+    </nav>}
+  </div>;
+}
+
+function NewTarget({ label, onClick }) {
+  return <Button variant="ghost" className="lb-new-index" onClick={onClick} icon={<PlusIcon size={15}/>}>{label}</Button>;
+}
+
+export function Organizer({ t, folderOptions, categories, currentFolder, placement, manage, create, selectAll, allSelected, remove, feedback }) {
+  const parent = currentFolder?.parent_id || 'root';
+  // Place the parent first, even when a large shelf has many intervening folders.
+  const destinations = currentFolder ? [...folderOptions].sort((a, b) => Number(b.value === parent) - Number(a.value === parent)) : folderOptions;
+  const count = placement.selected.length;
+  return <section className="lb-organizer" aria-label={t('整理书架', 'Organize shelf')}>
+    <div className="lb-organizer-head">
+      <div className="lb-organizer-copy"><strong aria-live="polite">{t('已选 ' + count + ' 本', count + ' selected')}</strong>
+        <span>{count > maxSelection ? t('每次最多整理 256 本书。', 'Select up to 256 books at a time.')
+          : t('拖动封面，或选书后点下方目标。', 'Drag a cover here, or select books and tap a destination.')}</span></div>
+      <div className="lb-organizer-actions">
+        <Button variant="ghost" onClick={selectAll}>{allSelected ? t('清空选择', 'Deselect all') : t('全选', 'Select all')}</Button>
+        <DropdownMenu>
+          <DropdownMenu.Trigger render={<Button variant="ghost" shape="square" aria-label={t('更多整理操作', 'More organizing actions')} icon={<DotsThreeIcon size={22} weight="bold"/>}/>}/>
+          <DropdownMenu.Content align="end" className="lb-shelf-menu">
+            <DropdownMenu.Item onClick={manage}><FoldersIcon size={17}/>{t('管理文件夹与分类', 'Manage folders and categories')}</DropdownMenu.Item>
+            <DropdownMenu.Item disabled={!count || count > maxSelection || placement.locked} onClick={remove}><TrashIcon size={17}/>{t('移除所选书籍', 'Remove selected books')}</DropdownMenu.Item>
+          </DropdownMenu.Content>
+        </DropdownMenu>
+      </div>
+    </div>
+    <div className="lb-index-row" role="group" aria-label={t('移至文件夹', 'Move to folder')}>
+      <span className="lb-index-label"><FolderIcon size={17}/>{t('移至', 'Move to')}</span>
+      <div className="lb-index-scroll">
+        {destinations.map(({value, label}) => {
+          const isParent = currentFolder && value === parent;
+          const name = isParent ? t('上一级 · ', 'Parent · ') + label : label;
+          const Icon = isParent ? ArrowBendUpLeftIcon : value === 'root' ? BooksIcon : FolderIcon;
+          return <Destination key={value} target={folderTarget(value,label)} placement={placement} label={t('移至', 'Move to') + ' · ' + name}>
+            <Icon size={17} weight="duotone"/><span className="lb-index-name">{name}</span>
+          </Destination>;
+        })}
+        <NewTarget label={t('新建文件夹', 'New folder')} onClick={() => create('folder')}/>
+      </div>
+    </div>
+    <div className="lb-index-row" role="group" aria-label={t('加入分类', 'Add to category')}>
+      <span className="lb-index-label"><TagIcon size={17}/>{t('归类', 'Tag with')}</span>
+      <div className="lb-index-scroll">
+        {categories.map(c => <Destination key={c.id} target={categoryTarget(c)} placement={placement} label={t('加入分类', 'Add to category') + ' · ' + c.name}>
+          <TagIcon size={16}/><span className="lb-index-name">{c.name}</span><span className="lb-index-count">{c.doc_count}</span>
+        </Destination>)}
+        <NewTarget label={t('新建分类', 'New category')} onClick={() => create('category')}/>
+      </div>
+    </div>
+    {feedback}
+  </section>;
+}

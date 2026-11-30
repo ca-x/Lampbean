@@ -1,10 +1,48 @@
-import { cleanup, effect, signal, Text, View } from "nsh";
+import { cleanup, computed, effect, Scroll, signal, Text, View } from "nsh";
+import { Button, Select } from "nsh/base";
 import { api, action, connection, revision, status, working } from "./service";
-import { tr } from "./strings";
-import { Action, Choice, Field, Muted, Row } from "./ui";
+import { countBooks, tr } from "./strings";
+import { Action, Choice, Field, menuEdge, menuSurface, Muted, phone, Row, touchLayout } from "./ui";
 import { collection } from "./Tools";
 import type { Book } from "./model";
 import type { Schemas } from "./generated-api";
+
+export function CategoryIndex(p:{categories:Schemas["Collection"][]; total:number; value:string; change:(value:string)=>void}) {
+  const entries=computed(()=>[{id:"",name:tr("allCategories"),doc_count:p.total},...p.categories]);
+  const current=()=>entries().find(c=>c.id===p.value) ?? entries()[0]!;
+  const rowHeight=()=>touchLayout()?44:36;
+  return <View class="flex-1 flex-row items-center gap-2" style={{minWidth:0}}>
+    <Select testID="category-index" accessibilityLabel={tr("collections")} value={p.value}
+      items={entries().map(c=>({value:c.id,title:c.name+" · "+c.doc_count}))}
+      searchable={p.categories.length>6} searchPlaceholder={tr("searchCategories")} searchAccessibilityLabel={tr("searchCategories")}
+      searchClass="border-b border-border bg-card px-3 text-foreground" searchStyle={{minHeight:44}}
+      onChange={e=>{if(e.value!==null)p.change(e.value);}}
+      style={{minWidth:0,flexShrink:1}} popupStyle={menuSurface(202)} popupStartingStyle={menuEdge()} popupEndingStyle={menuEdge()}
+      itemStyle={{minHeight:rowHeight()}} itemClass="group justify-center rounded-md px-3 hover:bg-muted focus:bg-muted selected:bg-accent"
+      empty={<View class="p-3"><Muted>{tr("noCategoryMatch")}</Muted></View>}
+      renderItem={item=><View class="flex-row items-center gap-2">
+        <Text class="flex-1 text-sm text-popover-foreground">{item.title}</Text>
+        <Text accessible={false} class="text-accent-foreground opacity-0 group-selected:opacity-100">✓</Text>
+      </View>}
+      trigger={<View class="flex-row items-center gap-2 rounded-md bg-secondary px-2 focus-visible:ring-2 focus-visible:ring-ring" style={{minHeight:rowHeight()}}>
+        <View accessible={false} class="border-y-2 border-ring" style={{width:12,height:9}}/>
+        <Text class="text-sm font-medium text-secondary-foreground" style={{flexShrink:1,numberOfLines:1}}>{phone()?current().name:tr("collections")}</Text>
+        <If when={phone()}><Text class="text-xs text-secondary-foreground">{current().doc_count}</Text></If>
+        <Text accessible={false} class="text-xs text-muted-foreground">▾</Text>
+      </View>}/>
+    <If when={!phone()}><Scroll horizontal class="flex-1" contentClass="flex-row items-center gap-1"
+      style={{height:rowHeight()+2}} scrollbar={false}>
+      <Each of={entries()} key={c=>c.id}>{c=><Button selected={p.value===c().id} onPress={()=>p.change(c().id)}
+        accessibilityLabel={c().name+" · "+countBooks(c().doc_count)}
+        class="flex-row items-center gap-2 rounded-t-md px-3 border-b-2 focus-visible:ring-2 focus-visible:ring-ring"
+        classList={{"bg-accent border-ring":p.value===c().id,"bg-card border-border hover:bg-muted":p.value!==c().id}}
+        style={{minHeight:rowHeight(),maxWidth:210}}>
+        <Text class="text-sm font-medium text-foreground" style={{flexShrink:1,numberOfLines:1}}>{c().name}</Text>
+        <Text class="text-xs text-muted-foreground">{c().doc_count}</Text>
+      </Button>}</Each>
+    </Scroll></If>
+  </View>;
+}
 
 export function shelfBooks(active:()=>string) {
   const rows=signal<Book[]>([]);

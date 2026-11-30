@@ -1,15 +1,15 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Button } from '@cloudflare/kumo/components/button';
 import { Dialog } from '@cloudflare/kumo/components/dialog';
 import { Input } from '@cloudflare/kumo/components/input';
 import { Select } from '@cloudflare/kumo/components/select';
 import { Tabs } from '@cloudflare/kumo/components/tabs';
-import { CaretRightIcon, CheckIcon, XIcon } from '@phosphor-icons/react';
+import { CheckIcon, TagIcon, XIcon } from '@phosphor-icons/react';
 import { readerPath } from '../../../client/web/src/model.ts';
 import { BookCover } from './BookDisplay.jsx';
 import { folderChoices, useResource } from './catalog.js';
 
-function FolderEditor({ folders, categories, kind, t, initialParent, apply, busy }) {
+function FolderEditor({ folders, categories, kind, t, initialParent, apply, busy, creating, close }) {
   const [id, setId] = useState('new'), [name, setName] = useState('');
   const [parent, setParent] = useState(initialParent), [confirm, setConfirm] = useState(false);
   const isFolder = kind === 'folder';
@@ -28,16 +28,16 @@ function FolderEditor({ folders, categories, kind, t, initialParent, apply, busy
     const body = { name:name.trim() };
     if (isFolder) body.parent_id = parent === 'root' ? null : parent;
     const saved = await apply(path, selected ? 'PATCH' : 'POST', body);
-    if (saved) pick('new');
+    if (saved) { if (creating) close(); else pick('new'); }
   }
   async function remove() {
     if (await apply(path, 'DELETE')) pick('new');
   }
   return <form className="lb-editor" onSubmit={save}>
-    <Select label={isFolder ? t('文件夹', 'Folder') : t('分类', 'Category')} value={id} onValueChange={pick}
-      items={[{ value:'new', label:isFolder ? t('新建文件夹', 'New folder') : t('新建分类', 'New category') }, ...choices]} />
+    {!creating && <Select label={isFolder ? t('文件夹', 'Folder') : t('分类', 'Category')} value={id} onValueChange={pick}
+      items={[{ value:'new', label:isFolder ? t('新建文件夹', 'New folder') : t('新建分类', 'New category') }, ...choices]} />}
     <Input label={t('名称', 'Name')} value={name} required maxLength={160} onChange={event => setName(event.target.value)} />
-    {isFolder && <Select label={t('上级文件夹', 'Parent folder')} value={parent} onValueChange={setParent}
+    {isFolder && folders.length > 0 && <Select label={t('上级文件夹', 'Parent folder')} value={parent} onValueChange={setParent}
       items={folderChoices(folders, t, selected?.id)} />}
     {confirm
       ? <div className="lb-confirm"><p>{isFolder ? t('删除后，书和下级文件夹将移至上一级。', 'Books and child folders will move up one level.') : t('删除后，书籍仍保留在书架上。', 'The books will stay on your shelf.')}</p>
@@ -50,14 +50,12 @@ function FolderEditor({ folders, categories, kind, t, initialParent, apply, busy
   </form>;
 }
 
-function Organize({ folders, categories, currentFolder, t, apply, busy, close, startSelecting, hasBooks }) {
+function ManageIndex({ folders, categories, currentFolder, t, apply, busy }) {
   const [kind, setKind] = useState('folder');
   return <>
     <Tabs variant="underline" value={kind} onValueChange={setKind}
       tabs={[{ value:'folder', label:t('文件夹', 'Folders') }, { value:'category', label:t('分类', 'Categories') }]} />
     <FolderEditor key={kind} {...{ folders, categories, kind, t, apply, busy }} initialParent={currentFolder === 'all' ? 'root' : currentFolder} />
-    {hasBooks && <Button className="lb-select-command" variant="ghost" onClick={() => { close(); startSelecting(); }}>
-      {t('批量整理书籍', 'Select books to organize')}<CaretRightIcon size={16}/></Button>}
   </>;
 }
 
@@ -73,6 +71,17 @@ function Contents({ api, book, t, lang, remember }) {
   const locator = progress.data?.locator;
   const at = locator?.page ?? locator?.section;
   const current = valid.reduce((previous, item) => item.index <= at && (!previous || item.index >= previous.index) ? item : previous, undefined);
+  const list = useRef(null);
+  useEffect(() => {
+    if (query || current === undefined) return;
+    const item = list.current?.querySelector('[aria-current]');
+    if (!item) return;
+    const viewport = list.current;
+    // Layout offsets stay in scroll coordinates while the opening dialog is scaled.
+    if (item.offsetTop < viewport.scrollTop || item.offsetTop + item.offsetHeight > viewport.scrollTop + viewport.clientHeight) {
+      viewport.scrollTop = item.offsetTop - (viewport.clientHeight - item.offsetHeight) / 2;
+    }
+  }, [current?.order, query]);
   if (toc.error) return <div className="lb-feedback"><p role="alert">{t('目录暂时不可用', 'Contents are unavailable')}</p>
     <Button onClick={() => setAttempt(value => value + 1)}>{t('重试', 'Retry')}</Button></div>;
   if (!toc.data) return <p className="lb-muted" role="status">{t('正在读取目录…', 'Loading contents…')}</p>;
@@ -80,7 +89,7 @@ function Contents({ api, book, t, lang, remember }) {
   return <div className="lb-outline">
     <Input type="search" aria-label={t('搜索目录', 'Search contents')} placeholder={t('搜索章节', 'Find a chapter')} value={query}
       onChange={event => setQuery(event.target.value)}/>
-    <ol>{found.map(entry => {
+    <ol ref={list}>{found.map(entry => {
       const position = book.kind === 'fixed' ? { kind:'fixed', page:entry.index } : { kind:'reflow', section:entry.index };
       return <li key={entry.order}><a aria-current={current?.order === entry.order ? 'location' : undefined}
         style={{ '--chapter-depth':Math.min(4, Math.max(0, entry.level - 1)) }} href={readerPath(book.id, lang, position)}
@@ -93,24 +102,29 @@ function Contents({ api, book, t, lang, remember }) {
 }
 
 function Membership({ api, t, book, categories, apply, busy, revision }) {
-  const [id, setId] = useState(null);
+  const [id, setId] = useState(null), [expanded, setExpanded] = useState(false);
   const active = categories.find(c => c.id === id)?.id || categories[0]?.id;
   const path = active && '/collections/' + encodeURIComponent(active) + '/docs';
-  const docs = useResource(api, path, revision);
+  const docs = useResource(api, expanded ? path : null, revision);
   if (!categories.length) return null;
   const member = docs.data?.some(row => row.id === book.id);
-  return <div className="lb-editor lb-editor-section">
-    <Select label={t('分类', 'Category')} value={active} onValueChange={setId}
-      items={categories.map(c => ({ value:c.id, label:c.name }))}/>
-    <Button disabled={busy || !docs.data} onClick={() => apply(path + '/' + encodeURIComponent(book.id), member ? 'DELETE' : 'PUT')}>
-      {member ? t('从此分类移除', 'Remove from category') : t('加入此分类', 'Add to category')}</Button>
-    {docs.error && <p role="alert">{docs.error.message}</p>}
-  </div>;
+  const name = categories.find(c => c.id === active)?.name;
+  return <details className="lb-membership" onToggle={event => setExpanded(event.currentTarget.open)}>
+    <summary><TagIcon size={16}/>{t('查看分类归属', 'Check category membership')}</summary>
+    <div className="lb-editor">
+      <Select label={t('分类', 'Category')} value={active} onValueChange={setId}
+        items={categories.map(c => ({ value:c.id, label:c.name }))}/>
+      {docs.data && <p>{member ? t('这本书已归入「' + name + '」。', 'This book is in “' + name + '”.')
+        : t('这本书尚未归入「' + name + '」。', 'This book is outside “' + name + '”.')}</p>}
+      <Button disabled={busy || !docs.data} onClick={() => apply(path + '/' + encodeURIComponent(book.id), member ? 'DELETE' : 'PUT')}>
+        {member ? t('从此分类移除', 'Remove from category') : t('加入此分类', 'Add to category')}</Button>
+      {docs.error && <p role="alert">{docs.error.message}</p>}
+    </div>
+  </details>;
 }
 
-function Record({ book, api, t, lang, categories, folders, apply, busy, revision, remember, close, detailsMode }) {
+function Record({ book, api, t, lang, categories, apply, busy, revision, remember, organizeBook, close, detailsMode }) {
   const [tab, setTab] = useState(detailsMode), [name, setName] = useState(book.title), [author, setAuthor] = useState(book.authors);
-  const [folder, setFolder] = useState(book.folder_id || 'root');
   return <>
     <div className="lb-record-id"><BookCover book={book}/><div>
       <h3>{book.title}</h3>{book.authors && <p>{book.authors}</p>}
@@ -121,23 +135,21 @@ function Record({ book, api, t, lang, categories, folders, apply, busy, revision
     {tab === 'contents' ? <Contents {...{ api, book, t, lang, remember }}/> : <>
       <form className="lb-editor" onSubmit={async event => {
         event.preventDefault();
-        if (await apply('/docs/' + encodeURIComponent(book.id), 'PATCH', { title:name.trim(), authors:author.trim(), folder_id:folder === 'root' ? null : folder })) close();
+        if (await apply('/docs/' + encodeURIComponent(book.id), 'PATCH', { title:name.trim(), authors:author.trim() })) close();
       }}>
         <Input label={t('书名', 'Title')} value={name} required onChange={event => setName(event.target.value)}/>
         <Input label={t('作者', 'Author')} value={author} onChange={event => setAuthor(event.target.value)}/>
-        <Select label={t('文件夹', 'Folder')} value={folder} onValueChange={setFolder} items={folderChoices(folders, t)}/>
-        <Button className="lb-submit" type="submit" variant="primary" disabled={!name.trim() || busy}>{t('保存', 'Save')}</Button>
+        <div className="lb-record-actions"><Button type="button" disabled={busy} onClick={() => { close(); organizeBook(book.id); }}>{t('整理这本书', 'Organize this book')}</Button>
+          <Button type="submit" variant="primary" disabled={!name.trim() || busy}>{t('保存', 'Save')}</Button></div>
       </form>
       <Membership {...{ api, t, book, categories, apply, busy, revision }}/>
     </>}
   </>;
 }
 
-function SelectionAction({ mode, ids, folders, categories, t, apply, busy, complete, close }) {
-  const [chosen, setChosen] = useState(mode === 'category' ? categories[0]?.id : 'root');
+function RemoveBooks({ ids, t, apply, busy, complete, close }) {
   const count = ids.length;
-  const selected = t('已选 ' + count + ' 本书', count + (count === 1 ? ' book selected' : ' books selected'));
-  if (mode === 'delete') return <>
+  return <>
     <Dialog.Description>{t('从书架移除所选的 ' + count + ' 本书？', 'Remove the ' + count + (count === 1 ? ' selected book' : ' selected books') + ' from your shelf?')}</Dialog.Description>
     <div className="lb-dialog-actions"><Button disabled={busy} onClick={close}>{t('取消', 'Cancel')}</Button>
       <Button variant="destructive" disabled={busy} onClick={async () => {
@@ -145,19 +157,6 @@ function SelectionAction({ mode, ids, folders, categories, t, apply, busy, compl
         if (saved) complete();
       }}>{t('移除', 'Remove')}</Button></div>
   </>;
-  const isFolder = mode === 'move';
-  const options = isFolder ? folderChoices(folders, t) : categories.map(c => ({ value:c.id, label:c.name }));
-  return <div className="lb-editor"><Dialog.Description>{selected}</Dialog.Description>
-    <Select label={isFolder ? t('移至文件夹', 'Destination folder') : t('加入分类', 'Category')}
-      items={options} value={chosen || null} onValueChange={setChosen} />
-    <div className="lb-dialog-actions"><Button disabled={busy} onClick={close}>{t('取消', 'Cancel')}</Button>
-      <Button disabled={busy || !chosen} variant="primary" onClick={async () => {
-        const saved = isFolder ? await apply('/folders/books', 'PUT', { doc_ids:ids, folder_id:chosen === 'root' ? null : chosen })
-          : await apply('/collections/' + encodeURIComponent(chosen) + '/docs', 'POST', { doc_ids:ids });
-        if (saved) complete();
-      }}>{isFolder ? t('移动', 'Move') : t('添加', 'Add')}</Button>
-    </div>
-  </div>;
 }
 
 export default function CatalogDialogs({ panel, close, complete, mutate, ...props }) {
@@ -179,8 +178,8 @@ export default function CatalogDialogs({ panel, close, complete, mutate, ...prop
     } finally { busyRef.current = false; setBusy(false); }
   }
   const heading = {
-    organize:t('整理书架', 'Organize shelf'), detail:t('书籍详情', 'Book details'), move:t('移动书籍', 'Move books'),
-    category:t('加入分类', 'Add to category'), delete:t('移除书籍', 'Remove books')
+    create:panel?.kind === 'folder' ? t('新建文件夹', 'New folder') : t('新建分类', 'New category'),
+    manage:t('管理文件夹与分类', 'Manage folders and categories'), detail:t('书籍详情', 'Book details'), delete:t('移除书籍', 'Remove books')
   };
   const shared = { ...props, apply, busy:busy || props.offline, close:closeDialog };
   return <Dialog.Root role={mode === 'delete' ? 'alertdialog' : 'dialog'} open={!!panel} onOpenChange={open => { if (!open) closeDialog(); }}>
@@ -188,9 +187,10 @@ export default function CatalogDialogs({ panel, close, complete, mutate, ...prop
       <div className="lb-dialog-title"><Dialog.Title>{heading[mode]}</Dialog.Title>
         {mode !== 'delete' && <Button shape="square" variant="ghost" disabled={busy} aria-label={t('关闭', 'Close')} icon={<XIcon size={18}/>} onClick={closeDialog}/>}
       </div>
-      {mode === 'organize' && <Organize {...shared}/>}
+      {mode === 'manage' && <ManageIndex {...shared}/>}
+      {mode === 'create' && <FolderEditor {...shared} key={panel.kind} kind={panel.kind} creating initialParent={props.currentFolder === 'all' ? 'root' : props.currentFolder}/>}
       {mode === 'detail' && <Record key={panel.book.id} {...shared} book={panel.book} detailsMode={panel.detailsMode || 'contents'}/>}
-      {['category', 'delete', 'move'].includes(mode) && <SelectionAction key={mode} {...shared} mode={mode} ids={panel.ids} complete={() => { setFeedback(null); complete(); }}/>}
+      {mode === 'delete' && <RemoveBooks {...shared} ids={panel.ids} complete={() => { setFeedback(null); complete(); }}/>}
       {feedback && <p className={feedback.error ? 'lb-shelf-error' : 'lb-saved'} role={feedback.error ? 'alert' : 'status'}>
         {!feedback.error && <CheckIcon size={16}/>} {feedback.text}</p>}
     </Dialog>

@@ -15,7 +15,7 @@ use sea_orm::{
     ActiveModelTrait, ColumnTrait, Condition, EntityTrait, QueryFilter, QueryOrder, Set,
     TransactionTrait,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::{borrow::Cow, collections::BTreeMap, path::PathBuf};
 use ttf_parser::{Face, name_id};
 const MAX_FONT: usize = 32 * 1024 * 1024;
@@ -31,14 +31,32 @@ fn visible(user: &str) -> Condition {
         .add(font::Column::UserId.eq(user))
         .add(font::Column::Shared.eq(true))
 }
-async fn list(user: User, State(store): State<Store>) -> Result<Json<Vec<font::Model>>, ApiError> {
+#[derive(Serialize)]
+struct FontDetails {
+    #[serde(flatten)]
+    font: font::Model,
+    owned: bool,
+}
+impl FontDetails {
+    fn for_user(font: font::Model, user: &User) -> Self {
+        Self {
+            owned: font.user_id == user.id,
+            font,
+        }
+    }
+}
+async fn list(user: User, State(store): State<Store>) -> Result<Json<Vec<FontDetails>>, ApiError> {
+    let fonts = font::Entity::find()
+        .filter(visible(&user.id))
+        .order_by_asc(font::Column::Family)
+        .all(store.db())
+        .await
+        .map_err(ApiError::internal)?;
     Ok(Json(
-        font::Entity::find()
-            .filter(visible(&user.id))
-            .order_by_asc(font::Column::Family)
-            .all(store.db())
-            .await
-            .map_err(ApiError::internal)?,
+        fonts
+            .into_iter()
+            .map(|font| FontDetails::for_user(font, &user))
+            .collect(),
     ))
 }
 struct FaceInfo {
@@ -137,7 +155,7 @@ async fn upload(
     State(store): State<Store>,
     Query(q): Query<Filename>,
     req: Request,
-) -> Result<Json<Vec<font::Model>>, ApiError> {
+) -> Result<Json<Vec<FontDetails>>, ApiError> {
     let input = Upload::receive(&store.root().join("staging"), q.name, req, MAX_FONT).await?;
     let hash = input.hash.clone();
     let size = input.size;
@@ -180,14 +198,18 @@ async fn upload(
             .map_err(ApiError::internal)?;
     }
     tx.commit().await.map_err(ApiError::internal)?;
+    let fonts = font::Entity::find()
+        .filter(font::Column::UserId.eq(&user.id))
+        .filter(font::Column::Hash.eq(hash))
+        .order_by_asc(font::Column::Face)
+        .all(store.db())
+        .await
+        .map_err(ApiError::internal)?;
     Ok(Json(
-        font::Entity::find()
-            .filter(font::Column::UserId.eq(user.id))
-            .filter(font::Column::Hash.eq(hash))
-            .order_by_asc(font::Column::Face)
-            .all(store.db())
-            .await
-            .map_err(ApiError::internal)?,
+        fonts
+            .into_iter()
+            .map(|font| FontDetails::for_user(font, &user))
+            .collect(),
     ))
 }
 async fn file(
@@ -260,22 +282,21 @@ async fn share(
     State(store): State<Store>,
     Path(id): Path<String>,
     Json(q): Json<Sharing>,
-) -> Result<Json<font::Model>, ApiError> {
+) -> Result<Json<FontDetails>, ApiError> {
     if user.role != "admin" {
         return Err(ApiError::forbidden());
     }
     let font = font::Entity::find_by_id(id)
-        .filter(font::Column::UserId.eq(user.id))
+        .filter(font::Column::UserId.eq(&user.id))
         .one(store.db())
         .await
         .map_err(ApiError::internal)?
         .ok_or_else(ApiError::missing)?;
     let mut update: font::ActiveModel = font.into();
     update.shared = Set(q.shared);
-    Ok(Json(
-        update
-            .update(store.db())
-            .await
-            .map_err(ApiError::internal)?,
-    ))
+    let font = update
+        .update(store.db())
+        .await
+        .map_err(ApiError::internal)?;
+    Ok(Json(FontDetails::for_user(font, &user)))
 }

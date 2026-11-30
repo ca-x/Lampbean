@@ -11,7 +11,7 @@ Lampbean is a self-hostable reader for your own PDFs, ebooks and comics. Highlig
 Download the desktop apps, Android APK, Apple mobile builds and command-line tools from [GitHub Releases](https://github.com/ca-x/Lampbean/releases/latest). To host a library, start the published container image.
 
 ```sh
-docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/lampbean:0.2.0
+docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/lampbean:0.3.0
 ```
 
 | Edition | Getting started |
@@ -25,9 +25,9 @@ docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/l
 To start the packaged image directly, load the archive and mount a volume.
 
 ```sh
-gzip -dc dist/docker/lampbean-0.2.0-linux-amd64.tar.gz | docker load
+gzip -dc dist/docker/lampbean-0.3.0-linux-amd64.tar.gz | docker load
 docker run -d --name lampbean -p 8080:8080 \
-  -v lampbean-data:/data lampbean:0.2.0
+  -v lampbean-data:/data lampbean:0.3.0
 ```
 
 ### Set up the server
@@ -44,22 +44,25 @@ LAMPBEAN_ADMIN_PASSWORD_FILE="$PWD/admin-password" \
 
 You can supply `LAMPBEAN_ADMIN_PASSWORD` directly or use the password file. Set exactly one password source. An existing library uses the accounts in its database, so changing the initial credentials does not reset a password. In Docker, mount the file read-only and set `LAMPBEAN_ADMIN_PASSWORD_FILE` to its path inside the container, such as `/run/secrets/lampbean-admin`.
 
-Use a reverse proxy for public HTTPS. On phones and tablets, enter a domain or LAN address reachable from the device. Select the connection status in the sidebar to see the address. Switching back to **On this device** opens the original local books and notes.
+Use HTTPS at the reverse proxy for a public deployment. Open **Settings → Connections** on the server, scan the library QR code on another device and sign in. When viewing the page on localhost, enter a LAN or public address your phone can reach first. The code contains only the library address.
+
+The same page lists your connected clients and identifies this device. Disconnecting a client signs out its reading windows as well. Open **Profile** in the upper right to edit your display name, photo and server password. Native apps can switch back to the books and notes in their local library.
 
 ## Reading and transfer
 
 - Select the current finish on the bookshelf to change its style. Light oak is the default. Dark walnut has a deeper grain, matte steel has a folded lip, frosted glass has a thin green edge, and Library green recalls an enamelled library shelf. The app remembers the finish on this device. Switch to the list view to scan titles.
-- Give a book several categories, such as “Natural history” and “To read.” Use folders for its location, such as “Travel journals / Coast.” Long-press a cover or open **Organize** to select several books. Add a category, move them to a folder, or return them to the shelf root. Deleting a folder returns its books and immediate subfolders to the parent.
+- Give a book several categories, such as “Natural history” and “To read.” Use folders for its location, such as “Travel journals / Coast.” Drag a cover to a category or folder on the browser shelf. On a touch screen, long-press a cover. Open **Organize** to select several books with a keyboard. Add a category, move them to a folder, or return them to the shelf root. Deleting a folder returns its books and immediate subfolders to the parent.
 - Import PDF, EPUB, TXT, Markdown, FB2, images and CBZ archives. Desktop and server installations can also use converters for DjVu, MOBI and AZW3. BLAKE3 deduplicates originals while each account owns its books, notes and progress.
 - PDF supports selectable text, zoom, facing pages, margin trimming, column reading, contrast and experimental text reflow. OCR makes scanned pages selectable. EPUB settings include typeface, size, paragraph and line spacing, margins, alignment and writing direction.
-- Highlight a selection, write a note, add a bookmark or jump to a search result. Export notes for a single book or the whole library. **Save for offline reading** stores a copy in the current browser. Pending edits replay when that account reconnects. Browser offline support requires HTTPS or localhost.
+- Highlight a selection, write a note, add a bookmark or jump to a search result. The notebook timeline groups entries by the date they were last edited in your reading time zone. Switch to a list or export notes as Markdown or JSON. **Save for offline reading** stores a copy in the current browser. EPUB books keep their publication styles and embedded fonts. Pending edits replay when that account reconnects. Browser offline support requires HTTPS or localhost.
 - Reading controls are hidden when you first open a book. Tap the middle third to show the contents, position slider and reading settings. The bookmark in the top bar saves your place. On the shelf, filter by unread, in progress, halfway through or finished.
 - Phones use bottom navigation. Tablets use a sidebar and can show facing pages in landscape. Desktop supports keyboard paging, find and drag-and-drop import. Change the interface language in Settings.
+- Upload and preview typefaces in **Settings → Fonts**. Open **Aa reading settings** in an EPUB or TXT book to select its typeface. Font management can return directly to the book you were reading.
 - Open `/transfer` on the sending computer. Scan the code on another signed-in device, review the request and grant temporary upload access. Files upload in resumable chunks. In standalone mode, a receiver can open a ten-minute LAN session. The sending Lampbean app verifies the paired certificate. A book’s **Open on another device** code opens it for the same account.
 
 ![The same book on light oak, dark walnut, matte steel, frosted glass and library green shelves, from left to right](docs/screenshots/shelf-finishes.png)
 
-| Tablet showing a nested folder | Phone reader |
+| Tablet with a category index and folders | Phone reader |
 | --- | --- |
 | ![Chinese bookshelf at tablet size](docs/screenshots/shelf-tablet-zh.png) | ![Chinese EPUB at phone size](docs/screenshots/reader-phone-zh.png) |
 
@@ -74,7 +77,11 @@ After a cold start, both layouts show the saved 50% reading position in *A Lunar
 
 </details>
 
-![EPUB with its table of contents open](docs/screenshots/reader-en.png)
+| Desktop notebook timeline | Connecting a phone |
+| --- | --- |
+| ![Reading notes grouped by date in the desktop timeline](docs/screenshots/notebook-desktop-en.png) | ![Library QR code and the current client in phone settings](docs/screenshots/connection-phone-en.png) |
+
+![Chapter navigation in the reader](docs/screenshots/reader-contents.png)
 
 <details>
 <summary>View the dedicated sign-in page and the chapter list from the shelf</summary>
@@ -121,7 +128,7 @@ python3 scripts/package.py docker
 | Linux, Windows and macOS desktop | Run `python3 scripts/package.py linux`, `windows` or `macos` on the corresponding system. Linux requires GTK4 and WebKitGTK 6.0. Windows uses WebView2 and macOS uses WebKit. |
 | Android phones and tablets | `python3 scripts/package.py android` builds one APK with arm64-v8a and x86_64. The workflow uses JDK 21, Android SDK 36, Build Tools 36.0.0, NDK 27.2.12479018, Clang and both Rust Android targets. Configure a keystore for distribution signing. |
 | iPhone and iPad | Run `python3 scripts/package.py ios-simulator` on macOS with Xcode. Use `ios` for an unsigned device app. To produce an installable signed IPA, set `LAMPBEAN_IOS_IDENTITY` and `LAMPBEAN_IOS_PROFILE` and use `ios`. |
-| Docker | `docker build -t lampbean:0.2.0 .` builds the server from source. It runs as UID 10001 and stores its library under `/data`. |
+| Docker | `docker build -t lampbean:0.3.0 .` builds the server from source. It runs as UID 10001 and stores its library under `/data`. |
 
 Platform archives are written to `dist/`. The Package and release Lampbean workflow builds on the respective operating systems and publishes a `SHA256SUMS` file with the downloads. For iOS, choose the Apple Silicon simulator ZIP or the device ZIP for self-signing. A distribution certificate and provisioning profile enable the signed IPA. [Packaging workflow](.github/workflows/package.yml)
 

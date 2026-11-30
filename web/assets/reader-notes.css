@@ -1,0 +1,66 @@
+.note-positioner {
+  z-index: 8;
+  max-width: calc(100vw - 24px);
+}
+.note-positioner::before {
+  content: '';
+  position: absolute;
+  inset: -6px 0;
+}
+.note-positioner[data-anchor-hidden] { visibility: hidden; }
+.note-preview {
+  position: relative;
+  width: min(21rem, calc(100vw - 24px));
+  max-height: min(52dvh, var(--available-height, 52dvh));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+  border-radius: 12px;
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line), 0 2px 5px rgb(24 26 22 / .08), 0 8px 28px rgb(24 26 22 / .13);
+  line-height: 1.5;
+}
+.note-preview header {
+  display: flex;
+  align-items: center;
+  flex: none;
+  min-height: 44px;
+  padding-inline: 16px 3px;
+}
+.note-preview header h2 {
+  flex: 1;
+  color: var(--muted);
+  font: 600 .875rem/1.4 system-ui, sans-serif;
+}
+.note-preview .note-icon, .note-item .note-icon {
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-grid;
+  place-items: center;
+  color: var(--ink);
+  border-radius: 8px;
+  padding: 0;
+}
+.note-icon svg { width: 18px; height: 18px; }
+.note-item .passage { width: 100%; height: auto; justify-content: start; white-space: normal; }
+.note-preview .note-preview-text {
+  margin: 0;
+  padding: 0 16px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  font: 1rem/1.55 system-ui, sans-serif;
+}
+.book-mark.has-note { cursor: pointer; }
+.book-mark.has-note:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.book-mark.has-note[aria-expanded=true] { text-decoration-style: solid; }
+@media (forced-colors: active) {
+  .note-preview { border: 1px solid CanvasText; }
+}

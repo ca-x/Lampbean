@@ -11,7 +11,7 @@
 从 [GitHub Releases](https://github.com/ca-x/Lampbean/releases/latest) 下载桌面端、Android APK、Apple 移动端构建和命令行包。自托管时可以直接运行官方镜像。
 
 ```sh
-docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/lampbean:0.2.0
+docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/lampbean:0.3.0
 ```
 
 | 使用方式 | 第一次打开 |
@@ -25,9 +25,9 @@ docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/l
 也可以直接加载打包好的镜像，然后创建数据卷并启动服务。
 
 ```sh
-gzip -dc dist/docker/lampbean-0.2.0-linux-amd64.tar.gz | docker load
+gzip -dc dist/docker/lampbean-0.3.0-linux-amd64.tar.gz | docker load
 docker run -d --name lampbean -p 8080:8080 \
-  -v lampbean-data:/data lampbean:0.2.0
+  -v lampbean-data:/data lampbean:0.3.0
 ```
 
 ### 初始化服务端
@@ -44,22 +44,25 @@ LAMPBEAN_ADMIN_PASSWORD_FILE="$PWD/admin-password" \
 
 密码也可通过 `LAMPBEAN_ADMIN_PASSWORD` 传入，两种密码来源任选其一。已初始化的书库使用数据库里的账号，修改初始化变量不会重置密码。用容器部署时，可将密码文件只读挂载到 `/run/secrets/lampbean-admin`，将该容器内路径传给 `LAMPBEAN_ADMIN_PASSWORD_FILE`。
 
-公网部署时由反向代理提供 HTTPS。手机和平板填写所在网络可以访问的服务器地址。点击客户端侧栏的书库连接状态可以查看地址，切回「本机书库」可继续使用这台设备原有的书籍和笔记。
+公网部署时由反向代理提供 HTTPS。在服务端网页打开「设置 → 连接与设备」，用另一台设备扫描书库二维码，再登录自己的账号。如果网页是从 localhost 打开的，请先填入手机能访问的局域网或公网地址。二维码只编码书库地址。
+
+同一页面会列出本账号的客户端，并标出当前设备。断开一台客户端后，它和附属阅读窗口需要重新登录。右上角的「个人资料」可以修改昵称、头像和服务端密码。独立客户端切回本机书库后，可以继续阅读原有的书籍和笔记。
 
 ## 书架和阅读
 
 - 在书架上点当前材质名即可换款式。浅橡木的细纹是默认款式。胡桃木颜色更深，哑光钢有一道折边，磨砂玻璃的薄边透出青绿色，馆藏绿漆有老式图书馆书架的圆卷边。应用会记住这台设备的选择。需要快速查找书名时可以切到列表。
-- 用分类给一本书加上多个主题，例如「自然观察」和「待读」。文件夹用来安排存放位置，例如「旅行笔记 / 海边」。长按书封或在「整理」中选择书籍，可以批量添加分类、移入文件夹或移回书架根目录。删除文件夹后，里面的书和直接子文件夹都会回到上一级。
+- 用分类给一本书加上多个主题，例如「自然观察」和「待读」。文件夹用来安排存放位置，例如「旅行笔记 / 海边」。在浏览器书架上可将书封拖到分类或文件夹。触屏长按或键盘打开「整理」，可以批量添加分类、移入文件夹或移回书架根目录。删除文件夹后，里面的书和直接子文件夹都会回到上一级。
 - 导入 PDF、EPUB、TXT、Markdown、FB2、图片和 CBZ。桌面或服务端安装相应转换器后还可导入 DjVu、MOBI 和 AZW3。原文件按 BLAKE3 去重，每个账号分别保存书籍、笔记和进度。
 - PDF 保留原版式和可选文字层，支持缩放、双页、自动裁边、分栏、对比度和实验性文字重排。扫描页识别后也可选词。EPUB 可以修改字体、字号、段间距、行距、页边距、对齐和书写方向。
-- 选中文字后划线或写想法，加入书签，从目录或搜索结果跳到原文。单书与全库笔记均可导出。阅读工具中的「保存以供离线阅读」会把内容保存到当前浏览器；在同一账号重新联网后重放待提交的修改。浏览器的离线能力需要 HTTPS 或 localhost。
+- 选中文字后划线或写想法，加入书签，从目录或搜索结果跳到原文。笔记时间轴按最后编辑日期归档，日期使用账号设置的阅读统计时区，可切换列表并以 Markdown 或 JSON 导出。阅读工具中的「保存以供离线阅读」会把内容保存到当前浏览器；EPUB 的书内样式与内嵌字形会随书保存。在同一账号重新联网后，待提交的修改会自动同步。浏览器的离线能力需要 HTTPS 或 localhost。
 - 阅读正文默认收起工具栏。点击中间三分之一可呼出目录、进度和排版设置，顶部书签可以直接保存当前位置。用书架上的阅读状态可以筛选未读、在读、读到一半和读完的书。
 - 手机使用底部导航；平板以侧栏和更宽的阅读区域利用屏幕空间，横屏可看双页。桌面支持键盘翻页、查找和拖入文件。界面语言可在设置中切换。
+- 在「设置 → 字体管理」上传并预览字体。打开 EPUB 或 TXT 后轻点「Aa 阅读设置」即可选字，也可以从书中打开字体管理并返回原书。
 - 在服务端的 `/transfer` 打开一张临时二维码。用另一台设备扫码、检查请求设备并授权后，发送端即可分块上传。独立模式在「传书」中主动开启十分钟接收，发送方通过本机的灯豆阅读校验配对证书。已登录同一服务端的设备也可扫描阅读工具中的书籍二维码继续阅读。
 
 ![同一书封下的五种层板局部，从左到右为浅橡木、胡桃木、哑光钢、磨砂玻璃和馆藏绿漆](docs/screenshots/shelf-finishes.png)
 
-| 平板上的「自然观察 / 海边」文件夹 | 手机阅读 |
+| 平板上的分类与文件夹 | 手机阅读 |
 | --- | --- |
 | ![平板尺寸的中文书架](docs/screenshots/shelf-tablet-zh.png) | ![手机尺寸的中文阅读页](docs/screenshots/reader-phone-zh.png) |
 
@@ -74,7 +77,11 @@ LAMPBEAN_ADMIN_PASSWORD_FILE="$PWD/admin-password" \
 
 </details>
 
-![打开目录的英文 EPUB 阅读页](docs/screenshots/reader-en.png)
+| 桌面笔记时间轴 | 手机上连接书库 |
+| --- | --- |
+| ![深色模式的中文笔记时间轴，按笔记的更新日期汇集书摘与想法](docs/screenshots/notebook-desktop-zh.png) | ![手机设置中的书库二维码和已连接客户端](docs/screenshots/connection-phone-zh.png) |
+
+![阅读中的章节目录](docs/screenshots/reader-contents.png)
 
 <details>
 <summary>查看独立登录页与书架上的章节目录</summary>
@@ -121,7 +128,7 @@ python3 scripts/package.py docker
 | Linux / Windows / macOS 桌面 | 在相应系统运行 `python3 scripts/package.py linux`、`windows` 或 `macos`。Linux 需要 GTK4 和 WebKitGTK 6.0；Windows 与 macOS 分别使用系统 WebView2 和 WebKit。 |
 | Android 手机和平板 | `python3 scripts/package.py android` 生成包含 arm64-v8a 与 x86_64 的 APK。工作流使用 JDK 21、Android SDK 36、Build Tools 36.0.0、NDK 27.2.12479018、Clang 和对应的两个 Rust Android 目标。分发签名通过 keystore 配置。 |
 | iPhone 和 iPad | 在 macOS 与 Xcode 上运行 `python3 scripts/package.py ios-simulator`。未签名的真机应用使用 `ios`。构建可安装的签名 IPA 时设置 `LAMPBEAN_IOS_IDENTITY` 与 `LAMPBEAN_IOS_PROFILE`。 |
-| 容器 | `docker build -t lampbean:0.2.0 .` 从源码构建服务端；容器以 UID 10001 使用 `/data`。 |
+| 容器 | `docker build -t lampbean:0.3.0 .` 从源码构建服务端；容器以 UID 10001 使用 `/data`。 |
 
 按平台生成的文件位于 `dist/`。GitHub Actions 的 Package and release Lampbean 工作流在各平台打包，发布页附有 `SHA256SUMS`。iOS 提供 Apple Silicon 模拟器 ZIP 和供自行签名的真机 ZIP；配置发行证书和描述文件后还会生成 IPA。[打包工作流](.github/workflows/package.yml)
 

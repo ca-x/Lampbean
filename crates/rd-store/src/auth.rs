@@ -14,7 +14,7 @@ use serde_json::json;
 use tokio::sync::Semaphore;
 
 use crate::{
-    ApiError, Mode, Result, Store, Tx, User,
+    ApiError, Mode, Result, Store, Tx, User, client_sessions,
     entities::{api_keys, auth_sessions, invites, local_bootstraps, users},
     new_id, now,
     routes::Body,
@@ -71,7 +71,7 @@ fn bearer(headers: &HeaderMap) -> Option<&str> {
     (scheme.eq_ignore_ascii_case("bearer") && !token.is_empty()).then_some(token)
 }
 
-fn credential(headers: &HeaderMap) -> Result<(&str, bool)> {
+pub(super) fn credential(headers: &HeaderMap) -> Result<(&str, bool)> {
     if headers.contains_key(header::AUTHORIZATION) {
         return bearer(headers)
             .map(|t| (t, true))
@@ -182,6 +182,10 @@ impl From<users::Model> for User {
     fn from(row: users::Model) -> Self {
         Self {
             id: row.id,
+            nickname: row.nickname.unwrap_or_else(|| row.name.clone()),
+            avatar_url: row
+                .avatar_hash
+                .map(|hash| format!("/api/v1/me/avatar?v={hash}")),
             name: row.name,
             role: row.role,
             quota_bytes: row.quota_bytes,
@@ -255,7 +259,7 @@ impl Store {
     pub async fn issue_session(&self, user_id: &str) -> Result<String> {
         let tx = self.write().await?;
         self.eligible_user(&tx, user_id).await?;
-        let token = mint(&tx, user_id).await?;
+        let token = mint(&tx, user_id, String::new()).await?;
         tx.commit().await?;
         Ok(token)
     }
@@ -275,13 +279,23 @@ impl Store {
         local_bootstraps::Entity::delete_by_id(row.secret_hash)
             .exec(&tx)
             .await?;
-        let token = mint(&tx, &user.id).await?;
+        let token = mint(&tx, &user.id, String::new()).await?;
         tx.commit().await?;
         Ok((token, user.into()))
     }
 }
 
-pub(super) async fn mint(tx: &Tx, user_id: &str) -> Result<String> {
+pub(super) async fn mint(tx: &Tx, user_id: &str, name: String) -> Result<String> {
+    mint_session(tx, user_id, now() + SESSION_SECONDS, None, name).await
+}
+
+pub(super) async fn mint_session(
+    tx: &Tx,
+    user_id: &str,
+    expires_at: i64,
+    parent_id: Option<String>,
+    client_name: String,
+) -> Result<String> {
     let token = secret()?;
     auth_sessions::Entity::delete_many()
         .filter(auth_sessions::Column::ExpiresAt.lte(now()))
@@ -290,7 +304,9 @@ pub(super) async fn mint(tx: &Tx, user_id: &str) -> Result<String> {
     auth_sessions::ActiveModel {
         secret_hash: Set(digest(&token)),
         user_id: Set(user_id.into()),
-        expires_at: Set(now() + SESSION_SECONDS),
+        expires_at: Set(expires_at),
+        parent_id: Set(parent_id),
+        client_name: Set(client_name),
         session_id: Set(Some(new_id())),
     }
     .insert(tx)
@@ -335,10 +351,12 @@ pub(super) struct Credentials {
     pub password: String,
     #[serde(default)]
     pub invite: Option<String>,
+    pub client_name: Option<String>,
 }
 
 pub(super) async fn login(
     State(store): State<Store>,
+    headers: HeaderMap,
     Body(credentials): Body<Credentials>,
 ) -> Result<Response> {
     if store.mode() != Mode::Server || credentials.password.len() > 1024 {
@@ -354,6 +372,21 @@ pub(super) async fn login(
         .password_hash
         .clone()
         .ok_or_else(ApiError::unauthorized)?;
+    if !verify_password(hash, credentials.password).await? {
+        return Err(ApiError::unauthorized());
+    }
+    let name = client_sessions::label(credentials.client_name.as_deref(), &headers)?;
+    let tx = store.write().await?;
+    let current = store.eligible_user(&tx, &row.id).await?;
+    if current.password_hash != row.password_hash {
+        return Err(ApiError::unauthorized());
+    }
+    let token = mint(&tx, &row.id, name).await?;
+    tx.commit().await?;
+    Ok(signed_in(token, current.into()))
+}
+
+async fn verify_password(hash: String, password: String) -> Result<bool> {
     let permit = PASSWORD_WORKERS
         .acquire()
         .await
@@ -361,20 +394,12 @@ pub(super) async fn login(
     tokio::task::spawn_blocking(move || {
         let _permit = permit;
         let parsed = PasswordHash::new(&hash).map_err(ApiError::internal)?;
-        Argon2::default()
-            .verify_password(credentials.password.as_bytes(), &parsed)
-            .map_err(|_| ApiError::unauthorized())
+        Ok(Argon2::default()
+            .verify_password(password.as_bytes(), &parsed)
+            .is_ok())
     })
     .await
-    .map_err(ApiError::internal)??;
-    let tx = store.write().await?;
-    let current = store.eligible_user(&tx, &row.id).await?;
-    if current.password_hash != row.password_hash {
-        return Err(ApiError::unauthorized());
-    }
-    let token = mint(&tx, &row.id).await?;
-    tx.commit().await?;
-    Ok(signed_in(token, current.into()))
+    .map_err(ApiError::internal)?
 }
 
 #[derive(Deserialize)]
@@ -404,11 +429,14 @@ pub(super) async fn logout(
     State(store): State<Store>,
     headers: HeaderMap,
 ) -> Result<Response> {
-    let (token, _) = credential(&headers)?;
-    auth_sessions::Entity::delete_by_id(digest(token))
+    let tx = store.write().await?;
+    let session = client_sessions::current(&tx, &headers, &user.id).await?;
+    auth_sessions::Entity::delete_many()
+        .filter(auth_sessions::Column::SessionId.eq(client_sessions::root_id(&session)?))
         .filter(auth_sessions::Column::UserId.eq(user.id))
-        .exec(store.db())
+        .exec(&tx)
         .await?;
+    tx.commit().await?;
     Ok((
         StatusCode::NO_CONTENT,
         [(
@@ -422,16 +450,20 @@ pub(super) async fn logout(
 pub(super) async fn sessions(
     user: User,
     State(store): State<Store>,
+    headers: HeaderMap,
 ) -> Result<Json<serde_json::Value>> {
+    let current = client_sessions::current(store.db(), &headers, &user.id).await?;
+    let current_id = client_sessions::root_id(&current)?;
     let rows = auth_sessions::Entity::find()
         .filter(auth_sessions::Column::UserId.eq(user.id))
+        .filter(auth_sessions::Column::ParentId.is_null())
         .filter(auth_sessions::Column::ExpiresAt.gt(now()))
         .order_by_desc(auth_sessions::Column::ExpiresAt)
         .all(store.db())
         .await?;
     Ok(Json(serde_json::Value::Array(
         rows.into_iter()
-            .map(|r| json!({"id":r.session_id,"expires_at":r.expires_at}))
+            .map(|r| json!({"id":r.session_id,"expires_at":r.expires_at,"name":r.client_name,"current":r.session_id.as_deref()==Some(current_id)}))
             .collect(),
     )))
 }
@@ -449,5 +481,51 @@ pub(super) async fn revoke_session(
     if deleted.rows_affected == 0 {
         return Err(ApiError::missing());
     }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct PasswordChange {
+    current_password: String,
+    new_password: String,
+}
+
+pub(super) async fn change_password(
+    user: User,
+    State(store): State<Store>,
+    headers: HeaderMap,
+    Body(input): Body<PasswordChange>,
+) -> Result<StatusCode> {
+    if store.mode() != Mode::Server {
+        return Err(ApiError::forbidden());
+    }
+    let wrong = || ApiError::bad("current password is incorrect");
+    let row = store.eligible_user(store.db(), &user.id).await?;
+    let old = row.password_hash.ok_or_else(ApiError::forbidden)?;
+    if input.current_password.len() > 1024
+        || !verify_password(old.clone(), input.current_password).await?
+    {
+        return Err(wrong());
+    }
+    let new = hash_password(input.new_password).await?;
+    let tx = store.write().await?;
+    let current = client_sessions::current(&tx, &headers, &user.id).await?;
+    let keep = client_sessions::root_id(&current)?;
+    let row = store.eligible_user(&tx, &user.id).await?;
+    if row.password_hash.as_deref() != Some(&old) {
+        return Err(wrong());
+    }
+    let mut account: users::ActiveModel = row.into();
+    account.password_hash = Set(Some(new));
+    account.update(&tx).await?;
+    // Removing each other login cascades to every child window and outstanding ticket.
+    auth_sessions::Entity::delete_many()
+        .filter(auth_sessions::Column::UserId.eq(user.id))
+        .filter(auth_sessions::Column::ParentId.is_null())
+        .filter(auth_sessions::Column::SessionId.ne(keep))
+        .exec(&tx)
+        .await?;
+    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }

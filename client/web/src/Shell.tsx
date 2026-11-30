@@ -1,13 +1,14 @@
-import { cleanup, effect, lifecycle, signal, Text, untracked, View, WebView } from "nsh";
+import { cleanup, effect, Image, lifecycle, signal, Text, untracked, View, WebView } from "nsh";
 import { Button, createNavStack, NavPage, NavStack } from "nsh/base";
 import { Head } from "nsh/web";
 import type { NativeLibrary, Section } from "./model";
 import { sections } from "./model";
 import { Library } from "./Library";
-import { Notebook, Settings, SignIn, Statistics, Transfer } from "./Pages";
+import { Notebook } from "./Notebook";
+import { Settings, SignIn, Statistics, Transfer } from "./Pages";
 import * as s from "./service";
 import { language, tr } from "./strings";
-import { Action, form, Glyph, Mark, phone, shortPhone } from "./ui";
+import { Action, form, Glyph, inset, Mark, phone, shortPhone } from "./ui";
 
 function Navigation(p:{bottom?:boolean}) {
   return <View role="tablist" accessibilityLabel={tr("library")} testID={p.bottom?"bottom-navigation":"side-navigation"} classList={{
@@ -24,18 +25,47 @@ function Navigation(p:{bottom?:boolean}) {
     </Button>}</Each>
   </View>;
 }
-function ConnectionRow() {
+function ConnectionRow(p:{compact?:boolean}) {
   const label=()=>tr(s.deviceLibrary()?"local":"remote");
-  return <View class="border-t border-border pt-1">
-    <Button testID="sidebar-connection" accessibilityLabel={tr(s.offline()?"offlineConnection":"openConnection",{library:label()})}
+  return <View class="border-t border-border bg-sidebar">
+    <Button testID={p.compact?"bottom-connection":"sidebar-connection"} accessibilityLabel={tr(s.offline()?"offlineConnection":"openConnection",{library:label()})}
       onPress={()=>s.go("settings",true)}
       class="flex-row items-center gap-2 rounded-lg px-2 hover:bg-muted active:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
-      style={{minHeight:44}}>
+      style={{minHeight:44,paddingHorizontal:p.compact?inset():8}}>
       <View accessible={false} class="rounded-full border border-ring" classList={{"bg-ring":!s.offline()}} style={{width:7,height:7}}/>
-      <Text class="flex-1 text-sm font-medium text-sidebar-foreground" style={{numberOfLines:1}}>{label()}</Text>
+      <View class="flex-1" classList={{"flex-row justify-between items-center":!!p.compact}}>
+        <Text class="text-sm font-medium text-sidebar-foreground" style={{numberOfLines:1}}>{label()}</Text>
+        <Text class="text-xs text-muted-foreground">{tr(s.offline()?"disconnected":"connected")}</Text>
+      </View>
       <Text accessible={false} class="text-muted-foreground">›</Text>
     </Button>
   </View>;
+}
+function ProfileButton() {
+  const image=signal("");
+  const name=()=>s.connection()?.user.nickname?.trim() || s.connection()?.user.name || tr("profile");
+  effect(()=>{
+    const conn=s.connection(), path=conn?.user.avatar_url;
+    image.set("");
+    if (!conn || s.offline() || !path || !/^\/api\/v1\/me\/avatar(?:\?v=[a-zA-Z0-9_-]{1,128})?$/.test(path)) return;
+    const abort=new AbortController();
+    let url="";
+    cleanup(()=>{abort.abort();if(url)URL.revokeObjectURL(url);});
+    void s.request(path.slice(7),{signal:abort.signal},conn).then(r=>r.blob()).then(blob=>{
+      if (!abort.signal.aborted && conn===s.connection()) {url=URL.createObjectURL(blob);image.set(url);}
+    }).catch(()=>{});
+  });
+  return <Button testID="open-profile" accessibilityLabel={tr("profile")+" · "+name()} disabled={s.offline()}
+    onPress={()=>void s.openPage("/settings#account",tr("profile"))}
+    class="flex-row items-center gap-2 rounded-lg px-2 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+    style={{minHeight:44,maxWidth:phone()?176:240}}>
+    <View class="items-center justify-center rounded-full bg-secondary overflow-hidden" style={{width:30,height:30}}>
+      <If when={image()} else={<Text class="font-semibold text-secondary-foreground">{Array.from(name())[0]}</Text>}>
+        <Image accessible={false} src={image()} style={{width:30,height:30,objectFit:"cover"}} onError={()=>image.set("")}/>
+      </If>
+    </View>
+    <Text class="text-sm font-medium text-foreground" style={{flexShrink:1,numberOfLines:1}}>{name()}</Text>
+  </Button>;
 }
 function Feedback() {
   return <If when={s.error() || s.status()}><View class="flex-row items-center gap-3 bg-muted px-4 py-2">
@@ -65,15 +95,18 @@ function Workspace() {
           <Navigation/>
           <View class="flex-1"/><ConnectionRow/>
         </View></If>
-        <View class="flex-1" style={{minWidth:0,paddingTop:phone()?10:26}}>
-          <If when={phone() && !shortPhone()}><View class="flex-row items-center gap-2 px-4 pb-2"><Mark size={26}/><Text class="font-semibold text-foreground">{tr("appName")}</Text></View></If>
+        <View class="flex-1" style={{minWidth:0}}>
+          <View class="flex-row items-center gap-2" style={{paddingHorizontal:inset(),minHeight:shortPhone()?44:50}}>
+            <If when={phone()}><Mark size={26}/><Text class="font-semibold text-foreground">{tr("appName")}</Text></If>
+            <View class="flex-1"/><ProfileButton/>
+          </View>
           <If when={drag()}><Text class="bg-accent px-4 py-2 text-accent-foreground">{tr("drop")}</Text></If>
           <If when={s.tab()==="shelf"}><Library/></If><If when={s.tab()==="notes"}><Notebook/></If>
           <If when={s.tab()==="stats"}><Statistics/></If><If when={s.tab()==="transfer"}><Transfer/></If>
           <If when={s.tab()==="settings"}><Settings/></If>
         </View>
       </View>
-      <If when={phone()}><Navigation bottom/></If>
+      <If when={phone()}><ConnectionRow compact/><Navigation bottom/></If>
     </If>
   </View>;
 }

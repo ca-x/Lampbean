@@ -1,9 +1,9 @@
-import { batch, openUrl, Picker, setColorScheme, signal, Storage, UrlScheme, WebView } from "nsh";
+import { batch, openUrl, Picker, platform, setColorScheme, signal, Storage, UrlScheme, WebView } from "nsh";
 import type { Paths, Schemas } from "./generated-api";
 import * as shelfCache from "./shelf-cache";
 import { setLocale } from "nsh/i18n";
 import { bridgeUrl, formats, materials, readerPath, serverOrigin } from "./model";
-import type { Appearance, Book, Connection, Layout, Locale, Locator, Material, Mode, NativeLibrary, Section, Sort } from "./model";
+import type { Appearance, Book, Connection, Layout, Locale, Locator, Material, Mode, NativeLibrary, Section, Sort, User } from "./model";
 import { language, tr, type Word } from "./strings";
 
 export const tab = signal<Section>("shelf"), mode = signal<Mode>("web");
@@ -22,6 +22,7 @@ export const native = signal<NativeLibrary | null>(null);
 export const destination = signal<{ url: string; path: string; title: string } | null>(null);
 export const searchFocus = signal(0), revision = signal(0);
 let generation = 0, refreshSerial = 0, pageSerial = 0;
+let profilePending = false;
 let pendingFiles: string[] = [];
 let clearReaderAccess: (origin: string) => Promise<void>;
 const prefix = "lampbean.";
@@ -85,7 +86,28 @@ export function get<P extends GetPath>(path: P, target?: Target) {
   return api<GetResult<P>>(path, "GET", undefined, target);
 }
 
+export async function chooseTimeZone(tz: string) {
+  const conn = connection();
+  if (!conn || offline() || tz === (conn.user.tz || "UTC")) return;
+  await action(async () => {
+    const user = await api<Schemas["User"]>("/me", "PATCH", {tz}, conn);
+    if (conn !== connection() || offline()) return;
+    if (user.id !== conn.user.id || user.tz !== tz) throw new Error(tr("unknownError"));
+    adoptProfile(conn, user);
+    status.set(tr("saved"));
+  });
+}
+
+function adoptProfile(conn: Connection, user: User) {
+  if (connection() !== conn || user.id !== conn.user.id) return;
+  connection.set({...conn, user});
+  if (mode() !== "local") void shelfCache.rememberProfile(conn.origin, user).catch(() => {
+    if (connection()?.user === user) status.set(tr("cacheFull"));
+  });
+}
+
 function reset(next: Mode, base: string) {
+  profilePending = false;
   ++generation; ++pageSerial; if (connection()) pendingFiles = [];
   batch(() => {
     mode.set(next); offline.set(false); origin.set(base); connection.set(null); books.set([]); recent.set({});
@@ -133,12 +155,20 @@ export function observeAccount() {
   });
 }
 export async function refresh() {
-  const conn = connection(), seq = ++refreshSerial;
+  let conn = connection();
+  const seq = ++refreshSerial;
   if (!conn) return;
   if (offline()) { await inspectServer(conn.origin); return; }
   const epoch = generation;
   loading.set(true); error.set("");
   try {
+    if (profilePending) {
+      const user = await get("/me", conn);
+      if (connection() !== conn || seq !== refreshSerial) return;
+      adoptProfile(conn, user);
+      conn = connection()!;
+      profilePending = false;
+    }
     const list = await get("/docs", conn);
     if (conn !== connection() || seq !== refreshSerial) return;
     const now = Date.now();
@@ -159,7 +189,7 @@ export async function openLocal() {
     const conn = await host.open();
     if (generation !== epoch) return;
     save("mode", "local"); serverLocal.set(true);
-    await signedIn(conn, epoch);
+    await signedIn({...conn,user:await get("/me",conn)}, epoch);
   } catch (e) { if (epoch === generation) { report(e); ready.set(true); loading.set(false); } }
 }
 export async function inspectServer(value: string) {
@@ -213,7 +243,8 @@ export async function authenticate(name: string, password: string) {
   if (!name.trim() || !password) { report(new Error(tr("signInFields"))); return; }
   await action(async () => {
     const epoch = generation, base = origin();
-    const result = await api<Schemas["SignedIn"]>(initialAdmin() ? "/auth/register" : "/auth/login", "POST", {name:name.trim(),password}, {origin:base,token:""});
+    const client = platform.select({ios:platform.idiom==="pad"?"iPad":"iPhone", android:"Android", macos:"macOS", windows:"Windows", linux:"Linux", default:"Web"});
+    const result = await api<Schemas["SignedIn"]>(initialAdmin() ? "/auth/register" : "/auth/login", "POST", {name:name.trim(),password,client_name:"Lampbean · "+client}, {origin:base,token:""});
     await signedIn({origin:base,token:native() ? result.token : "",user:result.user}, epoch);
   });
 }
@@ -251,6 +282,7 @@ export async function openPage(path: string, title: string, external = false) {
     } else { url = new URL(path, pageOrigin).href; }
     const embedded = !!native() && !external && await WebView.available();
     if (connection() !== conn || seq !== pageSerial) return;
+    if (path === "/settings#account") profilePending = true;
     if (embedded) destination.set({url, path, title});
     else {
       const result = await openUrl(url);

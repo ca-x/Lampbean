@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { chromium } from 'playwright';
+import { desktopOrganizer, touchOrganizer } from './shelf-organizer.mjs';
 
 // Run against real embedded files, an empty SQLite library and an HttpOnly browser session.
 const binaries = resolve(process.argv[2] || '../target/debug');
@@ -47,7 +48,7 @@ try {
   observe(page);
   await page.goto(origin + '/notes');
   await page.waitForURL('**/setup?next=*');
-  const password = randomUUID();
+  let password = randomUUID();
   await form(page, 'First reader', password);
   await page.waitForURL('**/notes');
   await page.getByRole('heading', {level:1}).waitFor();
@@ -55,9 +56,47 @@ try {
   await page.getByRole('button', {name:'Add sample books'}).click();
   const title = 'On Keeping Field Notes';
   await page.getByRole('link', {name:'Read · ' + title,exact:true}).waitFor();
-  await page.locator('.connection-link').click();
-  await page.waitForFunction(() => document.activeElement?.id === 'connection');
-  assert.equal(await page.locator('.library-sidebar').innerText().then(text=>text.includes(origin)),false);
+  await desktopOrganizer(page, origin);
+  assert.equal(await page.locator('.connection-link').count(), 0);
+  assert.equal(await page.locator('.library-sidebar').innerText().then(text => text.includes(origin)), false);
+  await page.getByRole('link', {name:'Settings',exact:true}).click();
+  const connections = page.getByRole('tab', {name:'Connections',exact:true});
+  await connections.click();
+  await page.getByRole('tab', {name:'Connections',exact:true,selected:true}).waitFor();
+  assert.equal(await connections.evaluate(el => el === document.activeElement), true);
+  // Loopback addresses are device-specific. Supply the address the user wants to encode.
+  const address = 'http://192.0.2.18:8080';
+  await page.getByRole('textbox', {name:'Address for other devices',exact:true}).fill(address);
+  const qrRequest = page.waitForResponse(r => r.url() === origin + '/api/v1/transfer/qr' && r.request().method() === 'POST');
+  await page.getByRole('button', {name:'Generate QR code',exact:true}).click();
+  const qr = await qrRequest;
+  assert.ok(qr.ok());
+  assert.deepEqual(qr.request().postDataJSON(), {url:address});
+  await page.getByRole('img', {name:'QR code for this library’s address',exact:true}).evaluate(img => img.decode());
+  await page.goto(origin + '/settings#account');
+  const profile = page.getByRole('dialog', {name:'Profile', exact:true});
+  await profile.getByLabel('Nickname', {exact:true}).fill('Field reader');
+  await profile.getByRole('button', {name:'Save nickname'}).click();
+  await profile.getByText('Nickname saved.').waitFor();
+  const avatar = profile.locator('input[type=file]');
+  await avatar.setInputFiles(resolve(import.meta.dirname, '../../client/web/assets/mark.png'));
+  await profile.getByText('Profile photo updated.').waitFor();
+  await page.waitForFunction(() => document.querySelector('.profile-trigger img')?.naturalWidth > 0);
+  await profile.getByRole('button', {name:'Remove photo'}).click();
+  await profile.getByText('Profile photo removed.').waitFor();
+  await profile.getByText('Change password', {exact:true}).click();
+  const changed = randomUUID();
+  await profile.getByLabel('Current password', {exact:true}).fill('incorrect-password');
+  await profile.getByLabel('New password', {exact:true}).fill(changed);
+  await profile.getByRole('button', {name:'Update password'}).click();
+  await profile.getByRole('alert').filter({hasText:'Check your current password.'}).waitFor();
+  await profile.getByLabel('Current password', {exact:true}).fill(password);
+  await profile.getByRole('button', {name:'Update password'}).click();
+  await profile.getByText('Password updated.').waitFor();
+  password = changed;
+  await page.keyboard.press('Escape');
+  await page.waitForURL('**/settings');
+  await page.getByRole('button', {name:'Profile · Field reader'}).waitFor();
   await page.getByRole('link', {name:'Bookshelf',exact:true}).click();
   await page.getByRole('link', {name:'Read · ' + title,exact:true}).click();
   await page.locator('#article .rd-book').waitFor();
@@ -68,6 +107,9 @@ try {
   await ctx.setOffline(true);
   await page.reload();
   await page.getByRole('link', {name:'Read · ' + title,exact:true}).waitFor();
+  await page.getByRole('button', {name:'Profile · Field reader'}).click();
+  assert.equal(await profile.getByLabel('Nickname', {exact:true}).isDisabled(), true);
+  await page.keyboard.press('Escape');
   await ctx.setOffline(false);
   await page.goto(origin + '/settings');
   await page.getByRole('button', {name:'Sign out',exact:true}).click();
@@ -76,7 +118,11 @@ try {
   await page.waitForURL('**/login?next=*');
   await form(page, 'First reader', password);
   await page.waitForURL('**/admin');
-  await page.getByRole('heading', {level:1}).waitFor();
+  await page.getByRole('tab', {name:'Invitations',exact:true}).click();
+  await page.waitForURL('**/admin#invitations');
+  await page.getByRole('button', {name:'Create invitation'}).waitFor();
+  await page.getByRole('tab', {name:'Registration',exact:true}).click();
+  await page.getByRole('switch', {name:'Allow public registration'}).waitFor();
 
   const configured = await launch('rd-server', 'configured', {LAMPBEAN_ADMIN_USERNAME:'Other reader',LAMPBEAN_ADMIN_PASSWORD:password});
   await page.goto(configured + '/setup');
@@ -93,10 +139,15 @@ try {
   assert.equal(new URL(local.url()).search, '');
   assert.match(await local.title(), /灯豆阅读/);
   assert.equal(await local.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),true);
+  await local.getByRole('button', {name:/个人资料/}).click();
+  assert.equal(await local.getByRole('dialog').getByText('修改密码').count(), 0);
+  await local.keyboard.press('Escape');
+  await touchOrganizer(local);
   await local.setViewportSize({width:820,height:1180});
-  await local.locator('.connection-link').waitFor();
+  await local.locator('.connection-link').click();
+  await local.waitForFunction(() => document.activeElement?.id === 'connection');
   assert.deepEqual(errors, []);
-  console.log('Browser checks passed for setup, login, return links, localhost, shelf, EPUB, offline reopen, sign-out, phone and tablet.');
+  console.log('Browser checks passed for setup, login, profile writes, offline identity, admin tabs, return links, library connections, shelf drag and drop, EPUB, phone and tablet.');
 } finally {
   await browser.close();
   await Promise.all(services.map(async service => {

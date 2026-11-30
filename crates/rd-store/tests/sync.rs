@@ -18,7 +18,10 @@ async fn concurrent_edit_replay_and_failure_are_atomic_across_connections() {
     let doc = a.store.import(&user.id, book("Sync", 10)).await.unwrap();
     let id = &doc.id;
     let path = format!("/docs/{id}/annotations");
-    let n = a.post(&path, &token, note("note-a", "Original")).await;
+    let mut draft = note("note-a", "Original");
+    draft["author_id"] = json!("another-reader");
+    let n = a.post(&path, &token, draft).await;
+    assert_eq!(n["author_id"], user.id);
     let seq = n["seq"].as_i64().unwrap();
     let first = batch(
         "desktop",
@@ -37,7 +40,7 @@ async fn concurrent_edit_replay_and_failure_are_atomic_across_connections() {
             "note-a",
             "phone-1",
             seq,
-            json!({"note":"Phone text"}),
+            json!({"note":"Phone text", "author_id":"another-reader"}),
         )],
     );
     let (r1, r2) = tokio::join!(
@@ -116,6 +119,7 @@ async fn concurrent_edit_replay_and_failure_are_atomic_across_connections() {
             assert!(seq > cursor);
             if ch["entity"] == "annotation" {
                 assert_eq!(ch["data"]["seq"], seq);
+                assert_eq!(ch["data"]["author_id"], user.id);
             }
             sequences.push(seq);
             cursor = seq;

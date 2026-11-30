@@ -22,8 +22,8 @@ use std::{
 use anyhow::{Context, Result};
 use axum::{
     Extension, Json, Router,
-    extract::{DefaultBodyLimit, WebSocketUpgrade},
-    http::{HeaderValue, header},
+    extract::{DefaultBodyLimit, State, WebSocketUpgrade},
+    http::{HeaderMap, HeaderValue, header},
     response::IntoResponse,
     routing::{get, post},
 };
@@ -146,14 +146,22 @@ pub async fn application(store: Store, cache_bytes: u64) -> Result<Router> {
 async fn events(
     user: User,
     Extension(svc): Extension<Services>,
+    State(store): State<Store>,
+    headers: HeaderMap,
     ws: WebSocketUpgrade,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, rd_store::ApiError> {
     use axum::extract::ws::Message;
     let mut updates = svc.events.subscribe();
-    ws.on_upgrade(move |mut socket| async move {
+    let id = store.session_id(&user.id, &headers).await?;
+    Ok(ws.on_upgrade(move |mut socket| async move {
+        let mut expiry = tokio::time::interval(Duration::from_secs(15));
+        expiry.tick().await;
         loop {
             tokio::select! {
                 message = socket.recv() => if !matches!(message,Some(Ok(Message::Ping(_) | Message::Pong(_) | Message::Text(_)))) { break },
+                _ = expiry.tick() => {
+                    if !store.session_active(&user.id, &id).await.unwrap_or(false) { break; }
+                },
                 change = updates.recv() => {
                     let data=match change {
                         Ok((owner, value)) if owner==user.id=>value,
@@ -161,11 +169,13 @@ async fn events(
                         Err(broadcast::error::RecvError::Lagged(_))=>json!({"event":"refresh"}),
                         Err(broadcast::error::RecvError::Closed)=>break,
                     };
+                    if !store.session_active(&user.id, &id).await.unwrap_or(false) { break; }
                     if socket.send(Message::Text(data.to_string().into())).await.is_err(){break}
                 }
             }
         }
-    })
+        let _ = socket.send(Message::Close(None)).await;
+    }))
 }
 
 pub(crate) fn now() -> i64 {

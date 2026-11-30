@@ -208,10 +208,11 @@ pub(crate) struct BridgeRequest {
 pub(crate) async fn new_bridge(
     user: User,
     State(store): State<Store>,
+    headers: HeaderMap,
     Json(q): Json<BridgeRequest>,
 ) -> Result<Json<Value>, ApiError> {
     let base = q.path.split(['?', '#']).next().unwrap_or("");
-    if !["/reader", "/import", "/transfer"].contains(&base)
+    if (!["/reader", "/import", "/transfer"].contains(&base) && q.path != "/settings#account")
         || q.path.chars().any(char::is_control)
         || !q.path.is_ascii()
         || q.path.len() > 3000
@@ -219,35 +220,16 @@ pub(crate) async fn new_bridge(
     {
         return Err(ApiError::bad("invalid reader destination"));
     }
-    let key = uuid::Uuid::new_v4().simple().to_string();
-    let mut tx = store.pool().begin().await?;
-    sqlx::query("DELETE FROM reader_bridges WHERE expires<=?")
-        .bind(crate::now())
-        .execute(&mut *tx)
+    let key = store
+        .create_client_handoff(&user.id, &headers, q.path)
         .await?;
-    sqlx::query("INSERT INTO reader_bridges(hash,user_id,path,expires) VALUES(?,?,?,?)")
-        .bind(blake3::hash(key.as_bytes()).to_hex().as_str())
-        .bind(user.id)
-        .bind(q.path)
-        .bind(crate::now() + 30)
-        .execute(&mut *tx)
-        .await?;
-    tx.commit().await?;
     Ok(Json(json!({"url":format!("/bridge/{key}")})))
 }
 async fn bridge(
     State(store): State<Store>,
     Path(code): Path<String>,
 ) -> Result<Response, ApiError> {
-    let (owner, path) = sqlx::query_as::<_, (String, String)>(
-        "DELETE FROM reader_bridges WHERE hash=? AND expires>? RETURNING user_id,path",
-    )
-    .bind(blake3::hash(code.as_bytes()).to_hex().as_str())
-    .bind(crate::now())
-    .fetch_optional(store.pool())
-    .await?
-    .ok_or_else(ApiError::unauthorized)?;
-    let token = store.issue_session(&owner).await?;
+    let (token, path) = store.redeem_client_handoff(&code).await?;
     let mut res = Redirect::to(&path).into_response();
     res.headers_mut().insert(
         header::SET_COOKIE,

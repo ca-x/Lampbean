@@ -32,7 +32,13 @@ pub(super) async fn find(
     let row = annotations::Entity::find_by_id((owner.to_owned(), doc.to_owned(), id.to_owned()))
         .one(db)
         .await?;
-    row.map(|r| decode(&r.data)).transpose()
+    row.map(|r| decode_note(&r.data, &r.user_id)).transpose()
+}
+
+fn decode_note(data: &str, owner: &str) -> Result<Annotation> {
+    let mut note: Annotation = decode(data)?;
+    note.author_id = owner.to_owned();
+    Ok(note)
 }
 
 pub(super) fn edited(
@@ -51,6 +57,7 @@ pub(super) fn edited(
         Some(note) => note,
         None => Annotation {
             id: id.into(),
+            author_id: String::new(),
             seq: 0,
             doc_id: doc.id.clone(),
             kind: patch
@@ -108,6 +115,7 @@ pub(super) async fn save(
     op: ChangeOp,
     stamp: &Stamp,
 ) -> Result<(Annotation, i64)> {
+    note.author_id = owner.to_owned();
     note.device_id = stamp.device.clone();
     note.updated_at = stamp.hlc.millis / 1000;
     note.deleted_at = (op == ChangeOp::Delete).then_some(note.updated_at);
@@ -293,7 +301,7 @@ async fn collect(
     };
     let mut result = Vec::with_capacity(rows.len());
     for (title, data) in rows {
-        let note: Annotation = decode(&data)?;
+        let note = decode_note(&data, owner)?;
         if filter.tag.as_ref().is_none_or(|t| note.tags.contains(t))
             && filter.color.as_ref().is_none_or(|v| v == &note.color)
             && filter.kind.is_none_or(|k| k == note.kind)

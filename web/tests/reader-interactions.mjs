@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {createInterface} from 'node:readline';
 import {chromium} from 'playwright';
+import {offlineBookFonts} from './reader-fonts.mjs';
 
 // Run from web/ after building rd-local, or pass the executable path.
 const binary=resolve(process.argv[2]||'../target/debug/rd-local');
@@ -63,6 +64,34 @@ try {
     const notes=await response.json();
     return notes.length===2&&notes.some(a=>a.type==='bookmark')&&notes.some(a=>a.note==='Return to this passage.'&&a.locator_start.anchor?.quote&&!a.conflict_of);
   },book.id);
+  const mark=page.locator('mark.has-note[tabindex="0"]').first();
+  const card=page.locator('#note-preview');
+  const line=await mark.evaluate(node=>{
+    node.scrollIntoView({block:'nearest'});
+    const first=node.getClientRects()[0];
+    return {x:first.left+first.width/2,y:first.top+first.height/2};
+  });
+  await page.mouse.move(line.x,line.y);
+  await card.getByText('Return to this passage.').waitFor();
+  await card.hover();
+  await page.mouse.move(1,1);
+  await card.waitFor({state:'hidden'});
+  await page.locator('#viewport').focus();
+  await page.keyboard.press('Tab');
+  assert(await mark.evaluate(node=>node===document.activeElement));
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Edit note');
+  await page.keyboard.press('Escape');
+  await card.waitFor({state:'hidden'});
+  assert(await mark.evaluate(node=>node===document.activeElement));
+  await page.keyboard.press('Enter');
+  await card.getByRole('button',{name:'Edit note'}).click();
+  await page.getByRole('textbox').fill('Look again on the next walk.');
+  await page.getByRole('button',{name:'Save',exact:true}).click();
+  await page.locator('#dialog').waitFor({state:'hidden'});
+  assert(await mark.evaluate(node=>node===document.activeElement),'Editing returns to the newly painted passage.');
+  await page.waitForFunction(async id=>(await (await fetch('/api/v1/docs/'+id+'/annotations')).json())
+    .some(note=>note.note==='Look again on the next walk.' && note.author_id),book.id);
   // Switching an already loaded chapter to paged layout must finish before the next keypress.
   const paragraphs = Array.from({length: 40}, (_,i) => i + '. ' + 'Along the coast the light slowly changed. '.repeat(12));
   const upload = await context.request.post(origin+'/api/v1/docs?name=Long%20chapter.txt', {
@@ -88,8 +117,9 @@ try {
   await page.waitForFunction(() => Math.abs(document.querySelector('#viewport').scrollLeft) > 100);
   assert.equal(await page.locator('#position').innerText(), '1 / 2');
   assert.deepEqual(requests, [], 'Changing layout must reuse the loaded chapter.');
+  await offlineBookFonts(context,page,origin,data);
   assert.deepEqual(errors,[]);
-  console.log('Reader passed immersive entry, keyboard TOC, focus return, typography, bookmark, offline note replay and immediate paged navigation.');
+  console.log('Reader passed immersive entry, keyboard TOC, annotation previews and editing, bookmarks, offline sync and embedded fonts, and paged navigation.');
 }finally{
   await browser?.close();
   if(host.exitCode===null&&host.signalCode===null){const exited=once(host,'exit');host.kill();await exited;}

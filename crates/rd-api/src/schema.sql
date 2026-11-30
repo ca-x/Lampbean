@@ -14,9 +14,6 @@ CREATE TABLE IF NOT EXISTS reader_fonts (
  size INTEGER NOT NULL, coverage TEXT NOT NULL, shared INTEGER NOT NULL DEFAULT 0,
  UNIQUE(user_id,hash,face)
 );
-CREATE TABLE IF NOT EXISTS reader_bridges (
- hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, path TEXT NOT NULL, expires INTEGER NOT NULL
-);
 CREATE TABLE IF NOT EXISTS reader_transfers (
  id TEXT PRIMARY KEY, owner TEXT, device TEXT NOT NULL, peer TEXT NOT NULL, code_hash TEXT NOT NULL,
  sender_hash TEXT NOT NULL, state TEXT NOT NULL, expires INTEGER NOT NULL, files INTEGER NOT NULL DEFAULT 0,

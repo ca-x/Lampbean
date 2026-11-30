@@ -1,0 +1,187 @@
+import React from 'react';
+import {Popover} from '@cloudflare/kumo/components/popover';
+import {PencilSimpleIcon, XIcon} from '@phosphor-icons/react';
+import {Action, mount} from '../standalone.jsx';
+
+const popupId = 'note-preview';
+const noteMark = 'mark.has-note[data-mark-id]';
+
+function EditNote({t, onClick}) {
+  return <Action className="note-icon" aria-label={t('note-pencil')} title={t('note-pencil')} onClick={onClick}>
+    <PencilSimpleIcon size={18} aria-hidden="true"/>
+  </Action>;
+}
+
+export function noteList(target, {rows, t, open, owns, edit}) {
+  return mount(target, <div className="list">
+    {rows.length === 0 && <p className="subtle">{t('highlight-list-empty')}</p>}
+    {rows.map(({note, location, excerpt}) => <div key={note.author_id + '/' + note.id} className="note-item">
+      <Action className="passage" onClick={() => open(note.locator_start)}>
+        <span className="subtle">{location}</span><span className="excerpt">{excerpt}</span>
+      </Action>
+      {owns(note) && (note.note ? <EditNote t={t} onClick={() => edit(note)}/> : <Action onClick={() => edit(note)}>{t('edit-mark')}</Action>)}
+    </div>)}
+  </div>).unmount;
+}
+
+function NoteCard({detail, open, t, canEdit, pencil, close, stay, leave}) {
+  return <Popover.Root open={open} modal={false} onOpenChange={next => { if (!next) close(); }}>
+    <Popover.Portal>
+      <Popover.Positioner anchor={detail?.anchor} side="bottom" align="start" sideOffset={5}
+        positionMethod="fixed" collisionPadding={12} className="note-positioner"
+        onPointerEnter={stay} onPointerLeave={leave}>
+        <Popover.Popup id={popupId} className="note-preview" initialFocus={false} finalFocus={false}
+          aria-labelledby="note-preview-title" onFocus={stay} onBlur={leave}>
+          <header>
+            <Popover.Title id="note-preview-title">{t(canEdit ? 'note-preview-own' : 'note-preview-reader')}</Popover.Title>
+            {canEdit && <EditNote t={t} onClick={pencil}/>}
+            <Action className="note-icon" aria-label={t('close')} title={t('close')} onClick={() => close(true)}>
+              <XIcon aria-hidden="true"/>
+            </Action>
+          </header>
+          <Popover.Description className="note-preview-text" dir="auto">{detail?.note.note}</Popover.Description>
+        </Popover.Popup>
+      </Popover.Positioner>
+    </Popover.Portal>
+  </Popover.Root>;
+}
+
+// A selection can wrap onto several lines. Anchor to the line under the
+// pointer, even if another line belonging to this <mark> is outside the page.
+function lineAnchor(mark, point) {
+  const rects = Array.from(mark.getClientRects());
+  const line = point ? rects.findIndex(rect => point.x >= rect.left && point.x <= rect.right
+    && point.y >= rect.top && point.y <= rect.bottom) : 0;
+  return {
+    contextElement: mark,
+    getBoundingClientRect: () => mark.getClientRects()[Math.max(0, line)] || mark.getBoundingClientRect(),
+  };
+}
+
+export function notePreview({article, t, lookup, owns, edit, canOpen}) {
+  const host = document.createElement('div');
+  document.body.append(host);
+  let active = null, last = null, timer, ignoredFocus = null;
+  const popup = () => document.getElementById(popupId);
+  const stay = () => clearTimeout(timer);
+  const view = mount(host, null);
+  const viewport = article.parentElement;
+  let dismissingPress = false;
+
+  // On a touch reader the paper itself is a page-turn control. An outside
+  // tap dismissing a pinned card must finish before that control can fire.
+  document.addEventListener('pointerdown', event => {
+    dismissingPress = !!active && active.mode !== 'hover' && event.isPrimary && event.button === 0
+      && viewport.contains(event.target) && !event.target.closest('a, button, img, mark[data-mark-id]');
+    if (dismissingPress) close();
+  }, true);
+  viewport.addEventListener('click', event => {
+    if (dismissingPress && event.detail) {
+      dismissingPress = false;
+      event.stopImmediatePropagation();
+    }
+  }, true);
+
+  function draw() {
+    const detail = active || last;
+    view.render(<NoteCard detail={detail} open={!!active} t={t}
+      canEdit={!!detail && owns(detail.note)} close={close} stay={stay} leave={leave}
+      pencil={() => {
+        if (!active || !owns(active.note)) return;
+        const {note, mark} = active;
+        close();
+        edit(note, mark);
+      }}/>);
+  }
+  function close(restore = false) {
+    stay();
+    if (!active) return;
+    const mark = active.mark;
+    mark.setAttribute('aria-expanded', 'false');
+    mark.removeAttribute('aria-controls');
+    active = null;
+    draw();
+    if (restore && mark.isConnected) {
+      focusMark(mark);
+    }
+  }
+  function focusMark(mark) {
+    ignoredFocus = mark;
+    mark.focus({preventScroll: true});
+    ignoredFocus = null;
+  }
+  function show(mark, mode, point) {
+    stay();
+    const note = lookup(mark);
+    if (!note?.note || !canOpen()) return;
+    if (active?.mark !== mark) {
+      active?.mark.setAttribute('aria-expanded', 'false');
+      active?.mark.removeAttribute('aria-controls');
+    }
+    mark.setAttribute('aria-expanded', 'true');
+    mark.setAttribute('aria-controls', popupId);
+    active = {mark, note, mode, anchor: lineAnchor(mark, point)};
+    last = active;
+    draw();
+  }
+  function leave(event) {
+    const next = event.relatedTarget;
+    if (!active || next instanceof Node && (active.mark.contains(next) || popup()?.contains(next))) return;
+    if (event.type.includes('pointer') && active.mode !== 'hover') return;
+    stay();
+    timer = setTimeout(() => {
+      if (!popup()?.matches(':hover, :focus-within') && !active?.mark.matches(':hover, :focus-visible')) close();
+    }, 240);
+  }
+  article.addEventListener('pointerover', event => {
+    const mark = event.target.closest(noteMark);
+    if (!mark || event.pointerType !== 'mouse' || event.buttons || !canOpen()) return;
+    if (active?.mark === mark) { stay(); return; }
+    stay();
+    const point = {x: event.clientX, y: event.clientY};
+    timer = setTimeout(() => show(mark, 'hover', point), 120);
+  });
+  article.addEventListener('pointerout', event => {
+    const mark = event.target.closest(noteMark);
+    if (!mark || event.relatedTarget instanceof Node && mark.contains(event.relatedTarget)) return;
+    stay();
+    if (mark === active?.mark) leave(event);
+  });
+  article.addEventListener('focusin', event => {
+    const mark = event.target.closest(noteMark);
+    if (mark && mark !== ignoredFocus && document.documentElement.dataset.input !== 'pointer') show(mark, 'focus');
+  });
+  article.addEventListener('focusout', event => { if (event.target === active?.mark) leave(event); });
+  article.addEventListener('keydown', event => {
+    const mark = event.target.closest(noteMark);
+    if (!mark || !['Enter', ' ', 'Tab'].includes(event.key) || event.shiftKey) return;
+    if (event.key === 'Tab' && active?.mark !== mark) return;
+    event.preventDefault();
+    if (active?.mark !== mark) show(mark, 'focus');
+    requestAnimationFrame(() => popup()?.querySelector('button')?.focus({preventScroll: true}));
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && active) {
+      event.preventDefault();
+      event.stopPropagation();
+      close(popup()?.contains(document.activeElement));
+    }
+  }, true);
+  function refresh() {
+    if (!active) return;
+    const {note, mode} = active;
+    const mark = findMark(note.id, note.author_id || '');
+    if (mark) show(mark, mode);
+    else close();
+  }
+  function findMark(id, author) {
+    return article.querySelector('mark[tabindex="0"][data-mark-id="' + CSS.escape(id) + '"][data-author-id="' + CSS.escape(author) + '"]');
+  }
+  function restoreFocus(opener) {
+    if (!opener?.matches(noteMark)) return false;
+    const mark = findMark(opener.dataset.markId, opener.dataset.authorId);
+    if (mark) focusMark(mark);
+    return !!mark;
+  }
+  return {show, close, refresh, restoreFocus};
+}

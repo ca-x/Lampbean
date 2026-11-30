@@ -43,6 +43,13 @@ pub fn router() -> Router<Store> {
         .route("/auth/sessions", get(auth::sessions))
         .route("/auth/sessions/{id}", delete(auth::revoke_session))
         .route("/me", get(accounts::me).patch(accounts::profile))
+        .route("/me/password", post(auth::change_password))
+        .route(
+            "/me/avatar",
+            get(crate::avatars::get)
+                .put(crate::avatars::put)
+                .delete(crate::avatars::remove),
+        )
         .route("/users", get(accounts::users_list).post(accounts::add_user))
         .route(
             "/settings/registration",

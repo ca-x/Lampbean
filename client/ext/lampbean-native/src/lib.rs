@@ -5,6 +5,8 @@ use nsh_core::prelude::*;
 use serde_json::{Value, json};
 use tokio::{runtime::Runtime, sync::OnceCell};
 
+mod qr;
+
 #[native_module("lampbean-native")]
 fn native(registry: &mut Registry) {
     registry.module::<LibraryHost>();
@@ -22,6 +24,16 @@ static SESSION: OnceCell<String> = OnceCell::const_new();
 
 #[module]
 impl LibraryHost {
+    /// Reads a single QR payload from a camera photo or a user-selected image.
+    pub async fn read_qr(bytes: Vec<u8>) -> Result<Option<String>, String> {
+        let rt = RUNTIME
+            .get_or_init(Runtime::new)
+            .as_ref()
+            .map_err(ToString::to_string)?;
+        rt.spawn_blocking(move || qr::read(&bytes))
+            .await
+            .map_err(|e| e.to_string())
+    }
     /// Opens the app-private library and returns its origin and exchanged session as JSON.
     pub async fn open(data_dir: String) -> Result<String, String> {
         let root = PathBuf::from(data_dir);
