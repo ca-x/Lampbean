@@ -67,11 +67,11 @@ LAMPBEAN_ADMIN_PASSWORD_FILE="$PWD/admin-password" \
 | ![平板尺寸的中文书架](docs/screenshots/shelf-tablet-zh.png) | ![手机尺寸的中文阅读页](docs/screenshots/reader-phone-zh.png) |
 
 <details>
-<summary>正式签名 APK 的手机和平板书架（v0.2.0，Android 15 模拟器）</summary>
+<summary>手机和平板上的原生书架（v0.3.0 build 3 正式签名 APK，Android 15 模拟器）</summary>
 
 ![同一 APK 在 Android 手机和平板模拟器中运行，手机使用底栏，平板使用侧栏](docs/screenshots/shelf-android.png)
 
-将《A Lunar Almanac》读到 50% 后重新启动应用，两种布局都保留了阅读进度。
+两张图展示同一个本机书库。重新启动应用后，《A Lunar Almanac》的进度仍为 50%。轻点右上角的「示例读者」可打开个人资料。
 
 [手机原图](docs/screenshots/android-phone-zh.png) · [平板原图](docs/screenshots/android-pad-zh.png)
 

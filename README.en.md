@@ -67,11 +67,11 @@ The same page lists your connected clients and identifies this device. Disconnec
 | ![Chinese bookshelf at tablet size](docs/screenshots/shelf-tablet-zh.png) | ![Chinese EPUB at phone size](docs/screenshots/reader-phone-zh.png) |
 
 <details>
-<summary>Phone and tablet bookshelves in the signed v0.2.0 APK on Android 15 emulators</summary>
+<summary>Native phone and tablet bookshelves on Android 15 emulators (signed v0.3.0 APK, build 3)</summary>
 
 ![The same APK running in Android phone and tablet emulators, with bottom navigation on the phone and a sidebar on the tablet](docs/screenshots/shelf-android.png)
 
-After a cold start, both layouts show the saved 50% reading position in *A Lunar Almanac*.
+Both screenshots show the same on-device library. After a cold start, *A Lunar Almanac* still shows 50% progress. Tap the demo reader’s avatar in the upper right to open their profile.
 
 [Full-size phone screenshot](docs/screenshots/android-phone-zh.png) · [Full-size tablet screenshot](docs/screenshots/android-pad-zh.png)
 
