@@ -1,6 +1,6 @@
 import React from "react";
 import { ArrowDownIcon, ArrowUpRightIcon } from "@phosphor-icons/react";
-import { version, build } from "../../../client/nsh.json";
+import { version, build } from "../../../client/web/nsh.json";
 
 const releases = "https://github.com/ca-x/Lampbean/releases";
 const download = releases + "/download/v" + version + "/Lampbean-" + version + "-";

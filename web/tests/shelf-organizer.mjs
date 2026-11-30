@@ -54,6 +54,9 @@ export async function desktopOrganizer(page, origin) {
   const coast=page.getByRole('navigation',{name:'Subfolders'}).getByRole('button',{name:'Coast',exact:true});
   await coast.getByText('2 books').waitFor();
   assert.equal(await coast.locator('.lb-book-cover').count(),2);
+  const caption=await coast.locator('.lb-folder-caption').boundingBox();
+  const arrow=await coast.locator('.lb-folder-caption + svg').boundingBox();
+  assert.ok(arrow.x >= caption.x + caption.width && arrow.y >= caption.y && arrow.y < caption.y + caption.height);
   assert.equal(await page.getByText('No books here',{exact:true}).count(),0);
   await button(page,'Shelf root').click();
   const fieldwork=page.getByRole('navigation',{name:'Subfolders'}).getByRole('button',{name:'Fieldwork',exact:true});
