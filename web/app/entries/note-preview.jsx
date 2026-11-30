@@ -112,6 +112,9 @@ export function notePreview({article, t, lookup, owns, edit, canOpen}) {
   }
   function show(mark, mode, point) {
     stay();
+    updateCard(mark, mode, point);
+  }
+  function updateCard(mark, mode, point) {
     const note = lookup(mark);
     if (!note?.note || !canOpen()) return;
     if (active?.mark !== mark) {
@@ -171,7 +174,8 @@ export function notePreview({article, t, lookup, owns, edit, canOpen}) {
     if (!active) return;
     const {note, mode} = active;
     const mark = findMark(note.id, note.author_id || '');
-    if (mark) show(mark, mode);
+    // Sync can replace the mark after the pointer has already left the card.
+    if (mark) updateCard(mark, mode);
     else close();
   }
   function findMark(id, author) {

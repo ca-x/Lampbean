@@ -1,6 +1,9 @@
 import React, { useMemo, useState } from "react";
+import { useLocation } from "react-router-dom";
+import NoteCardExport from "./NoteCardExport.jsx";
 import { Button } from "@cloudflare/kumo/components/button";
 import { Input, Textarea } from "@cloudflare/kumo/components/input";
+import { MarkOptions } from "../MarkOptions.jsx";
 import { ArrowUpRightIcon, BookOpenIcon, CaretLeftIcon, CaretRightIcon, CheckIcon, ClockCounterClockwiseIcon, ListBulletsIcon, MagnifyingGlassIcon } from "@phosphor-icons/react";
 import { Choice, Feedback, Modal, jsonRequest, readerURL, useAction, useResources } from "./PageParts.jsx";
 import "./notebook.css";
@@ -66,7 +69,7 @@ function positionLabel(locator, t) {
   return fixed ? t("第 " + (index + 1) + " 页", "Page " + (index + 1)) : t("第 " + (index + 1) + " 节", "Section " + (index + 1));
 }
 
-function NoteCard({ entry, kinds, calendar, lang, t, compact, editable, onEdit }) {
+function NoteCard({ entry, kinds, calendar, lang, t, compact, editable, onEdit, onCard }) {
   const { note, stamp } = entry;
   const color = Object.hasOwn(colors, note.color) ? note.color : "plain";
   const locator = note.locator_start;
@@ -102,6 +105,7 @@ function NoteCard({ entry, kinds, calendar, lang, t, compact, editable, onEdit }
         <a href={readerURL(note.doc_id, lang, position ? locator : null)}>
           {position ? t("查看原文", "Go to passage") : t("打开书籍", "Open book")}<ArrowUpRightIcon aria-hidden="true" size={14}/>
         </a>
+        <Button variant="ghost" onClick={() => onCard(note)}>{t("书摘卡片", "Quote card")}</Button>
         {editable && <Button variant="ghost" onClick={() => onEdit(note)}>{t("编辑笔记", "Edit note")}</Button>}
       </footer>
     </article>
@@ -154,7 +158,9 @@ function DateNavigator({ days, index, select, calendar, t }) {
   </div>;
 }
 
-function NotebookPage({ api, user, lang, t }) {
+function NotebookPage({ api, user, lang, t, navigate }) {
+  const route = useLocation();
+  const [exported, setExported] = useState(null);
   const rows = useResources(api, sources), copy = useAction();
   const [query, setQuery] = useState(""), [type, setType] = useState("all"), [format, setFormat] = useState("md");
   const [view, setView] = useState("timeline"), [selectedDay, selectDay] = useState(null);
@@ -198,16 +204,17 @@ function NotebookPage({ api, user, lang, t }) {
   function edit(note) {
     if (!owns(note, user?.id, legacyPrivate)) return;
     setSaved(false);
-    setEditor({ note, text: note.note || "", color: Object.hasOwn(colors, note.color) ? note.color : "", error: "" });
+    setEditor({ note, text: note.note || "", color: Object.hasOwn(colors, note.color) ? note.color : "", style:note.style || "highlight", error: "" });
   }
   async function save(event) {
     event.preventDefault();
     if (!editor || saving || !owns(editor.note, user?.id, legacyPrivate)) return;
-    const { note, text, color } = editor;
+    const { note, text, color, style } = editor;
     const patch = { base_seq: note.seq };
     if (text !== (note.note || "")) patch.note = text;
     if (color && color !== note.color) patch.color = color;
-    if (patch.color === undefined && patch.note === undefined) { setEditor(null); return; }
+    if (style !== (note.style || "highlight")) patch.style = style;
+    if (patch.color === undefined && patch.note === undefined && patch.style === undefined) { setEditor(null); return; }
     setSaving(true);
     try {
       const updated = await api("/docs/" + encodeURIComponent(note.doc_id) + "/annotations/" + encodeURIComponent(note.id), jsonRequest("PATCH", patch));
@@ -240,7 +247,19 @@ function NotebookPage({ api, user, lang, t }) {
     document.body.append(link); link.click(); link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
-  const groupProps = { titles, kinds, calendar, lang, t, userId: user?.id, legacyPrivate, onEdit: edit };
+  const cardId = new URLSearchParams(route.search).get("card");
+  const card = exported || (cardId && annotations.find(note => note.id === cardId)) || null;
+  const sourceBook = card && books.find(book => book.id === card.doc_id);
+  const cardTime = card && recordTime(card);
+  function closeCard() {
+    setExported(null);
+    if (cardId) {
+      const params = new URLSearchParams(route.search);
+      params.delete("card");
+      navigate("/notes" + (params.size ? "?" + params : ""), { replace: true });
+    }
+  }
+  const groupProps = { titles, kinds, calendar, lang, t, userId: user?.id, legacyPrivate, onEdit: edit, onCard: setExported };
   return <section className="lb-page nb-page" aria-labelledby="notebook-title">
     <header className="nb-heading">
       <div className="nb-heading-title"><h1 id="notebook-title">{t("笔记", "Notebook")}</h1>
@@ -293,11 +312,16 @@ function NotebookPage({ api, user, lang, t }) {
     </> : <div className="nb-empty"><p>{filtered ? t("没有匹配的笔记。", "No matching notes.") : t("阅读时添加的笔记、高亮和书签会出现在这里。", "Notes, highlights and bookmarks you save while reading appear here.")}</p>
       {filtered && <Button variant="secondary" onClick={() => { setQuery(""); setType("all"); }}>{t("清除筛选", "Clear filters")}</Button>}
     </div>)}
+    {cardId && rows.data && !card && <p role="status">{t("此笔记已移除或当前账号无法访问。", "This note has been removed or is unavailable to this account.")}</p>}
+    <NoteCardExport note={card} book={sourceBook} user={user} lang={lang} t={t} close={closeCard}
+      date={cardTime ? calendar.shortDay.format(cardTime.ms) : ""} position={card ? positionLabel(card.locator_start, t) : ""}/>
     <Modal open={!!editor} close={() => setEditor(null)} busy={saving} title={t("编辑笔记", "Edit note")}>
       {editor && <form className="lb-form nb-editor" onSubmit={save}>
         {editor.note.quote && <blockquote data-note-color={editor.color}>{editor.note.quote}</blockquote>}
         <Textarea label={t("笔记内容", "Note text")} maxLength={16000} rows={4} value={editor.text}
           onChange={event => setEditor({ ...editor, text: event.target.value })} autoFocus/>
+        {editor.note.type !== "bookmark" && <MarkOptions lang={lang} style={editor.style} color={editor.color} legacy={!editor.note.style || editor.note.style === "highlight"}
+          onStyle={style => setEditor({ ...editor, style })}/>}
         <fieldset className="nb-color-field"><legend>{t("便签颜色", "Note color")}</legend>
           <div className="nb-color-options">{Object.entries(colors).map(([color, labels]) => <label key={color} className="nb-color-option" data-note-color={color}>
             <input type="radio" name="nb-note-color" value={color} checked={editor.color === color}

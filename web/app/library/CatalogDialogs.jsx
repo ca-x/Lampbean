@@ -6,7 +6,7 @@ import { Select } from '@cloudflare/kumo/components/select';
 import { Tabs } from '@cloudflare/kumo/components/tabs';
 import { CheckIcon, TagIcon, XIcon } from '@phosphor-icons/react';
 import { readerPath } from '../../../client/web/src/model.ts';
-import { BookCover } from './BookDisplay.jsx';
+import { BookCover, FolderPreview } from './BookDisplay.jsx';
 import { folderChoices, useResource } from './catalog.js';
 
 function FolderEditor({ folders, categories, kind, t, initialParent, apply, busy, creating, close }) {
@@ -159,6 +159,39 @@ function RemoveBooks({ ids, t, apply, busy, complete, close }) {
   </>;
 }
 
+function GroupBooks({ panel, t, apply, busy, close, grouped }) {
+  const [name, setName] = useState('');
+  const { anchor, others } = panel, books = [anchor, ...others];
+  const trimmed = name.trim();
+  async function submit(event) {
+    event.preventDefault();
+    if (!trimmed) return;
+    const result = await apply('/folders/group', 'POST', { name:trimmed, anchor_id:anchor.id, parent_id:anchor.folder_id || null, doc_ids:others.map(b => b.id) });
+    if (result) grouped(result);
+  }
+  return <form className="lb-editor" onSubmit={submit}>
+    <div className="lb-group-summary"><FolderPreview books={books}/>
+      <div><strong>{t(books.length + ' 本书', books.length + ' books')}</strong><p>{books.map(b => b.title).join(' · ')}</p></div>
+    </div>
+    <Input label={t('文件夹名称', 'Folder name')} value={name} onChange={event => setName(event.target.value)} required autoFocus/>
+    <div className="lb-dialog-actions"><Button type="button" disabled={busy} onClick={close}>{t('取消', 'Cancel')}</Button>
+      <Button type="submit" variant="primary" disabled={busy || !trimmed || new TextEncoder().encode(trimmed).length > 200}>{t('创建文件夹', 'Create folder')}</Button></div>
+  </form>;
+}
+
+function EmptyFolder({ folder, t, busy, apply, close, deletedEmpty }) {
+  return <>
+    <Dialog.Description>{t('「' + folder.name + '」里的书已全部移出。要保留这个文件夹吗？',
+      'All books have been moved out of “' + folder.name + '”. Keep this folder?')}</Dialog.Description>
+    <div className="lb-dialog-actions">
+      <Button variant="secondary-destructive" disabled={busy} onClick={async () => {
+        if (await apply('/folders/' + encodeURIComponent(folder.id) + '?if_empty=true', 'DELETE')) deletedEmpty(folder);
+      }}>{t('删除空文件夹', 'Delete empty folder')}</Button>
+      <Button variant="primary" autoFocus disabled={busy} onClick={close}>{t('保留文件夹', 'Keep folder')}</Button>
+    </div>
+  </>;
+}
+
 export default function CatalogDialogs({ panel, close, complete, mutate, ...props }) {
   const { t } = props;
   const [busy, setBusy] = useState(false), [feedback, setFeedback] = useState(null);
@@ -169,15 +202,19 @@ export default function CatalogDialogs({ panel, close, complete, mutate, ...prop
     if (busyRef.current) return false;
     busyRef.current = true; setBusy(true); setFeedback(null);
     try {
-      await mutate(path, method, body);
-      setFeedback({ text:t('已保存', 'Saved') });
-      return true;
+      const result = await mutate(path, method, body);
+      if (mode !== 'group' && mode !== 'emptyFolder') setFeedback({ text:t('已保存', 'Saved') });
+      return result ?? true;
     } catch (error) {
-      setFeedback({ text:error.message, error:true });
+      if (mode === 'emptyFolder' && error.status === 404) return true;
+      const message = mode === 'emptyFolder' && error.status === 409 ? t('文件夹已有新内容，已保留。', 'The folder has new contents and was kept.')
+        : mode === 'group' && error.status === 409 ? t('文件夹名称已被使用，或目标书的位置已改变。', 'The name is in use or the target book has moved.') : error.message;
+      setFeedback({ text:message, error:true });
       return false;
     } finally { busyRef.current = false; setBusy(false); }
   }
   const heading = {
+    group:t('新建书籍文件夹', 'Group books in a folder'), emptyFolder:t('文件夹已空', 'Empty folder'),
     create:panel?.kind === 'folder' ? t('新建文件夹', 'New folder') : t('新建分类', 'New category'),
     manage:t('管理文件夹与分类', 'Manage folders and categories'), detail:t('书籍详情', 'Book details'), delete:t('移除书籍', 'Remove books')
   };
@@ -188,6 +225,8 @@ export default function CatalogDialogs({ panel, close, complete, mutate, ...prop
         {mode !== 'delete' && <Button shape="square" variant="ghost" disabled={busy} aria-label={t('关闭', 'Close')} icon={<XIcon size={18}/>} onClick={closeDialog}/>}
       </div>
       {mode === 'manage' && <ManageIndex {...shared}/>}
+      {mode === 'group' && <GroupBooks {...shared} panel={panel}/>}
+      {mode === 'emptyFolder' && <EmptyFolder {...shared} folder={panel.folder}/>}
       {mode === 'create' && <FolderEditor {...shared} key={panel.kind} kind={panel.kind} creating initialParent={props.currentFolder === 'all' ? 'root' : props.currentFolder}/>}
       {mode === 'detail' && <Record key={panel.book.id} {...shared} book={panel.book} detailsMode={panel.detailsMode || 'contents'}/>}
       {mode === 'delete' && <RemoveBooks {...shared} ids={panel.ids} complete={() => { setFeedback(null); complete(); }}/>}

@@ -24,7 +24,9 @@ export function applyReadingType(article, prefs, book, custom) {
   style.setProperty('--USER__fontOpticalSizing', 'auto');
   style.setProperty('--USER__ligatures', 'common-ligatures contextual');
   style.setProperty('--USER__bodyHyphens', 'auto');
-  if (Number.isFinite(prefs.tracking)) {
+  // Readium deliberately disables ligatures for a letter-spacing override.
+  // At the natural spacing even a zero-valued override would disable them.
+  if (Number.isFinite(prefs.tracking) && prefs.tracking !== 0) {
     style.setProperty('--USER__letterSpacing', prefs.tracking + 'em');
   } else {
     style.removeProperty('--USER__letterSpacing');

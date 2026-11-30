@@ -1,3 +1,4 @@
+use crate::http_cache::{self, Coding};
 use axum::{
     Json, Router,
     body::Body,
@@ -6,6 +7,7 @@ use axum::{
     response::{IntoResponse, Redirect, Response},
     routing::get,
 };
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use rd_store::{ApiError, Store, User};
 use rust_embed::RustEmbed;
 use serde::Deserialize;
@@ -13,23 +15,15 @@ use serde_json::{Value, json};
 use tower::ServiceExt;
 
 #[derive(RustEmbed)]
-#[folder = "../../web/assets/"]
-struct Reader;
+#[folder = "$OUT_DIR/public/"]
+struct Public;
 #[cfg(feature = "web-shell")]
 #[derive(RustEmbed)]
 #[folder = "$OUT_DIR/shell/"]
 struct Shell;
 
-const LIBRARY_PATHS: &[&str] = &[
-    "/login",
-    "/setup",
-    "/join",
-    "/notes",
-    "/stats",
-    "/settings",
-    "/admin",
-    "/index.html",
-];
+mod routes;
+use routes::LIBRARY_PATHS;
 
 pub fn router() -> Router<Store> {
     let mut app = Router::new();
@@ -37,133 +31,114 @@ pub fn router() -> Router<Store> {
         app = app.route(path, get(library));
     }
     app.route("/", get(index))
-        .route("/reader", get(|| async { asset("reader.html") }))
-        .route("/import", get(|| async { asset("import.html") }))
-        .route("/transfer", get(|| async { asset("transfer.html") }))
         .route(
-            "/openapi.json",
-            get(|| async {
-                (
-                    [(header::CONTENT_TYPE, "application/json")],
-                    include_str!("../../../web/openapi.json"),
-                )
-            }),
+            "/reader",
+            get(|h: HeaderMap| async move { asset("assets/reader.html", &h) }),
         )
+        .route(
+            "/import",
+            get(|h: HeaderMap| async move { asset("assets/import.html", &h) }),
+        )
+        .route(
+            "/transfer",
+            get(|h: HeaderMap| async move { asset("assets/transfer.html", &h) }),
+        )
+        .route("/openapi.json", get(public_asset))
         .route("/assets/{*path}", get(static_asset))
+        .route("/logo.png", get(public_asset))
         .route(
-            "/logo.png",
-            get(|| async {
-                (
-                    [(header::CONTENT_TYPE, "image/png")],
-                    include_bytes!("../../../logo.png").as_slice(),
-                )
-            }),
+            "/sw.js",
+            get(|h: HeaderMap| async move { asset("assets/sw.js", &h) }),
         )
-        .route("/sw.js", get(|| async { asset("sw.js") }))
-        .route("/offline-shell.json", get(offline_shell))
+        .route("/offline-shell.json", get(public_asset))
         .route("/bridge/{code}", get(bridge))
         .fallback(get(shell_asset))
 }
-async fn offline_shell() -> Json<Vec<String>> {
-    let paths = Reader::iter()
-        .filter(|name| name.starts_with("app/") && !name.contains("/licenses/"))
-        .map(|name| format!("/assets/{name}"))
-        .chain(LIBRARY_PATHS.iter().map(|path| (*path).to_owned()))
-        .chain(std::iter::once("/".to_owned()))
-        .collect();
-    Json(paths)
-}
 
-async fn library() -> Response {
-    if Reader::get("app/library.js").is_some() {
-        asset("library.html")
+async fn library(headers: HeaderMap) -> Response {
+    if Public::get("assets/app/library.js").is_some() {
+        asset("assets/library.html", &headers)
     } else {
-        (StatusCode::SERVICE_UNAVAILABLE, asset("unavailable.html")).into_response()
+        unavailable()
     }
 }
 
-fn content(name: &str, data: rust_embed::EmbeddedFile) -> Response {
-    let mime = match name.rsplit('.').next() {
-        Some("js" | "mjs") => "text/javascript; charset=utf-8".to_owned(),
-        Some("wasm") => "application/wasm".to_owned(),
-        _ => mime_guess::from_path(name)
-            .first_or_octet_stream()
-            .to_string(),
+fn unavailable() -> Response {
+    let mut res = asset("assets/unavailable.html", &HeaderMap::new());
+    *res.status_mut() = StatusCode::SERVICE_UNAVAILABLE;
+    res.headers_mut().remove(header::ETAG);
+    res.headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    res
+}
+
+fn embedded<E: RustEmbed>(name: &str, headers: &HeaderMap) -> Option<Response> {
+    let mut identity = Some(E::get(name)?);
+    let Some((coding, file)) = http_cache::negotiate(headers, |coding| match coding {
+        Coding::Identity => identity.take(),
+        Coding::Brotli => E::get(&format!("{name}.br")),
+        Coding::Gzip => E::get(&format!("{name}.gz")),
+    }) else {
+        return Some(http_cache::not_acceptable());
     };
-    // NSH includes content hashes in its runtime filenames and module directories.
-    // A new about:blank app realm can reuse these files from the browser's HTTP
-    // cache even before the service worker controls resources in the new frame.
+    let mime = match name.rsplit('.').next() {
+        Some("js" | "mjs") => "text/javascript; charset=utf-8",
+        Some("wasm") => "application/wasm",
+        _ => mime_guess::from_path(name)
+            .first_raw()
+            .unwrap_or("application/octet-stream"),
+    };
+    // Both NSH module directories and Vite chunk names carry content hashes.
     let immutable = name.split(['/', '.']).any(|part| {
-        part.len() >= 8 && part.len() <= 64 && part.bytes().all(|byte| byte.is_ascii_hexdigit())
+        (8..=64).contains(&part.len()) && part.bytes().all(|byte| byte.is_ascii_hexdigit())
     });
     let policy = if immutable {
         "public, max-age=31536000, immutable"
     } else {
         "no-cache"
     };
-    (
+    let etag = format!(
+        "\"{}\"",
+        URL_SAFE_NO_PAD.encode(file.metadata.sha256_hash())
+    );
+    let mut res = (
         [
             (header::CONTENT_TYPE, mime),
-            (header::CACHE_CONTROL, policy.into()),
+            (header::CACHE_CONTROL, policy),
         ],
-        Body::from(data.data.into_owned()),
+        Body::from(file.data),
     )
-        .into_response()
+        .into_response();
+    http_cache::encoding(&mut res, coding);
+    http_cache::validate(&mut res, headers, &etag);
+    Some(res)
 }
-fn asset(path: &str) -> Response {
-    Reader::get(path)
-        .map(|d| content(path, d))
-        .unwrap_or_else(|| StatusCode::NOT_FOUND.into_response())
+
+fn asset(name: &str, headers: &HeaderMap) -> Response {
+    embedded::<Public>(name, headers).unwrap_or_else(|| StatusCode::NOT_FOUND.into_response())
 }
+
+async fn public_asset(uri: axum::http::Uri, headers: HeaderMap) -> Response {
+    asset(uri.path().trim_start_matches('/'), &headers)
+}
+
 async fn static_asset(Path(path): Path<String>, headers: HeaderMap) -> Response {
-    if let Some(d) = Reader::get(&path) {
-        return content(&path, d);
-    }
-    shell(&format!("assets/{path}"), &headers)
+    let name = format!("assets/{path}");
+    embedded::<Public>(&name, &headers).unwrap_or_else(|| shell(&name, &headers))
 }
+
 fn shell(name: &str, _headers: &HeaderMap) -> Response {
     #[cfg(feature = "web-shell")]
-    if let Some(accepted) = _headers
-        .get(header::ACCEPT_ENCODING)
-        .and_then(|v| v.to_str().ok())
-    {
-        for (encoding, suffix) in [("br", "br"), ("gzip", "gz")] {
-            let allowed = accepted.split(',').any(|value| {
-                let mut fields = value.trim().split(';');
-                fields.next() == Some(encoding)
-                    && fields.all(|field| {
-                        field
-                            .trim()
-                            .strip_prefix("q=")
-                            .is_none_or(|q| q.parse::<f32>().is_ok_and(|v| v > 0.0))
-                    })
-            });
-            if allowed && let Some(data) = Shell::get(&format!("{name}.{suffix}")) {
-                let mut response = content(name, data);
-                response
-                    .headers_mut()
-                    .insert(header::CONTENT_ENCODING, HeaderValue::from_static(encoding));
-                response
-                    .headers_mut()
-                    .insert(header::VARY, HeaderValue::from_static("Accept-Encoding"));
-                return response;
-            }
-        }
-    }
-    #[cfg(feature = "web-shell")]
-    if let Some(d) = Shell::get(name) {
-        let mut response = content(name, d);
-        response
-            .headers_mut()
-            .insert(header::VARY, HeaderValue::from_static("Accept-Encoding"));
-        return response;
+    if let Some(res) = embedded::<Shell>(name, _headers) {
+        return res;
     }
     if name == "index.html" {
-        (StatusCode::SERVICE_UNAVAILABLE, asset("unavailable.html")).into_response()
+        unavailable()
     } else {
         StatusCode::NOT_FOUND.into_response()
     }
 }
+
 async fn shell_asset(uri: axum::http::Uri, headers: HeaderMap) -> Response {
     shell(uri.path().trim_start_matches('/'), &headers)
 }
@@ -174,6 +149,7 @@ struct Bootstrap {
 async fn index(
     State(store): State<Store>,
     Query(q): Query<Bootstrap>,
+    headers: HeaderMap,
 ) -> Result<Response, ApiError> {
     if let Some(token) = q.token {
         let req = Request::post("/auth/local")
@@ -198,26 +174,60 @@ async fn index(
             .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
         Ok(response)
     } else {
-        Ok(library().await)
+        Ok(library(headers).await)
     }
 }
 #[derive(Deserialize)]
 pub(crate) struct BridgeRequest {
     path: String,
 }
+
+fn valid_bridge_path(path: &str) -> bool {
+    if path.len() > 3000
+        || !path.is_ascii()
+        || path.contains('\\')
+        || path.chars().any(char::is_control)
+    {
+        return false;
+    }
+    match path.split(['?', '#']).next() {
+        Some("/reader" | "/import" | "/transfer") => true,
+        Some("/settings") => matches!(path, "/settings#account" | "/settings#note-cards"),
+        Some("/notes") => valid_note_card_path(path),
+        _ => false,
+    }
+}
+
+fn valid_note_card_path(path: &str) -> bool {
+    let Some(query) = path.strip_prefix("/notes?card=") else {
+        return false;
+    };
+    let Some((encoded_id, "en" | "zh-CN")) = query.split_once("&lang=") else {
+        return false;
+    };
+    // Match encodeURIComponent(id). Reserved characters are data only when escaped.
+    let mut bytes = encoded_id.bytes();
+    while let Some(byte) = bytes.next() {
+        if byte == b'%' {
+            if !(0..2).all(|_| bytes.next().is_some_and(|digit| digit.is_ascii_hexdigit())) {
+                return false;
+            }
+        } else if !byte.is_ascii_alphanumeric() && !b"-_.!~*'()".contains(&byte) {
+            return false;
+        }
+    }
+    percent_encoding::percent_decode_str(encoded_id)
+        .decode_utf8()
+        .is_ok_and(|id| rd_store::valid_id(&id).is_ok())
+}
+
 pub(crate) async fn new_bridge(
     user: User,
     State(store): State<Store>,
     headers: HeaderMap,
     Json(q): Json<BridgeRequest>,
 ) -> Result<Json<Value>, ApiError> {
-    let base = q.path.split(['?', '#']).next().unwrap_or("");
-    if (!["/reader", "/import", "/transfer"].contains(&base) && q.path != "/settings#account")
-        || q.path.chars().any(char::is_control)
-        || !q.path.is_ascii()
-        || q.path.len() > 3000
-        || q.path.contains('\\')
-    {
+    if !valid_bridge_path(&q.path) {
         return Err(ApiError::bad("invalid reader destination"));
     }
     let key = store
@@ -238,4 +248,64 @@ async fn bridge(
     res.headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     Ok(res)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::valid_bridge_path;
+
+    #[test]
+    fn bridge_accepts_only_the_card_and_settings_deep_links() {
+        for path in [
+            "/notes?card=first-entry&lang=en",
+            "/notes?card=%E6%B5%B7%26%E5%B1%B1&lang=zh-CN",
+            "/settings#note-cards",
+            "/settings#account",
+            "/reader?id=book&lang=en",
+        ] {
+            assert!(valid_bridge_path(path), "{path}");
+        }
+        for path in [
+            "/notes",
+            "/notes?card=&lang=en",
+            "/notes?card=x&lang=ja",
+            "/notes?card=x&card=y&lang=en",
+            "/notes?card=x&lang=en&other=1",
+            "/notes?card=x&lang=en#extra",
+            "/notes?card=x%0A&lang=en",
+            "/notes?card=x%2Fy&lang=en",
+            "/notes?card=%zz&lang=en",
+            "/notes?card=%FF&lang=en",
+            "/settings",
+            "/settings?next=x#note-cards",
+            "/settings#note-cards-extra",
+            "//example.org/settings#note-cards",
+        ] {
+            assert!(!valid_bridge_path(path), "{path}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod asset_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn identity_and_compressed_responses_borrow_the_embedded_bytes() {
+        let name = "assets/reader.js";
+        for (encoding, suffix) in [("identity", ""), ("gzip", ".gz"), ("br", ".br")] {
+            let file = Public::get(&format!("{name}{suffix}")).unwrap();
+            let std::borrow::Cow::Borrowed(expected) = file.data else {
+                panic!("reader assets must be embedded");
+            };
+            let mut headers = HeaderMap::new();
+            headers.insert(header::ACCEPT_ENCODING, HeaderValue::from_static(encoding));
+            let response = asset(name, &headers);
+            let body = axum::body::to_bytes(response.into_body(), expected.len())
+                .await
+                .unwrap();
+            assert_eq!(body.len(), expected.len());
+            assert_eq!(body.as_ptr(), expected.as_ptr());
+        }
+    }
 }

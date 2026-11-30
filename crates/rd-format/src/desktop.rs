@@ -122,6 +122,7 @@ pub(super) fn render_pdf(
 pub(super) fn enrich_pdf(original: &Path, output: &Path, book: &mut Publication) -> Result<()> {
     let dir = scratch(output)?;
     let original = original.canonicalize()?;
+    let mut text_bytes = 0;
     for (batch, pages) in book.page_meta.chunks(32).enumerate() {
         let start = batch * 32;
         let first = (start + 1).to_string();
@@ -165,6 +166,10 @@ pub(super) fn enrich_pdf(original: &Path, output: &Path, book: &mut Publication)
                     .map(|b| b.text.as_str())
                     .collect::<Vec<_>>()
                     .join(" ");
+                text_bytes += book.parts[n].len();
+                if text_bytes > 64 * MIB as usize {
+                    return Err(FormatError::Limit("PDF search text"));
+                }
             }
             write_asset(
                 &output.join(format!("native/{n}.json")),

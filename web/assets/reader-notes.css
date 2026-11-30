@@ -60,7 +60,13 @@
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
-.book-mark.has-note[aria-expanded=true] { text-decoration-style: solid; }
+.book-mark.has-note[data-stroke=highlight][aria-expanded=true] { text-decoration-style: solid; }
+.book-mark[data-stroke]:not([data-stroke=highlight]) { background:transparent; color:inherit; border-radius:0; }
+.fixed .book-mark[data-stroke]:not([data-stroke=highlight]) { color:transparent; }
+.mark-editor .mark-sample[data-stroke=solid] {text-decoration-style:solid;}
+#panel .mark-editor blockquote {margin:0;}
+#selection #mark-style {border-inline-start:1px solid var(--line); border-radius:0;}
+@media(forced-colors:active){.book-mark[data-stroke]:not([data-stroke=highlight]) {text-decoration-color:LinkText;}}
 @media (forced-colors: active) {
   .note-preview { border: 1px solid CanvasText; }
 }

@@ -72,7 +72,7 @@ async fn first_admin_race_keys_invites_and_revocation() {
         a.store.session_user(kt).await.unwrap_err().status,
         S::UNAUTHORIZED
     );
-    assert_eq!(a.get("/docs", kt).await, json!([]));
+    assert_eq!(b.get("/docs", kt).await, json!([]));
     assert!(a.get("/keys", tok).await[0].get("token").is_none());
     for (method, path) in [
         ("GET", "/users"),
@@ -118,7 +118,7 @@ async fn first_admin_race_keys_invites_and_revocation() {
     a.call("DELETE", &revoke, tok, Value::Null)
         .await
         .expect(S::NO_CONTENT);
-    a.call("GET", "/docs", kt, Value::Null)
+    b.call("GET", "/docs", kt, Value::Null)
         .await
         .expect(S::UNAUTHORIZED);
 
@@ -131,18 +131,18 @@ async fn first_admin_race_keys_invites_and_revocation() {
     )
     .await
     .expect(S::OK);
-    assert_eq!(a.get("/me", mt).await["quota_bytes"], 17);
+    assert_eq!(b.get("/me", mt).await["quota_bytes"], 17);
     a.call("DELETE", &path, tok, Value::Null)
         .await
         .expect(S::NO_CONTENT);
-    a.call("GET", "/me", mt, Value::Null)
+    b.call("GET", "/me", mt, Value::Null)
         .await
         .expect(S::UNAUTHORIZED);
     assert_eq!(
         a.store.session_user(mt).await.unwrap_err().status,
         S::UNAUTHORIZED
     );
-    a.call("GET", "/opds", ot, Value::Null)
+    b.call("GET", "/opds", ot, Value::Null)
         .await
         .expect(S::UNAUTHORIZED);
     a.call("POST", "/auth/login", "", credentials("reader"))

@@ -4,19 +4,21 @@
 
 Lampbean is a self-hostable reader for your own PDFs, ebooks and comics. Highlight passages, annotate a scan, and pick up a book on another device. The desktop, phone and tablet apps include a Rust service and can open a local library on first launch. To share a library across devices, sign in to the same server under **Settings → Library connection**. You can also open the server in a browser to read, review notes and check your reading time.
 
-![Desktop bookshelf with the three included sample books](docs/screenshots/shelf-desktop-en.png)
+![Desktop bookshelf with three imported books](docs/screenshots/shelf-desktop-en.png)
+
+The controls and runtime settings below follow the `main` development branch. For the published v0.4.0 build, use the versioned guide. [v0.4.0 English guide](https://github.com/ca-x/Lampbean/blob/v0.4.0/README.en.md)
 
 ## Open a library
 
 Download the desktop apps, Android APK, Apple mobile builds and command-line tools from [GitHub Releases](https://github.com/ca-x/Lampbean/releases/latest). To host a library, start the published container image.
 
 ```sh
-docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/lampbean:0.3.0
+docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/lampbean:0.4.0
 ```
 
 | Edition | Getting started |
 | --- | --- |
-| Desktop or mobile app | Open Lampbean and choose **Import books** or **Import sample books**. The app stores the local library in its private data directory. |
+| Desktop or mobile app | Open Lampbean and choose **Import books** and select your files. The app stores the local library in its private data directory. |
 | LazyCat | Open the [Lampbean LPK](https://github.com/lazycat-contrib/lampbean-lzcapp/releases/latest) in the LazyCat client. Set the administrator credentials during deployment or use the wizard when you first open the library. |
 | Standalone browser | Run `rd-local` and open the one-time URL printed in the terminal. It listens on a random loopback port. |
 | Multi-user server | Run `rd-server --data-dir ./library` and visit `http://localhost:8080` to create the first administrator. Enter the server address on other devices. |
@@ -25,9 +27,9 @@ docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/l
 To start the packaged image directly, load the archive and mount a volume.
 
 ```sh
-gzip -dc dist/docker/lampbean-0.3.0-linux-amd64.tar.gz | docker load
+gzip -dc dist/docker/lampbean-0.4.0-linux-amd64.tar.gz | docker load
 docker run -d --name lampbean -p 8080:8080 \
-  -v lampbean-data:/data lampbean:0.3.0
+  -v lampbean-data:/data lampbean:0.4.0
 ```
 
 ### Set up the server
@@ -50,15 +52,25 @@ The same page lists your connected clients and identifies this device. Disconnec
 
 ## Reading and transfer
 
-- Select the current finish on the bookshelf to change its style. Light oak is the default. Dark walnut has a deeper grain, matte steel has a folded lip, frosted glass has a thin green edge, and Library green recalls an enamelled library shelf. The app remembers the finish on this device. Switch to the list view to scan titles.
-- Give a book several categories, such as “Natural history” and “To read.” Use folders for its location, such as “Travel journals / Coast.” Drag a cover to a category or folder on the browser shelf. On a touch screen, long-press a cover. Open **Organize** to select several books with a keyboard. Add a category, move them to a folder, or return them to the shelf root. Deleting a folder returns its books and immediate subfolders to the parent.
+- A new shelf starts empty. Import your first book from your device. Use **Shelf layout** to switch between the grid and the list. In the grid, open **Shelf style** to choose light oak, dark walnut, matte steel, frosted glass or library green. The app remembers your choices on this device.
+- Give a book several categories and keep it in one folder. Drop one cover on another, name the new folder and both books move into it. You can also select several books and move them together. Long-press on a touch screen or use **Organize** to choose a destination with the keyboard.
+- Within a folder, drop books on the parent or shelf root to move them out. After moving the last book, choose whether to keep the empty folder. Lampbean checks for books and subfolders again before deleting it. New contents added by another device keep the folder in place. Deleting a folder explicitly in folder management moves its books and immediate subfolders up one level.
 - Import PDF, EPUB, TXT, Markdown, FB2, images and CBZ archives. Desktop and server installations can also use converters for DjVu, MOBI and AZW3. BLAKE3 deduplicates originals while each account owns its books, notes and progress.
 - PDF supports selectable text, zoom, facing pages, margin trimming, column reading, contrast and experimental text reflow. OCR makes scanned pages selectable. EPUB settings include typeface, size, paragraph and line spacing, margins, alignment and writing direction.
-- Highlight a selection, write a note, add a bookmark or jump to a search result. The notebook timeline groups entries by the date they were last edited in your reading time zone. Switch to a list or export notes as Markdown or JSON. **Save for offline reading** stores a copy in the current browser. EPUB books keep their publication styles and embedded fonts. Pending edits replay when that account reconnects. Browser offline support requires HTTPS or localhost.
-- Reading controls are hidden when you first open a book. Tap the middle third to show the contents, position slider and reading settings. The bookmark in the top bar saves your place. On the shelf, filter by unread, in progress, halfway through or finished.
+- Select text to highlight it or add a solid, dashed, double or wavy underline. Choose a color and a stroke independently. Open a marked passage to see your reflection. The notebook groups entries by their last edit date in your reading time zone. Switch to the list or export your notes as Markdown or JSON.
+- Choose **Quote card** below a note to preview and download a PNG. Select a built-in illustration, a personal picture or a plain text card. Long passages continue on additional cards. In **Settings → General → Quote cards**, add personal pictures and choose a default for this account on this device. A different picture selected in the export window applies to that export. On Android, the app opens card export and picture settings in the system browser so you can save the PNG.
+- **Save for offline reading** stores a copy in the current browser. EPUB books keep their publication styles and embedded fonts. Pending edits replay when that account reconnects. Browser offline support requires HTTPS or localhost.
+- Tap the middle of the page to show contents, progress, typography and bookmarks. Tap either side to turn. A first-read hint explains the zones on a phone. Under **Reading settings → Tap zones**, set the left and right zones independently to 15%–40% of the screen or restore equal thirds.
 - Phones use bottom navigation. Tablets use a sidebar and can show facing pages in landscape. Desktop supports keyboard paging, find and drag-and-drop import. Change the interface language in Settings.
 - Upload and preview typefaces in **Settings → Fonts**. Open **Aa reading settings** in an EPUB or TXT book to select its typeface. Font management can return directly to the book you were reading.
 - Open `/transfer` on the sending computer. Scan the code on another signed-in device, review the request and grant temporary upload access. Files upload in resumable chunks. In standalone mode, a receiver can open a ten-minute LAN session. The sending Lampbean app verifies the paired certificate. A book’s **Open on another device** code opens it for the same account.
+
+<details>
+<summary>View a PNG exported directly from a notebook entry</summary>
+
+<img src="docs/screenshots/quote-card.png" width="430" alt="A Chinese quote card with the book title, author, tidal illustration, original passage and personal reflection">
+
+</details>
 
 ![The same book on light oak, dark walnut, matte steel, frosted glass and library green shelves, from left to right](docs/screenshots/shelf-finishes.png)
 
@@ -71,7 +83,7 @@ The same page lists your connected clients and identifies this device. Disconnec
 
 ![The same APK running in Android phone and tablet emulators, with bottom navigation on the phone and a sidebar on the tablet](docs/screenshots/shelf-android.png)
 
-Both screenshots show the same on-device library. After a cold start, *A Lunar Almanac* still shows 50% progress. Tap the demo reader’s avatar in the upper right to open their profile.
+Both screenshots show the same on-device library. After a cold start, *A Lunar Almanac* still shows 50% progress. The avatar in the upper right opens the signed-in reader’s profile.
 
 [Full-size phone screenshot](docs/screenshots/android-phone-zh.png) · [Full-size tablet screenshot](docs/screenshots/android-pad-zh.png)
 
@@ -88,11 +100,11 @@ Both screenshots show the same on-device library. After a cold start, *A Lunar A
 
 | Sign in to a self-hosted library | Jump to a chapter from book details |
 | --- | --- |
-| ![Chinese sign-in form with the three original sample books](docs/screenshots/login-zh.png) | ![Book details showing the current chapter in English](docs/screenshots/book-contents-en.png) |
+| ![Chinese sign-in screen](docs/screenshots/login-zh.png) | ![Book details showing the current chapter in English](docs/screenshots/book-contents-en.png) |
 
 </details>
 
-The [reading feature inventory](docs/reading-features.md#english) tracks the full feature request and the scope of this release.
+The development notes cover implemented features, remaining requests and measurements of startup, rendering and large-book imports. [Reading feature inventory](docs/reading-features.md#english) · [Performance measurements](docs/performance.md)
 
 ## Storage and runtime
 
@@ -103,9 +115,14 @@ The [reading feature inventory](docs/reading-features.md#english) tracks the ful
 | `--data-dir` / `LAMPBEAN_DATA_DIR` | Contains `lampbean.sqlite3`, originals in `blobs/`, derivatives in `parsed/` and uploaded fonts in `fonts/`. By default the CLI uses the OS application data directory and a `local` or `server` subdirectory. |
 | `--listen` / `LAMPBEAN_LISTEN` | Defaults to `0.0.0.0:8080` on the server. Standalone mode accepts only a loopback address. |
 | `--cache-mib` / `LAMPBEAN_CACHE_MIB` | Disk budget for rendered pages, default 256 MiB. |
+| `LAMPBEAN_MAX_BOOK_MIB` | Per-book original upload limit, 512 MiB by default. Set a value from 1 to 2048. The importer supports PDF and EPUB originals over 256 MiB. |
+| `LAMPBEAN_SQLITE_DURABILITY` | WAL commits use `full` by default. Set `normal` to reduce disk synchronization at commit time. A power loss or operating system crash can then lose recent commits. |
+| `LAMPBEAN_SQLITE_MMAP_MIB` | SQLite read mapping limit, from 0 to 64 MiB. Defaults to 64 on 64-bit Linux and 0 elsewhere. |
 | `RUST_LOG` | Logging filter, for example `info`. |
 
-For a consistent file backup, stop the process using the library and copy the whole data directory. A book may be up to 256 MiB and a font up to 32 MiB. Allow extra space for conversion, OCR and local copies.
+For a consistent file backup, stop the process using the library and copy the whole data directory. A font can be up to 32 MiB. Plain text, individual images and originals that require a converter retain a 256 MiB limit. Each expanded archive entry can be up to 64 MiB, with a 512 MiB total. Allow extra space for upload staging, parsing and OCR.
+
+Open **Administration → System status** to check page-cache hits and total requests, queued and running OCR jobs, library disk usage, and page cache usage and limit. The page shows “No requests yet” until the cache receives a request. Library disk usage is cached for five minutes. Administrators can also read the same figures at `/api/v1/admin/metrics`.
 
 The reader ships Mozilla PDF.js for PDFs and Readium CSS for flowing publications. Typography controls include five weights, letter spacing, ligatures, and serif, sans-serif and rounded faces. Helix Mono, LXGW WenKai and Maple Mono CN are also bundled for offline use. On desktop or server, installing Poppler enables raster exports and precise word boxes. Install Tesseract and language data to recognize scans or export searchable PDFs. The Docker configuration includes English, Simplified Chinese and Japanese models. Calibre’s `ebook-convert` and DjVuLibre’s `ddjvu` handle legacy ebooks and DjVu. Standalone mobile apps can read natively supported formats. Connect to a server for external OCR tools.
 
@@ -128,7 +145,7 @@ python3 scripts/package.py docker
 | Linux, Windows and macOS desktop | Run `python3 scripts/package.py linux`, `windows` or `macos` on the corresponding system. Linux requires GTK4 and WebKitGTK 6.0. Windows uses WebView2 and macOS uses WebKit. |
 | Android phones and tablets | `python3 scripts/package.py android` builds one APK with arm64-v8a and x86_64. The workflow uses JDK 21, Android SDK 36, Build Tools 36.0.0, NDK 27.2.12479018, Clang and both Rust Android targets. Configure a keystore for distribution signing. |
 | iPhone and iPad | Run `python3 scripts/package.py ios-simulator` on macOS with Xcode. Use `ios` for an unsigned device app. To produce an installable signed IPA, set `LAMPBEAN_IOS_IDENTITY` and `LAMPBEAN_IOS_PROFILE` and use `ios`. |
-| Docker | `docker build -t lampbean:0.3.0 .` builds the server from source. It runs as UID 10001 and stores its library under `/data`. |
+| Docker | `docker build -t lampbean:0.4.0 .` builds the server from source. It runs as UID 10001 and stores its library under `/data`. |
 
 Platform archives are written to `dist/`. The Package and release Lampbean workflow builds on the respective operating systems and publishes a `SHA256SUMS` file with the downloads. For iOS, choose the Apple Silicon simulator ZIP or the device ZIP for self-signing. A distribution certificate and provisioning profile enable the signed IPA. [Packaging workflow](.github/workflows/package.yml)
 

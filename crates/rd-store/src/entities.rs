@@ -89,6 +89,36 @@ pub(super) mod api_keys {
     impl ActiveModelBehavior for ActiveModel {}
 }
 
+pub(super) mod store_live_credentials {
+    use sea_orm::entity::prelude::*;
+
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "store_live_credentials")]
+    pub struct Model {
+        #[sea_orm(primary_key, auto_increment = false)]
+        pub secret_hash: Vec<u8>,
+        pub user_id: String,
+        pub scope: Option<String>,
+    }
+
+    #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+    pub enum Relation {
+        #[sea_orm(
+            belongs_to = "super::users::Entity",
+            from = "Column::UserId",
+            to = "super::users::Column::Id"
+        )]
+        User,
+    }
+    impl Related<super::users::Entity> for Entity {
+        fn to() -> RelationDef {
+            Relation::User.def()
+        }
+    }
+
+    impl ActiveModelBehavior for ActiveModel {}
+}
+
 pub(super) mod invites {
     use sea_orm::entity::prelude::*;
 
@@ -158,6 +188,7 @@ pub(super) mod store_documents {
         pub folder_id: Option<String>,
         pub cover_url: String,
         pub percent: f64,
+        pub last_read_at: Option<i64>,
     }
 
     #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

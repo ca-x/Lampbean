@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { seedBooks } from './book-fixtures.mjs';
 
 const button = (scope, name) => scope.getByRole('button', {name, exact:true});
 
@@ -19,7 +20,7 @@ export async function desktopOrganizer(page, origin) {
   const cover = book => button(page, 'Select · ' + book.title);
   await cover(first).click();
   await cover(second).press('Space');
-  const moved = page.waitForResponse(r => r.url() === api + '/folders/books' && r.request().method() === 'PUT');
+  const moved = page.waitForResponse(r => r.url() === api + '/folders/books?report_empty=true' && r.request().method() === 'PUT');
   await cover(first).dragTo(button(shelf, 'Move to · Fieldwork'));
   assert.ok((await moved).ok());
   const [folder] = await (await page.request.get(api + '/folders')).json();
@@ -35,13 +36,41 @@ export async function desktopOrganizer(page, origin) {
   assert.deepEqual(new Set(entries.map(b => b.id)), new Set([first.id, second.id]));
   await button(page, 'Done').click();
   await button(page, 'Nature, 2 books').waitFor();
+  await button(page, 'Fieldwork').click();
+  const read = book => page.getByRole('link', {name:'Read · ' + book.title, exact:true});
+  await read(first).dragTo(read(second));
+  const groupDialog = page.getByRole('dialog', {name:'Group books in a folder'});
+  await groupDialog.getByRole('textbox', {name:'Folder name'}).fill('Canceled folder');
+  await button(groupDialog, 'Cancel').click();
+  assert.equal((await (await page.request.get(api + '/folders')).json()).length, 1);
+  await read(first).dragTo(read(second));
+  await groupDialog.getByRole('textbox', {name:'Folder name'}).fill('Coast');
+  await button(groupDialog, 'Create folder').click();
+  const exit = button(page, 'Go to parent folder · Fieldwork');
+  await exit.waitFor();
+  const [, grouped] = (await (await page.request.get(api + '/folders')).json()).sort((a,b) => Number(!!a.parent_id)-Number(!!b.parent_id));
+  assert.equal(grouped.parent_id, folder.id);
+  await read(first).dragTo(exit);
+  await read(first).waitFor({state:'hidden'});
+  assert.equal(await page.getByRole('dialog').count(), 0);
+  await read(second).dragTo(exit);
+  const empty = page.getByRole('dialog', {name:'Empty folder',exact:true});
+  await button(empty, 'Keep folder').click();
+  assert.equal((await page.request.get(api + '/folders/' + grouped.id)).status(), 200);
+  await exit.click();
+  await read(first).dragTo(button(page,'Coast'));
+  await button(page,'Coast').click();
+  await read(first).dragTo(exit);
+  await button(empty, 'Delete empty folder').click();
+  await empty.waitFor({state:'hidden'});
+  assert.equal((await page.request.get(api + '/folders/' + grouped.id)).status(), 404);
 }
 
 export async function touchOrganizer(page) {
   const api = new URL(page.url()).origin + '/api/v1';
-  assert.ok((await page.request.post(api + '/samples')).ok());
+  await seedBooks(page.request, api);
   const folder = await (await page.request.post(api + '/folders', {data:{name:'田野'}})).json();
-  const [book] = await (await page.request.get(api + '/docs')).json();
+  const [book, other] = await (await page.request.get(api + '/docs')).json();
   await page.reload();
   await button(page, '整理').tap();
   const cover = button(page, '选择 · ' + book.title);
@@ -49,8 +78,8 @@ export async function touchOrganizer(page) {
   assert.equal(await cover.getAttribute('aria-pressed'), 'true');
   const target = button(page, '移至 · 田野');
   const cdp = await page.context().newCDPSession(page);
-  async function drag(endType) {
-    const from = await cover.boundingBox(), to = await target.boundingBox();
+  async function drag(endType, destination = target, indicator = '.lb-index-item[data-drop-target=true]') {
+    const from = await cover.boundingBox(), to = await destination.boundingBox();
     const start = {x:from.x + from.width / 2, y:from.y + from.height / 2};
     const end = {x:to.x + to.width / 2, y:to.y + to.height / 2};
     await cdp.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[start]});
@@ -60,17 +89,22 @@ export async function touchOrganizer(page) {
       const point = {x:start.x + (end.x - start.x) * fraction, y:start.y + (end.y - start.y) * fraction};
       await cdp.send('Input.dispatchTouchEvent', {type:'touchMove', touchPoints:[point]});
     }
-    await page.waitForFunction(() => !!document.querySelector('.lb-index-item[data-drop-target=true]'));
+    await page.locator(indicator).waitFor();
     await cdp.send('Input.dispatchTouchEvent', {type:endType, touchPoints:[]});
     await page.locator('.lb-touch-preview').waitFor({state:'hidden'});
   }
   const placement = async () => (await (await page.request.get(api + '/docs')).json()).find(row => row.id === book.id).folder_id;
   await drag('touchCancel');
   assert.equal(await placement(), null);
-  const moved = page.waitForResponse(r => r.url() === api + '/folders/books' && r.request().method() === 'PUT');
+  const moved = page.waitForResponse(r => r.url() === api + '/folders/books?report_empty=true' && r.request().method() === 'PUT');
   await drag('touchEnd');
   assert.ok((await moved).ok());
   assert.equal(await placement(), folder.id);
+  await drag('touchEnd', button(page, '选择 · ' + other.title), '.lb-book-action[data-group-target] .lb-folder-preview');
+  const group = page.getByRole('dialog', {name:'新建书籍文件夹'});
+  await button(group, '取消').tap();
+  assert.equal(await placement(), folder.id);
+  assert.equal((await (await page.request.get(api + '/folders')).json()).length, 1);
   await cdp.detach();
   await button(page, '完成').tap();
 }

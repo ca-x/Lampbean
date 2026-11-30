@@ -63,6 +63,103 @@ async fn move_books(api: &Api, token: &str, target: Option<&str>, ids: &[&str]) 
 }
 
 #[tokio::test]
+async fn grouping_is_atomic_and_empty_folder_deletion_rechecks_current_contents() {
+    let (root, api, token, owner) = local().await;
+    let second_client = Api::new(Store::open(root.path(), Mode::Local).await.unwrap());
+    let parent = folder(&api, &token, "Nature", None).await;
+    let source = folder(&api, &token, "Loose notes", Some(&parent)).await;
+    let a = api
+        .store
+        .import(&owner.id, book("Shore", 4))
+        .await
+        .unwrap()
+        .id;
+    let b = api
+        .store
+        .import(&owner.id, book("Water", 4))
+        .await
+        .unwrap()
+        .id;
+    move_books(&api, &token, Some(&parent), &[&a])
+        .await
+        .expect(StatusCode::NO_CONTENT);
+    move_books(&api, &token, Some(&source), &[&b])
+        .await
+        .expect(StatusCode::NO_CONTENT);
+    let request = json!({"anchor_id":a,"parent_id":parent,"doc_ids":[b],"name":"Tides"});
+    let mut invalid = request.clone();
+    invalid["doc_ids"] = json!([b, "missing"]);
+    api.call("POST", "/folders/group", &token, invalid)
+        .await
+        .expect(StatusCode::NOT_FOUND);
+    assert_eq!(
+        api.get("/folders", &token).await.as_array().unwrap().len(),
+        2
+    );
+    let grouped = api.post("/folders/group", &token, request.clone()).await;
+    let group = text(&grouped["folder"], "id");
+    assert_eq!(grouped["folder"]["parent_id"], parent);
+    assert_eq!(grouped["empty_folders"][0]["id"], source);
+    for id in [&a, &b] {
+        assert_eq!(
+            api.get(&format!("/docs/{id}"), &token).await["folder_id"],
+            group
+        );
+    }
+    api.call("POST", "/folders/group", &token, request)
+        .await
+        .expect(StatusCode::CONFLICT);
+    let move_out = json!({"folder_id":parent,"doc_ids":[a,b]});
+    let receipt = api
+        .call(
+            "PUT",
+            "/folders/books?report_empty=true",
+            &token,
+            move_out.clone(),
+        )
+        .await;
+    assert_eq!(
+        receipt.expect(StatusCode::OK).json()["empty_folders"],
+        json!([grouped["folder"]])
+    );
+    let replay = api
+        .call("PUT", "/folders/books?report_empty=true", &token, move_out)
+        .await;
+    assert_eq!(replay.json()["empty_folders"], json!([]));
+    let guarded = format!("/folders/{group}?if_empty=true");
+    // The confirmation is open on one device while another files a book, or creates a child.
+    move_books(&second_client, &token, Some(group), &[&a])
+        .await
+        .expect(StatusCode::NO_CONTENT);
+    api.call("DELETE", &guarded, &token, Value::Null)
+        .await
+        .expect(StatusCode::CONFLICT);
+    let child = folder(&second_client, &token, "Insets", Some(group)).await;
+    let moved = api
+        .call(
+            "PUT",
+            "/folders/books?report_empty=true",
+            &token,
+            json!({"folder_id":null,"doc_ids":[a]}),
+        )
+        .await;
+    assert_eq!(moved.json()["empty_folders"], json!([]));
+    api.call("DELETE", &guarded, &token, Value::Null)
+        .await
+        .expect(StatusCode::CONFLICT);
+    api.call("DELETE", &format!("/folders/{child}"), &token, Value::Null)
+        .await
+        .expect(StatusCode::NO_CONTENT);
+    api.call("DELETE", &guarded, &token, Value::Null)
+        .await
+        .expect(StatusCode::NO_CONTENT);
+    assert_eq!(
+        api.get(&format!("/docs/{b}"), &token).await["folder_id"],
+        parent
+    );
+}
+
+#[tokio::test]
 async fn parallel_reparenting_cannot_make_a_cycle_or_leave_a_dangling_book() {
     let (root, a, token, owner) = local().await;
     let b = Api::new(Store::open(root.path(), Mode::Local).await.unwrap());

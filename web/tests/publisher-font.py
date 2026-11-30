@@ -27,4 +27,4 @@ with ZipFile(sys.argv[1], "w", ZIP_DEFLATED) as book:
         rules.append(f'@font-face {{ font-family: FieldPress; font-style: {style}; src: url("{name}"); }}')
     book.writestr("type.css", "\n".join(rules) + "\np, em { font-family: FieldPress; }")
     for chapter in ["Leaves", "Shore"]:
-        book.writestr(chapter.lower() + ".xhtml", f'<html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><link href="type.css" rel="stylesheet"/></head><body><h1>{chapter}</h1><p>Wind turns the leaves. <em>Along the shore.</em></p></body></html>')
+        book.writestr(chapter.lower() + ".xhtml", f'<html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><link href="type.css" rel="stylesheet"/></head><body><h1>{chapter}</h1><p>Wind turns the leaves. <em>Along the shore.</em></p><p lang="zh-CN">一盏灯，一页书。</p></body></html>')

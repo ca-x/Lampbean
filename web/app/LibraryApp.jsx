@@ -5,7 +5,7 @@ import { Button } from '@cloudflare/kumo/components/button';
 import { HardDrivesIcon } from '@phosphor-icons/react/HardDrives';
 import { CaretRightIcon } from '@phosphor-icons/react/CaretRight';
 import { WifiSlashIcon } from '@phosphor-icons/react/WifiSlash';
-import { api, applicationPaths, preferredLanguage, returnPath } from './api.js';
+import { api, applicationPaths, loadSession, preferredLanguage, returnPath } from './api.js';
 import Access, { Brand } from './Access.jsx';
 import ProfileMenu from './ProfileMenu.jsx';
 import shelfIcon from '../../client/web/assets/shelf.png';
@@ -14,11 +14,11 @@ import statsIcon from '../../client/web/assets/stats.png';
 import settingsIcon from '../../client/web/assets/settings.png';
 import transferIcon from '../../client/web/assets/transfer.png';
 import adminIcon from './art/admin.svg';
-import { signOut as clearOffline, rememberSession } from '../assets/offline.js';
+import { signOut as clearOffline, rememberSession, shelfSession } from '../assets/offline.js';
 import '@cloudflare/kumo/styles/standalone';
 import './shell.css';
 
-const Shelf = lazy(() => import('./library/Shelf.jsx'));
+const LazyShelf = lazy(() => import('./library/Shelf.jsx'));
 const Notebook = lazy(() => import('./pages/Notebook.jsx'));
 const Statistics = lazy(() => import('./pages/Statistics.jsx'));
 const Settings = lazy(() => import('./pages/Settings.jsx'));
@@ -31,16 +31,21 @@ const navigation = [
   ['/settings', '设置', 'Settings', settingsIcon],
 ];
 
-function LibraryApp() {
+function LibraryApp({ initialSession, Shelf = LazyShelf }) {
   const location = useLocation(), route = useNavigate();
   const [lang, setLanguage] = useState(preferredLanguage);
   const [appearance, setAppearanceValue] = useState(() => localStorage.getItem('lampbean.appearance') || 'system');
-  const [session, setSession] = useState(null);
+  const [session, setSession] = useState(initialSession);
   const activeSession = useRef(null);
-  useLayoutEffect(() => { activeSession.current = session; }, [session]);
-  const [failed, setFailed] = useState(false);
+  const signingOut = useRef(false);
+  useLayoutEffect(() => {
+    activeSession.current = session;
+    if (!session?.user && location.pathname === '/login') signingOut.current = false;
+  }, [session, location.pathname]);
+  const [failed, setFailed] = useState(!initialSession);
   const [offline, setOffline] = useState(!navigator.onLine);
   const [revision, setRevision] = useState(0);
+  useEffect(() => { void import('/assets/register-offline.js').catch(() => {}); }, []);
   const t = useCallback((zh, en) => lang === 'zh-CN' ? zh : en, [lang]);
   const setLang = useCallback(value => {
     localStorage.setItem('lampbean.language', value);
@@ -65,8 +70,15 @@ function LibraryApp() {
   useEffect(() => {
     const online = () => { setOffline(false); setRevision(n => n + 1); };
     const disconnected = () => setOffline(true);
-    const expire = () => { activeSession.current = null; void clearOffline().catch(() => {}); setSession(last => last ? { ...last, user: null } : last); };
-    const message = event => { if (event.data?.type === 'signed-out') expire(); };
+    const clearView = () => { activeSession.current = null; setSession(last => last ? { ...last, user: null } : last); };
+    const expire = () => {
+      const owner = activeSession.current?.user?.id;
+      clearView();
+      if (owner) void shelfSession().then(scope => scope.owner === owner && clearOffline(scope)).catch(() => {});
+    };
+    const message = ({data}) => {
+      if (!signingOut.current && data?.type === 'signed-out' && (!data.owner || data.owner === activeSession.current?.user?.id)) clearView();
+    };
     const storage = event => {
       if (event.key === 'lampbean.session-event') setRevision(n => n + 1);
       if (event.key === 'lampbean.language') setLanguage(preferredLanguage());
@@ -81,14 +93,13 @@ function LibraryApp() {
     };
   }, []);
   useEffect(() => {
+    if (!revision) return;
     let current = true;
     async function load() {
-      const status = await api('/status');
-      const user = await api('/me').catch(error => { if (error.status === 401) return null; throw error; });
+      const { status, user } = await loadSession();
       if (current) {
         setSession({ status, user });
         setFailed(false);
-        await rememberSession(status, user).catch(() => {});
       }
     }
     load().catch(() => { if (current) setFailed(true); });
@@ -110,21 +121,32 @@ function LibraryApp() {
     const active = activeSession.current;
     if (active?.user?.id === user.id) {
       setSession(last => last?.user?.id === user.id ? { ...last, user } : last);
-      await rememberSession(active.status, user).catch(() => {});
+      await shelfSession().then(scope => scope.owner === user.id && rememberSession(active.status, user, scope)).catch(() => {});
     }
     return user;
   }, []);
   async function signOut() {
-    await api('/auth/logout', { method: 'POST' });
-    activeSession.current = null;
-    await clearOffline().catch(() => {});
-    setSession(old => ({ ...old, user: null }));
-    localStorage.setItem('lampbean.session-event', String(Date.now()));
-    route('/login', { replace: true });
+    if (signingOut.current) return;
+    signingOut.current = true;
+    const owner = activeSession.current?.user?.id;
+    const scope = shelfSession().catch(() => null);
+    try {
+      await api('/auth/logout', { method: 'POST' });
+      activeSession.current = null;
+      const previous = await scope;
+      if (previous?.owner && previous.owner === owner) await clearOffline(previous).catch(() => {});
+      // Navigate before removing the user so the protected route cannot enqueue its return link.
+      route('/login', { replace: true });
+      setSession(old => ({ ...old, user: null }));
+      localStorage.setItem('lampbean.session-event', String(Date.now()));
+    } catch (error) {
+      signingOut.current = false;
+      throw error;
+    }
   }
   async function signedIn(user) {
     const status = { ...session.status, registered: true };
-    await rememberSession(status, user).catch(() => {});
+    if (!navigator.serviceWorker?.controller) await rememberSession(status, user).catch(() => {});
     setSession({ status, user });
     localStorage.setItem('lampbean.session-event', String(Date.now()));
   }
@@ -139,7 +161,7 @@ function LibraryApp() {
     const first = status.mode === 'server' && !status.registered;
     const destination = first ? '/setup' : '/login';
     if (!publicRoute || first && path !== '/setup' || !first && path === '/setup' || status.mode === 'local' && path === '/join') {
-      const next = publicRoute ? new URLSearchParams(location.search).get('next') : path + location.search + location.hash;
+      const next = signingOut.current ? null : publicRoute ? new URLSearchParams(location.search).get('next') : path + location.search + location.hash;
       return <Navigate replace to={destination + (returnPath(next) !== '/' ? '?' + new URLSearchParams({ next: returnPath(next) }) : '')} />;
     }
     return <Access key={path} t={t} lang={lang} setLang={setLang} mode={path.slice(1)} local={status.mode === 'local'} onSuccess={signedIn} />;
@@ -180,4 +202,6 @@ function LibraryApp() {
   </div>;
 }
 
-createRoot(document.getElementById('library')).render(<BrowserRouter><LibraryApp /></BrowserRouter>);
+export function renderLibrary(container, initialSession, home) {
+  createRoot(container).render(<BrowserRouter><LibraryApp initialSession={initialSession} Shelf={home}/></BrowserRouter>);
+}

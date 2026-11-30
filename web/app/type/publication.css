@@ -45,6 +45,7 @@
   --reading-serif: 'Source Serif 4 Variable', Charter, Georgia, var(--cjk-serif), serif;
   --reading-sans: 'Source Sans 3 Variable', var(--cjk-sans), system-ui, sans-serif;
   --reading-round: 'Nunito Variable', ui-rounded, 'Yuanti SC', var(--cjk-sans), sans-serif;
+  --reading-mono: 'Helix Mono', 'Maple Mono CN', ui-monospace, monospace;
   widows: 2;
   orphans: 2;
 }
@@ -68,7 +69,12 @@
 #article:not(.fixed) :lang(ko) { word-break: keep-all; }
 #article:not(.fixed) :is(h1, h2, h3, h4, h5, h6) { break-after: avoid; }
 #article:not(.fixed) :is(figure, blockquote, tr) { break-inside: avoid; }
-#article:not(.fixed) :is(pre, code, kbd, samp) {
-  font-family: 'Helix Mono', 'Maple Mono CN', ui-monospace, monospace;
-  font-variant-ligatures: none;
+:where(#article:not(.fixed) .rd-book) :is(pre, code, kbd, samp) {
+  font-family: var(--reading-mono);
+}
+#article[data-book-fonts=off] .rd-book :is(pre, code, kbd, samp) {
+  font-family: var(--reading-mono) !important;
+}
+#article:not(.fixed) .rd-book :is(pre, code, kbd, samp) {
+  font-variant-ligatures: none !important;
 }

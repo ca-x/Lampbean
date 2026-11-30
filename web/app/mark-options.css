@@ -1,0 +1,26 @@
+[data-ink] { --pen:#8c6114; --pen-night:#e7be6c; --wash:#eed58c; }
+[data-ink=green] { --pen:#30734d; --pen-night:#8ac59b; --wash:#b4d5b2; }
+[data-ink=blue] { --pen:#2e6999; --pen-night:#8cbce5; --wash:#b1cee2; }
+[data-ink=rose] { --pen:#a64d66; --pen-night:#e7a7b7; --wash:#e6bbc2; }
+.mark-options { display:grid; gap:16px; }
+.mark-choice { display:grid; gap:6px; }
+.mark-choice > label { font-size:.9rem; font-weight:580; }
+.mark-strokes,.mark-inks { display:flex; flex-wrap:wrap; gap:4px; }
+.mark-option { display:inline-flex; align-items:center; justify-content:center; gap:6px; flex:1 0 auto; min-width:44px; min-height:44px; border:1px solid transparent; border-radius:8px; padding:4px 8px; color:inherit; font:inherit; font-size:.9rem; cursor:pointer; }
+.mark-option[data-selected] { background:var(--quiet,var(--lb-raised)); border-color:var(--line,var(--lb-line)); }
+.mark-option[data-focus-visible] { outline:2px solid var(--focus,currentColor); outline-offset:1px; }
+.mark-choice .mark-swatch { display:grid; place-items:center; width:17px; height:17px; background:var(--pen); color:white; border-radius:50%; }
+.mark-option:not([data-selected]) .mark-swatch svg {visibility:hidden;}
+.mark-sample[data-stroke],.book-mark[data-stroke]:not([data-stroke=highlight]) { --line-ink:var(--pen); text-decoration-line:underline; text-decoration-color:var(--line-ink); text-decoration-thickness:.085em; text-underline-offset:.16em; text-decoration-skip-ink:none; }
+[data-stroke=dashed] {text-decoration-style:dashed;}
+[data-stroke=wavy] {text-decoration-style:wavy;}
+[data-stroke=double] {text-decoration-style:double;}
+.mark-sample[data-stroke=highlight] { background:var(--wash); color:#24241f; text-decoration:none; }
+:root[data-theme=night] :is(.book-mark,.mark-sample)[data-stroke] {--line-ink:var(--pen-night);}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme=day],[data-theme=paper]) :is(.book-mark,.mark-sample)[data-stroke] {--line-ink:var(--pen-night);}
+}
+@media (forced-colors:active) {
+  .mark-option[data-selected] {border-color:Highlight;}
+  .mark-sample[data-stroke],.book-mark[data-stroke] {text-decoration-color:LinkText;}
+}

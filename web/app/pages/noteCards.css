@@ -1,0 +1,33 @@
+.nc-settings .st-row { gap: 12px; flex-wrap: wrap; }
+.nc-settings .st-item-text { flex: 1 1 17rem; }
+.nc-choice, .nc-personal > div { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.nc-choice > :last-child { min-width: 0; max-width: 100%; }
+.nc-choice button { max-width: 100%; overflow-wrap: anywhere; }
+.nc-mini, .nc-personal img { flex: none; width: 36px; height: 36px; border-radius: 5px; }
+.nc-mini { display: grid; place-items: center; overflow: hidden; background: var(--rail); color: var(--muted); }
+.nc-option { display: inline-flex; align-items: center; gap: 9px; min-height: 38px; }
+.nc-option .nc-mini, .nc-option .nc-mini img { width: 29px; height: 29px; }
+.nc-mini img, .nc-personal img { width: 36px; height: 36px; object-fit: cover; }
+.nc-personal > div { flex: 1; overflow-wrap: anywhere; }
+.nc-file { display: grid; justify-items: start; gap: 6px; }
+.nc-file input[hidden] { display: none; }
+.nc-dialog { width: min(52rem, calc(100vw - 2rem)); max-height: min(90dvh, 54rem); padding: clamp(17px, 3vw, 27px); }
+.nc-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(11rem, .43fr); align-items: start; gap: clamp(16px, 3vw, 27px); min-width: 0; }
+.nc-proof { display: grid; place-items: center; min-width: 0; min-height: 12rem; margin: 0; padding: clamp(10px, 2vw, 20px); background: var(--rail); border-radius: 8px; }
+.nc-proof > img { display: block; width: auto; max-width: 100%; max-height: 61dvh; height: auto; box-shadow: 0 2px 7px rgb(32 40 31 / .15); }
+.nc-controls, .nc-options, .nc-actions { display: grid; align-content: start; justify-items: start; gap: 12px; min-width: 0; }
+.nc-controls { align-self: stretch; grid-template-rows: 1fr auto; }
+.nc-options h3 { margin: 0; font-size: .94rem; font-weight: 600; }
+.nc-pagination { display: flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
+.nc-pagination button { min-width: 38px; }
+.nc-actions { display: flex; flex-wrap: wrap; gap: 3px; }
+@media (max-width: 640px) {
+  .nc-dialog { width: min(29rem, calc(100vw - 1rem)); padding: 15px; max-height: 92dvh; gap: 13px; }
+  .nc-body { grid-template-columns: minmax(0, 1fr); gap: 15px; }
+  .nc-proof > img { max-height: 45dvh; }
+  .nc-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+  .nc-options { width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 7px 10px; }
+  .nc-options h3 { flex-basis: 100%; }
+  .nc-options .nc-mini { width: 32px; height: 32px; }
+}
+@media (prefers-reduced-motion: reduce) { .nc-dialog { animation: none; } }

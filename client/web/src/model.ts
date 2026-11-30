@@ -7,8 +7,12 @@ export type Material = typeof materials[number];
 export type ReadingState = "allStates" | "unread" | "inProgress" | "halfway" | "finished";
 export const readingStates: ReadingState[] = ["allStates", "inProgress", "halfway", "unread", "finished"];
 
+export function lastReadAt(book: Book, lastOpened = 0): number {
+  return Math.max(book.last_read_at || 0, lastOpened);
+}
+
 export function matchesReadingState(book: Book, state: ReadingState, lastOpened?: number): boolean {
-  const started = book.percent > 0 || !!lastOpened;
+  const started = book.percent > 0 || lastReadAt(book, lastOpened) > 0;
   switch (state) {
     case "unread": return !started;
     case "inProgress": return started && book.percent < 100;
@@ -59,11 +63,15 @@ export function bridgeUrl(origin: string, path: string): string {
 
 export function sortedBooks(books: Book[], query: string, order: Sort, recent: Record<string, number>, locale: string): Book[] {
   const q = query.trim().toLocaleLowerCase();
-  return books.filter(b => [b.title, b.authors, b.format].some(s => s.toLocaleLowerCase().includes(q))).sort((a, b) => {
+  const filtered = q ? books.filter(b => [b.title, b.authors, b.format].some(s => s.toLocaleLowerCase().includes(q))) : books.slice();
+  return filtered.sort((a, b) => {
     if (order === "title") return a.title.localeCompare(b.title, locale) || a.id.localeCompare(b.id);
     if (order === "progress" && a.percent !== b.percent) return b.percent - a.percent;
-    if (order === "recent" && recent[a.id] !== recent[b.id]) return (recent[b.id] || 0) - (recent[a.id] || 0);
-    return b.added_at - a.added_at || a.title.localeCompare(b.title, locale);
+    if (order === "recent") {
+      const difference = lastReadAt(b, recent[b.id]) - lastReadAt(a, recent[a.id]);
+      if (difference) return difference;
+    }
+    return b.added_at - a.added_at || a.title.localeCompare(b.title, locale) || a.id.localeCompare(b.id);
   });
 }
 export function readerPath(id: string, language: string, locator?: Locator): string {

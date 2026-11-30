@@ -76,6 +76,25 @@ fn png(image: &DynamicImage) -> Result<Vec<u8>> {
     Ok(bytes.into_inner())
 }
 
+/// Encodes an orientation-correct shelf thumbnail with a maximum edge of 320 pixels.
+///
+/// # Errors
+/// Returns an error if the image cannot be read or decoded within the import limits.
+pub fn shelf_thumbnail(source: &Path) -> Result<Vec<u8>> {
+    const EDGE: u32 = 320;
+    let image = decode(&read_limited(source, MAX_ENTRY)?)?;
+    let image = if image.width().max(image.height()) > EDGE {
+        image.thumbnail(EDGE, EDGE)
+    } else {
+        image
+    };
+    let mut output = Cursor::new(Vec::new());
+    image
+        .write_to(&mut output, ImageFormat::WebP)
+        .map_err(invalid)?;
+    Ok(output.into_inner())
+}
+
 fn cover(bytes: &[u8], output: &Path, book: &mut Publication) -> Result<()> {
     let image = decode(bytes)?;
     write_asset(&output.join("cover.png"), &png(&image.thumbnail(384, 512))?)?;

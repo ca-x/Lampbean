@@ -26,10 +26,33 @@ export async function offlineBookFonts(context, page, origin, tmp) {
   await cdp.send('Network.clearBrowserCache');
   await cdp.send('DOM.enable');
   await cdp.send('CSS.enable');
+  async function paintedFaces(selector) {
+    await page.locator(selector).first().evaluate(async node=>{node.getBoundingClientRect();await document.fonts.ready;});
+    const {root}=await cdp.send('DOM.getDocument');
+    const {nodeId}=await cdp.send('DOM.querySelector',{nodeId:root.nodeId,selector});
+    const {fonts}=await cdp.send('CSS.getPlatformFontsForNode',{nodeId});
+    return fonts.filter(font=>font.glyphCount>0).map(font=>font.postScriptName).sort();
+  }
   await context.setOffline(true);
   try {
+    const prose=page.locator('#article p').first();
+    const ligatures=()=>prose.evaluate(node=>getComputedStyle(node).fontVariantLigatures);
+    assert.match(await ligatures(),/common-ligatures/);
+    const faces=await paintedFaces('#article p');
+    assert.equal(faces.length,2);
+    assert.ok(faces.every(name=>name.startsWith('SourceSerif4')), 'The reading face applies to regular text and inline emphasis.');
     await page.locator('#settings').click();
+    await page.getByLabel('Typeface',{exact:true}).selectOption('wenkai');
+    const chinese='#article p[lang="zh-CN"]';
+    assert.deepEqual(await paintedFaces(chinese),['LXGWWenKai-Regular']);
+    assert.equal(await page.locator(chinese).evaluate(node=>getComputedStyle(node).lineBreak),'strict');
     await page.getByText('Detailed settings',{exact:true}).click();
+    const tracking=page.getByRole('slider',{name:/Letter spacing/});
+    await tracking.focus();
+    await page.keyboard.press('ArrowRight');
+    assert.notEqual(await prose.evaluate(node=>getComputedStyle(node).letterSpacing),'normal');
+    await page.keyboard.press('Home');
+    assert.match(await ligatures(),/common-ligatures/);
     await page.getByLabel('Use book fonts',{exact:true}).selectOption('on');
     await page.locator('#dismiss').click();
     await page.reload();
@@ -37,13 +60,7 @@ export async function offlineBookFonts(context, page, origin, tmp) {
     if(await page.locator('body').evaluate(node=>node.classList.contains('immersive')))await page.keyboard.press('Escape');
     await page.locator('#next').click();
     await page.getByRole('heading',{name:'Shore'}).waitFor();
-    const paragraph=page.locator('#article p').first();
-    await paragraph.evaluate(async node=>{node.getBoundingClientRect();await document.fonts.ready;});
-    const {root}=await cdp.send('DOM.getDocument');
-    const {nodeId}=await cdp.send('DOM.querySelector',{nodeId:root.nodeId,selector:'#article p'});
-    const {fonts}=await cdp.send('CSS.getPlatformFontsForNode',{nodeId});
-    const painted=fonts.filter(font=>font.isCustomFont&&font.glyphCount>0).map(font=>font.postScriptName).sort();
-    assert.deepEqual(painted,['HelixMono-Italic','HelixMono-Regular']);
+    assert.deepEqual(await paintedFaces('#article p'),['HelixMono-Italic','HelixMono-Regular']);
   } finally {
     await context.setOffline(false);
     await cdp.detach();

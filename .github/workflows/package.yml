@@ -112,6 +112,7 @@ jobs:
           export CHROME_BIN
           node web/tests/browser.mjs target/debug
           node web/tests/reader-interactions.mjs target/debug/rd-local
+          node web/tests/offline-cache.mjs target/debug/rd-server
       - if: runner.os != 'Linux'
         run: cargo test --locked --workspace
       - run: python scripts/package.py binary --prepared --rust-target ${{ matrix.target }}

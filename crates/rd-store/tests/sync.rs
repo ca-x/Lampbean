@@ -142,6 +142,7 @@ async fn three_way_merge_preserves_disjoint_fields_and_delete_edit_conflicts() {
         .unwrap();
     let path = format!("/docs/{}/annotations", doc.id);
     let original = api.post(&path, &token, note("n", "Old")).await;
+    assert_eq!(original["style"], "highlight");
     let base = original["seq"].as_i64().unwrap();
     let item = format!("{path}/n");
     api.call("PATCH", &item, &token, json!({"color":"red","seq":base}))
@@ -150,6 +151,7 @@ async fn three_way_merge_preserves_disjoint_fields_and_delete_edit_conflicts() {
     // Full offline records include stale, unchanged color/quote/locators.
     let mut edit = original.clone();
     edit["note"] = json!("New text");
+    edit["style"] = json!("wavy");
     let merged = api
         .post(
             "/sync/push",
@@ -161,6 +163,7 @@ async fn three_way_merge_preserves_disjoint_fields_and_delete_edit_conflicts() {
     let live = api.get(&item, &token).await;
     assert_eq!(live["color"], "red");
     assert_eq!(live["note"], "New text");
+    assert_eq!(live["style"], "wavy");
     let mut del = mutation(&doc.id, "n", "del", base, Value::Null);
     del["op"] = json!("delete");
     api.post("/sync/push", &token, batch("phone", vec![del.clone()]))
@@ -223,6 +226,13 @@ async fn device_hlc_and_cumulative_sessions_converge_without_duplicate_time() {
         )
         .await;
     assert_eq!(older["results"][0]["seq"], first["results"][0]["seq"]);
+    let mut delayed = p("tablet-delayed", 150, 50.);
+    delayed["id"] = json!("tablet");
+    api.post("/sync/push", &token, batch("tablet", vec![delayed]))
+        .await;
+    let shelf = api.get("/docs", &token).await;
+    assert_eq!(shelf[0]["last_read_at"], 200);
+    assert_eq!(shelf[0]["percent"], 80.);
     assert_eq!(
         api.get(&format!("/docs/{id}/progress"), &token).await["percent"],
         80.
@@ -251,6 +261,9 @@ async fn device_hlc_and_cumulative_sessions_converge_without_duplicate_time() {
     update["data"]["days"]["2024-01-01"] = json!(20);
     api.post("/sync/push", &token, batch("phone", vec![update.clone()]))
         .await;
+    let book = api.get(&format!("/docs/{id}"), &token).await;
+    assert_eq!(book["last_read_at"], 1_704_067_220_000_i64);
+    assert_eq!(book["percent"], 80.);
     assert_eq!(
         api.get("/stats/books", &token).await,
         json!([{"doc_id":id,"title":"Reading","seconds":30}])
@@ -268,4 +281,8 @@ async fn device_hlc_and_cumulative_sessions_converge_without_duplicate_time() {
     let live = api.post("/sessions/heartbeat", &token, pulse.clone()).await;
     let next = api.post("/sessions/heartbeat", &token, pulse).await;
     assert_eq!(live["id"], next["id"]); // A repeat updates the same live session.
+    assert_eq!(
+        api.get("/docs", &token).await[0]["last_read_at"],
+        next["last_at"].as_i64().unwrap() * 1000
+    );
 }

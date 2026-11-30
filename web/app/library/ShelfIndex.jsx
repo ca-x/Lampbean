@@ -1,27 +1,15 @@
-import React, { useCallback, useRef } from 'react';
-import { useDroppable } from '@dnd-kit/core';
+import React, { useMemo } from 'react';
 import { Button } from '@cloudflare/kumo/components/button';
 import { DropdownMenu } from '@cloudflare/kumo/components/dropdown';
-import { useDrop } from 'react-aria-components/useDrop';
 import { ArrowBendUpLeftIcon, BooksIcon, CaretRightIcon, CheckIcon, DotsThreeIcon, FolderIcon, FoldersIcon, PlusIcon, TagIcon, TrashIcon } from '@phosphor-icons/react';
-import { folderTrail, maxSelection, shelfBookType } from './catalog.js';
+import { folderTrail, maxSelection } from './catalog.js';
+import useShelfDrop from './useShelfDrop.js';
+import { FolderPreview } from './BookDisplay.jsx';
 
 function Destination({ target, placement, onClick, children, label, active }) {
-  const ref = useRef(null);
-  const { setNodeRef, isOver } = useDroppable({ id:target.kind + ':' + target.id, data:{target}, disabled:placement.locked });
-  const attach = useCallback(node => { ref.current = node; setNodeRef(node); }, [setNodeRef]);
-  const operation = target.kind === 'folder' ? 'move' : 'copy';
-  const { dropProps, isDropTarget } = useDrop({
-    ref, isDisabled:placement.locked,
-    getDropOperation:types => types.has(shelfBookType) && placement.carried.current.length ? operation : 'cancel',
-    onDrop:event => {
-      if (event.dropOperation !== 'cancel' && event.items.some(item => item.kind === 'text' && item.types.has(shelfBookType))) {
-        placement.place(target, placement.carried.current);
-      }
-    },
-  });
+  const {attach, dropProps, over} = useShelfDrop(target, placement);
   return <Button {...dropProps} ref={attach} variant="ghost" className="lb-index-item"
-    data-kind={target.kind} data-drop-target={isDropTarget || isOver || undefined} aria-pressed={active} aria-label={label} title={label}
+    data-kind={target.kind} data-drop-target={over || undefined} aria-pressed={active} aria-label={label} title={label}
     onClick={onClick || (() => placement.place(target, placement.selected))}>
     {children}
   </Button>;
@@ -30,10 +18,34 @@ function Destination({ target, placement, onClick, children, label, active }) {
 const folderTarget = (id, name) => ({kind:'folder', id, name});
 const categoryTarget = category => ({kind:'category', id:category.id, name:category.name});
 
+export function FolderExit({ folder, folders, t, placement, choosing, chooseFolder }) {
+  const parent = folders.find(f => f.id === folder.parent_id);
+  const id = parent?.id || 'root', name = parent?.name || t('书架根目录', 'Shelf root');
+  const target = {kind:'parent', id, name};
+  const { attach, dropProps, over } = useShelfDrop(target, placement);
+  const label = t('移出到上一级', 'Move up one level') + ' · ' + name;
+  return <Button {...dropProps} ref={attach} variant="ghost" className="lb-exit-folder" data-drop-target={over || undefined}
+    aria-label={choosing ? label : t('返回上一级', 'Go to parent folder') + ' · ' + name}
+    onClick={() => choosing && placement.selected.length ? placement.place(target, placement.selected) : chooseFolder(id)}>
+    <ArrowBendUpLeftIcon size={19}/><span>{name}</span>
+    <small>{t('拖到这里移出文件夹', 'Drop here to move out')}</small>
+  </Button>;
+}
+
 export function ShelfIndex({ t, folders, categories, folder, category, chooseFolder, chooseCategory, total, create, placement }) {
   const trail = folderTrail(folders, folder);
   const children = folders.filter(f => (f.parent_id || 'root') === (trail.at(-1)?.id || 'root'));
   const root = t('书架根目录', 'Shelf root');
+  const miniatures = useMemo(() => {
+    const groups = new Map();
+    for (const book of placement.byId.values()) {
+      if (!book.folder_id) continue;
+      const covers = groups.get(book.folder_id);
+      if (!covers) groups.set(book.folder_id, [book]);
+      else if (covers.length < 3) covers.push(book);
+    }
+    return groups;
+  }, [placement.byId]);
   return <div className="lb-shelf-index">
     <nav className="lb-index-row lb-category-index" aria-label={t('按分类浏览', 'Browse by category')}>
       <span className="lb-index-label"><TagIcon size={17}/>{t('分类', 'Categories')}</span>
@@ -65,7 +77,8 @@ export function ShelfIndex({ t, folders, categories, folder, category, chooseFol
         <span className="lb-index-label"><FoldersIcon size={17}/>{t('文件夹', 'Folders')}</span>
         <div className="lb-index-scroll">{children.map(f => <Destination key={f.id} target={folderTarget(f.id,f.name)} placement={placement}
           onClick={() => chooseFolder(f.id)} label={f.name}>
-          <FolderIcon size={17} weight="duotone"/><span className="lb-index-name">{f.name}</span>
+          {miniatures.has(f.id) ? <FolderPreview books={miniatures.get(f.id)}/> : <FolderIcon size={17} weight="duotone"/>}
+          <span className="lb-index-name">{f.name}</span>
         </Destination>)}</div>
       </div>}
     </nav>}
@@ -76,7 +89,7 @@ function NewTarget({ label, onClick }) {
   return <Button variant="ghost" className="lb-new-index" onClick={onClick} icon={<PlusIcon size={15}/>}>{label}</Button>;
 }
 
-export function Organizer({ t, folderOptions, categories, currentFolder, placement, manage, create, selectAll, allSelected, remove, feedback }) {
+export function Organizer({ t, folderOptions, categories, currentFolder, placement, manage, create, groupSelected, selectAll, allSelected, remove, feedback }) {
   const parent = currentFolder?.parent_id || 'root';
   // Place the parent first, even when a large shelf has many intervening folders.
   const destinations = currentFolder ? [...folderOptions].sort((a, b) => Number(b.value === parent) - Number(a.value === parent)) : folderOptions;
@@ -91,6 +104,7 @@ export function Organizer({ t, folderOptions, categories, currentFolder, placeme
         <DropdownMenu>
           <DropdownMenu.Trigger render={<Button variant="ghost" shape="square" aria-label={t('更多整理操作', 'More organizing actions')} icon={<DotsThreeIcon size={22} weight="bold"/>}/>}/>
           <DropdownMenu.Content align="end" className="lb-shelf-menu">
+            <DropdownMenu.Item disabled={count < 2 || count > maxSelection || placement.locked} onClick={groupSelected}><FolderIcon size={17}/>{t('用所选书籍新建文件夹', 'New folder from selection')}</DropdownMenu.Item>
             <DropdownMenu.Item onClick={manage}><FoldersIcon size={17}/>{t('管理文件夹与分类', 'Manage folders and categories')}</DropdownMenu.Item>
             <DropdownMenu.Item disabled={!count || count > maxSelection || placement.locked} onClick={remove}><TrashIcon size={17}/>{t('移除所选书籍', 'Remove selected books')}</DropdownMenu.Item>
           </DropdownMenu.Content>

@@ -12,7 +12,7 @@ export default defineConfig({
     cssCodeSplit: false,
     rollupOptions: {
       input: {
-        library: 'app/LibraryApp.jsx',
+        library: 'app/startup.js',
         'reader-controls': 'app/entries/reader-controls.jsx',
         'utility-controls': 'app/entries/utility-controls.jsx',
       },

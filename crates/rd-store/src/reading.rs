@@ -118,6 +118,7 @@ pub(super) async fn put_progress(
     let stamp = Stamp::next(&tx, &user.id, &input.device_id).await?;
     let (progress, _) = save_progress(&tx, &user.id, &book, input, &stamp).await?;
     tx.commit().await?;
+    store.notify(&user.id, "reading.progress", json!({"id":doc}));
     Ok(Json(progress))
 }
 

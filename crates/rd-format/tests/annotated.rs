@@ -59,6 +59,8 @@ fn marks() -> Vec<PdfMark> {
         .map(|page| PdfMark {
             page,
             rect: [0.125, 0.25, 0.625, 0.75],
+            lines: Vec::new(),
+            style: Default::default(),
             color: [1., 1., 0.],
             quote: "原文 – café".into(),
             note: "阅读笔记 🖋".into(),

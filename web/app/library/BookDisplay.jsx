@@ -1,26 +1,37 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '@cloudflare/kumo/components/button';
 import { useDraggable } from '@dnd-kit/core';
 import { useDrag } from 'react-aria-components/useDrag';
+import { defaultRangeExtractor, useWindowVirtualizer } from '@tanstack/react-virtual';
 import { CaretRightIcon, CheckIcon, DotsThreeIcon } from '@phosphor-icons/react';
-import { columns, readerPath } from '../../../client/web/src/model.ts';
+import { columns, lastReadAt, readerPath } from '../../../client/web/src/model.ts';
 import oak from '../../../client/web/assets/shelf-oak.png';
 import walnut from '../../../client/web/assets/shelf-walnut.png';
 import metal from '../../../client/web/assets/shelf-metal.png';
 import glass from '../../../client/web/assets/shelf-glass.png';
 import enamel from '../../../client/web/assets/shelf-enamel.png';
 import { maxSelection, shelfBookType } from './catalog.js';
+import useShelfDrop from './useShelfDrop.js';
 
 export const finishes = { oak, walnut, metal, glass, enamel };
 
 export function BookCover({ book }) {
-  const [missing, setMissing] = useState(false);
+  const [image, setImage] = useState(null);
   const path = '/api/v1/docs/' + encodeURIComponent(book.id) + '/cover';
+  const status = image?.path === path ? image.status : 'loading';
   return <span className="lb-book-cover">
-    {book.cover_url && !missing
-      ? <img src={path} alt="" loading="lazy" draggable="false" onError={() => setMissing(true)} />
-      : <span className="lb-cover-fallback"><small>{book.format.toUpperCase()}</small><strong>{book.title}</strong><span>{book.authors}</span></span>}
+    {(!book.cover_url || status !== 'ready') && <span className="lb-cover-fallback">
+      <small>{book.format.toUpperCase()}</small><strong>{book.title}</strong><span>{book.authors}</span>
+    </span>}
+    {book.cover_url && status !== 'error' && <img src={path} alt="" width="174" height="245" loading="lazy" decoding="async" draggable="false"
+      onLoad={() => setImage({path,status:'ready'})} onError={() => setImage({path,status:'error'})}/>}
   </span>;
+}
+
+export function FolderPreview({ books }) {
+  return <span className="lb-folder-preview" aria-hidden="true"><span className="lb-folder-miniatures">
+    {books.slice(0, 3).map(book => <BookCover key={book.id} book={book}/>)}
+  </span></span>;
 }
 
 function BookAction({ book, lang, t, choosing, selected, selection, toggle, hold, remember, placement, children }) {
@@ -40,6 +51,8 @@ function BookAction({ book, lang, t, choosing, selected, selection, toggle, hold
     onDragStart:() => { cancel(); placement.carried.current = ids; },
     onDragEnd:() => { placement.carried.current = []; },
   });
+  const target = { kind:'book', id:book.id, name:book.title, book };
+  const {attach, dropProps, over} = useShelfDrop(target, placement, touch.setNodeRef);
   function onPointerDown(event) {
     cancel();
     held.current = false;
@@ -62,10 +75,10 @@ function BookAction({ book, lang, t, choosing, selected, selection, toggle, hold
   };
   const label = choosing ? t('选择', 'Select') : t('阅读', 'Read');
   // Keep the same DOM element through a long press so a synthesized click cannot open the book.
-  return <a ref={touch.setNodeRef} className="lb-book-action" href={choosing ? undefined : readerPath(book.id, lang)}
+  return <a ref={attach} className="lb-book-action" href={choosing ? undefined : readerPath(book.id, lang)}
     role={choosing ? 'button' : undefined} tabIndex={0} aria-pressed={choosing ? selected : undefined}
     aria-label={label + ' · ' + book.title} data-selected={selected} data-dragging={touch.isDragging || (isDragging && placement.carried.current.length > 0) || undefined}
-    {...dragProps} {...pointerEvents} {...touch.listeners}
+    {...dropProps} {...dragProps} {...pointerEvents} {...touch.listeners} data-group-target={over || undefined}
     onKeyDown={event => {
       if (choosing && event.key === ' ') { event.preventDefault(); toggle(book.id); }
     }}
@@ -76,6 +89,8 @@ function BookAction({ book, lang, t, choosing, selected, selection, toggle, hold
     }}>
     {children}
     {choosing && <span className="lb-book-check" aria-hidden="true">{selected && <CheckIcon weight="bold"/>}</span>}
+    {over && <span className="lb-group-hover"><FolderPreview books={[book, ...placement.carried.current.slice(0,2).map(id => placement.byId.get(id)).filter(Boolean)]}/>
+      <span>{t('新建文件夹', 'New folder')}</span></span>}
   </a>;
 }
 
@@ -90,37 +105,61 @@ export function progressLabel(book, opened, t) {
     const percentage = Math.min(99, Math.max(1, Math.round(book.percent)));
     return t('在读 ' + percentage + '%', percentage + '% read');
   }
-  return opened ? t('刚开始', 'Just started') : '';
+  return lastReadAt(book, opened) ? t('刚开始', 'Just started') : '';
 }
 
 export default function BookDisplay({ books, layout, material, recent, onDetails, selection, ...actions }) {
-  const shelf = useRef(null), [count, setCount] = useState(3);
+  const shelf = useRef(null), pinnedRow = useRef(-1);
+  const [size, setSize] = useState({ columns:3, width:0, top:0 });
   useLayoutEffect(() => {
     const el = shelf.current;
     if (!el) return;
     const measure = () => {
       const shortTouch = matchMedia('(max-height: 540px) and (orientation: landscape) and (pointer: coarse)').matches;
-      setCount(columns(el.clientWidth, shortTouch || window.innerWidth < 650));
+      const width = el.clientWidth, top = Math.round(el.getBoundingClientRect().top + window.scrollY);
+      const count = columns(width, shortTouch || window.innerWidth < 650);
+      setSize(old => old.width === width && old.top === top && old.columns === count ? old : { columns:count, width, top });
     };
     measure();
     const resize = new ResizeObserver(measure);
     resize.observe(el);
+    resize.observe(el.parentElement);
     return () => resize.disconnect();
   }, []);
   const { t, choosing, toggle } = actions;
+  const list = layout === 'list', perRow = list ? 1 : size.columns;
+  const rowCount = Math.ceil(books.length / perRow), windowed = books.length > 80;
+  const rowKey = useCallback(index => layout + '-' + perRow + '-' + books[index * perRow].id, [layout, perRow, books]);
+  // Keep a keyboard focus or drag source mounted when the window scrolls away from it.
+  const rangeExtractor = useCallback(range => {
+    const rows = defaultRangeExtractor(range), pin = pinnedRow.current;
+    if (pin >= 0 && pin < range.count && !rows.includes(pin)) {
+      if (pin < rows[0]) rows.unshift(pin);
+      else rows.push(pin);
+    }
+    return rows;
+  }, []);
+  const virtualizer = useWindowVirtualizer({
+    enabled:windowed, count:rowCount, getItemKey:rowKey, scrollMargin:size.top, overscan:3, rangeExtractor,
+    estimateSize:() => list ? 86 : Math.min(174, size.width / perRow) / .71 + (size.width < 650 ? 92 : 132),
+  });
+  function pinRow(event) {
+    const row = event.target.closest('[data-index]');
+    if (row) pinnedRow.current = Number(row.dataset.index);
+  }
   function bookAction(book, children) {
     return <BookAction key={book.id} book={book} selected={selection.includes(book.id)} selection={selection} {...actions}>{children}</BookAction>;
   }
-  let rows = [];
-  for (let i = 0; i < books.length; i += count) rows.push(books.slice(i, i + count));
-  return <div ref={shelf} className="lb-bookcase" data-finish={material}
-    style={{ '--shelf-columns':count, '--board-image':'url("' + finishes[material] + '")' }}>
-    {layout === 'list' ? <ul className="lb-book-list">{books.map(book => <li key={book.id}>
+  function renderRow(index, props) {
+    const start = index * perRow, book = books[start];
+    if (list) return <li key={rowKey(index)} {...props} aria-setsize={books.length} aria-posinset={index + 1}>
       {bookAction(book, <><BookCover book={book}/><span className="lb-book-caption">
         <strong>{book.title}</strong><span>{book.authors || t('作者未知', 'Unknown author')}</span></span></>)}
       <span className="lb-list-progress">{progressLabel(book, recent[book.id], t) || book.format.toUpperCase()}</span>
       {!choosing && <BookInfoButton book={book} t={t} onDetails={onDetails}/>}
-    </li>)}</ul> : rows.map(row => <div className="lb-shelf-row" key={row[0].id}>
+    </li>;
+    const row = books.slice(start, start + perRow);
+    return <div className="lb-shelf-row" key={rowKey(index)} {...props}>
       <div className="lb-shelf-plank">
         <div className="lb-shelf-covers">{row.map(book => {
           const progress = progressLabel(book, recent[book.id], t);
@@ -135,6 +174,17 @@ export default function BookDisplay({ books, layout, material, recent, onDetails
           <span className="lb-author-line"><span>{book.authors || t('作者未知', 'Unknown author')}</span>{!choosing && <CaretRightIcon aria-hidden="true" size={13}/>}</span>
         </span>
       </Button>)}</div>
-    </div>)}
+    </div>;
+  }
+  const Container = list ? 'ul' : 'div';
+  return <div ref={shelf} className="lb-bookcase" data-finish={material}
+    style={{ '--shelf-columns':size.columns, '--board-image':'url("' + finishes[material] + '")' }}>
+    <Container className={list ? 'lb-book-list' : 'lb-grid-rows'} data-windowed={windowed || undefined}
+      style={windowed ? {height:virtualizer.getTotalSize()} : undefined}
+      onFocusCapture={windowed ? pinRow : undefined} onPointerDownCapture={windowed ? pinRow : undefined}>
+      {windowed ? virtualizer.getVirtualItems().map(row => renderRow(row.index, {
+        ref:virtualizer.measureElement, 'data-index':row.index, style:{transform:'translateY(' + (row.start - size.top) + 'px)'},
+      })) : Array.from({length:rowCount}, (_, index) => renderRow(index))}
+    </Container>
   </div>;
 }

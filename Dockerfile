@@ -7,6 +7,7 @@ RUN python3 scripts/install-nsh.py /opt/reader-tools && nsh component add web
 COPY scripts/package.py scripts/package.py
 COPY client/web/ client/web/
 COPY web/ web/
+COPY logo.png ./
 RUN python3 scripts/package.py web
 
 FROM docker.io/library/rust:1.100.0-trixie@sha256:e84068000361bf3d4a5ba2b7647f62893528b1eb9f847d7a23b493f5ce8ea254 AS build
@@ -14,7 +15,6 @@ WORKDIR /build
 COPY Cargo.toml Cargo.lock logo.png ./
 COPY crates/ crates/
 COPY web/openapi.json web/openapi.json
-COPY web/samples/ web/samples/
 COPY --from=web /build/web/assets/ web/assets/
 COPY --from=web /build/client/dist-web/ client/dist-web/
 RUN cargo build --release --locked -p rd-api --bin rd-server

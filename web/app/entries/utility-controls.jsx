@@ -1,12 +1,13 @@
+import {uploadBook} from '../bookUpload.js';
 import React, {useRef, useState} from 'react';
 import {FilesIcon} from '@phosphor-icons/react/Files';
 import {FolderOpenIcon} from '@phosphor-icons/react/FolderOpen';
 import {Action, mount} from '../standalone.jsx';
 import transferIcon from '../../../client/web/assets/transfer.png';
 
-function DropArea({t, title, upload, directories = false, samples}) {
+function DropArea({t, title, upload, directories = false}) {
   const input = useRef(null), folder = useRef(null), dragDepth = useRef(0);
-  const [busy, setBusy] = useState(false), [dragging, setDragging] = useState(false);
+  const [dragging, setDragging] = useState(false);
   function picked(event) {
     const files = Array.from(event.target.files);
     event.target.value = '';
@@ -29,11 +30,6 @@ function DropArea({t, title, upload, directories = false, samples}) {
     const files = Array.from(event.dataTransfer.files);
     if (files.length) upload(files);
   }
-  async function addSamples() {
-    setBusy(true);
-    try { await samples(); }
-    finally { setBusy(false); }
-  }
   return <div className="utility-intake">
     <div id="drop" className={'drop' + (dragging ? ' drag' : '')} onDragEnter={enter} onDragLeave={leave}
       onDragOver={event => {event.preventDefault(); event.dataTransfer.dropEffect = 'copy';}} onDrop={drop}>
@@ -46,7 +42,6 @@ function DropArea({t, title, upload, directories = false, samples}) {
       <input id="files" ref={input} type="file" multiple hidden onChange={picked}/>
       {directories && <input ref={folder} type="file" webkitdirectory="" multiple hidden onChange={picked}/>}
     </div>
-    {samples && <Action id="samples" className="utility-samples" disabled={busy} aria-busy={busy} onClick={addSamples}>{t('samples')}</Action>}
   </div>;
 }
 
@@ -82,6 +77,7 @@ window.addEventListener('storage', event => { if (event.key === 'lampbean.appear
 const page = location.pathname === '/import' ? 'import' : 'transfer';
 import(/* @vite-ignore */ new URL('/assets/' + page + '.js', location.origin).href)
   .then(module => module.startUtility({
+    uploadBook,
     dropArea: (target, props) => mount(target, <DropArea {...props}/>).unmount,
     form: (target, props) => mount(target, <UtilityForm {...props}/>).unmount,
   }));

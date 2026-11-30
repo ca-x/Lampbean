@@ -1,19 +1,35 @@
-import React, { useMemo, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Button, Tree, TreeItem, TreeItemContent } from 'react-aria-components';
 import { BookOpenIcon } from '@phosphor-icons/react/BookOpen';
-import { BookmarkSimpleIcon } from '@phosphor-icons/react/BookmarkSimple';
 import { CaretRightIcon } from '@phosphor-icons/react/CaretRight';
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/MagnifyingGlass';
 import { mount } from '../standalone.jsx';
 
+const pageSize = 64;
+
 function Contents({ book, entries, current, locationLabel, t, choose }) {
   const [query, setQuery] = useState('');
   const [coverFailed, setCoverFailed] = useState(false);
+  const [page, setPage] = useState(() => Math.floor(Math.max(0, entries.indexOf(current)) / pageSize));
+  const scroll = useRef(null), jumpFocus = useRef(null);
   const term = query.trim().toLocaleLowerCase();
+  const matches = useMemo(() => entries.map((entry, key) => ({ entry, key })).filter(({ entry }) =>
+    !term || entry.title.toLocaleLowerCase().includes(term) || String(entry.index + 1) === term
+  ), [entries, term]);
+  const offset = page * pageSize;
   const { tree, expanded } = useMemo(() => {
     const tree = [], parents = [], expanded = new Set();
-    for (const [key, entry] of entries.entries()) {
-      if (term && !entry.title.toLocaleLowerCase().includes(term) && String(entry.index + 1) !== term) continue;
+    const visible = matches.slice(offset, offset + pageSize);
+    // Keep the hierarchy of a chapter whose parent is on the preceding page.
+    if (!term && offset && visible.length) {
+      let depth = visible[0].entry.level;
+      for (let key = visible[0].key - 1; key >= 0 && depth > 1; key--) {
+        if (entries[key].level >= depth) continue;
+        visible.unshift({ entry: entries[key], key });
+        depth = entries[key].level;
+      }
+    }
+    for (const { entry, key } of visible) {
       const node = { entry, key, children: [] };
       while (parents.length && parents.at(-1).entry.level >= entry.level) parents.pop();
       const parent = parents.at(-1);
@@ -26,20 +42,44 @@ function Contents({ book, entries, current, locationLabel, t, choose }) {
       if (!term) parents.push(node);
     }
     return { tree, expanded };
-  }, [entries, term]);
+  }, [entries, term, matches, offset]);
+
+  useLayoutEffect(() => {
+    if (scroll.current) scroll.current.scrollTop = 0;
+  }, [page, term]);
+
+  const lastPage = Math.max(0, Math.ceil(matches.length / pageSize) - 1);
+  function jump(event) {
+    if (event.key !== 'Home' && event.key !== 'End') return;
+    const end = event.key === 'End';
+    if (page === (end ? lastPage : 0)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    jumpFocus.current = (end ? matches.at(-1) : matches[0]).key;
+    setPage(end ? lastPage : 0);
+  }
 
   function rows(nodes) {
+    const hasBranches = nodes.some(node => node.children.length > 0);
     return nodes.map(({ entry, key, children }) =>
       <TreeItem key={key} id={key} textValue={entry.title} className="toc-row"
-        ref={row => { if (row && entry === current) row.setAttribute('aria-current', 'location'); }}
+        ref={row => {
+          if (!row) return;
+          if (entry === current) row.setAttribute('aria-current', 'location');
+          // The collection mounts its rows after the containing tree changes pages.
+          if (jumpFocus.current === key) {
+            jumpFocus.current = null;
+            row.focus();
+          }
+        }}
         data-current={entry === current || undefined} onAction={() => choose(entry)}>
         <TreeItemContent>{({ level, isExpanded, hasChildItems }) =>
-          <div className="toc-entry" style={{ '--depth': Math.min(level - 1, 5) }} data-has-children={hasChildItems || undefined}>
+          <div className="toc-entry" style={{ '--depth': Math.min(level - 1, 5) }} data-branch-indent={hasBranches && !hasChildItems || undefined}>
             {hasChildItems && <Button slot="chevron" className="toc-disclosure" data-open={isExpanded || undefined} aria-label={t(isExpanded ? 'collapse' : 'expand')}>
               <CaretRightIcon size={15} aria-hidden="true"/>
             </Button>}
             <span className="toc-title">{entry.title}</span>
-            {entry === current && <BookmarkSimpleIcon className="toc-ribbon" weight="fill" size={16} aria-label={t('toc-current')} role="img"/>}
+            {entry === current && <BookOpenIcon className="toc-ribbon" size={16} aria-hidden="true"/>}
             <span className="folio">{entry.index + 1}</span>
           </div>}
         </TreeItemContent>
@@ -55,12 +95,17 @@ function Contents({ book, entries, current, locationLabel, t, choose }) {
     </div>
     {entries.length > 7 && <label className="toc-filter">
       <MagnifyingGlassIcon size={18} aria-hidden="true"/>
-      <input type="search" aria-label={t('toc-filter')} placeholder={t('toc-filter')} value={query} onChange={e => setQuery(e.target.value)}/>
+      <input type="search" aria-label={t('toc-filter')} placeholder={t('toc-filter')} value={query} onChange={e => { setQuery(e.target.value); setPage(0); }}/>
     </label>}
-    <div className="toc-scroll">
-      {tree.length ? <Tree key={term ? 'filtered' : 'all'} aria-label={t('contents')} className="toc-list" defaultExpandedKeys={expanded}>{rows(tree)}</Tree>
+    <div className="toc-scroll" ref={scroll} onKeyDownCapture={jump}>
+      {tree.length ? <Tree key={page + ':' + term} aria-label={t('contents')} className="toc-list" defaultExpandedKeys={expanded}>{rows(tree)}</Tree>
         : <p className="toc-empty" role="status">{t('toc-no-results')}</p>}
     </div>
+    {lastPage > 0 && <nav className="toc-pages" aria-label={t('contents')}>
+      <Button aria-label={t('previous')} isDisabled={!page} onPress={() => setPage(page - 1)}><CaretRightIcon className="toc-back" size={16}/></Button>
+      <span aria-live="polite">{offset + 1}–{Math.min(offset + pageSize, matches.length)} / {matches.length}</span>
+      <Button aria-label={t('next')} isDisabled={page === lastPage} onPress={() => setPage(page + 1)}><CaretRightIcon size={16}/></Button>
+    </nav>}
   </>;
 }
 

@@ -1,4 +1,7 @@
-use std::fmt;
+use std::{
+    fmt,
+    sync::atomic::{AtomicU64, Ordering},
+};
 
 use axum::{
     Json,
@@ -8,7 +11,7 @@ use axum::{
 use serde_json::json;
 
 /// An HTTP error with a stable machine-readable code.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct ApiError {
     pub status: StatusCode,
     pub code: &'static str,
@@ -58,8 +61,39 @@ impl fmt::Display for ApiError {
 }
 impl std::error::Error for ApiError {}
 
+static SQLITE_BUSY_TOTAL: AtomicU64 = AtomicU64::new(0);
+
+/// Number of SQLite BUSY results observed by this process, including extended BUSY codes.
+/// Waits that SQLite resolves internally before returning are not reported by the driver.
+pub fn sqlite_busy_total() -> u64 {
+    SQLITE_BUSY_TOTAL.load(Ordering::Relaxed)
+}
+
+pub(crate) fn sqlite_code(error: &sqlx::Error) -> Option<i32> {
+    error
+        .as_database_error()?
+        .code()?
+        .parse::<i32>()
+        .ok()
+        .map(|v| v & 0xff)
+}
+
+/// Record an SQLx failure handled outside the usual API error conversions, such as a retried operation.
+pub fn observe_sqlite_error(error: &sqlx::Error) {
+    if sqlite_code(error) == Some(5) {
+        SQLITE_BUSY_TOTAL.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
 impl From<sea_orm::DbErr> for ApiError {
     fn from(error: sea_orm::DbErr) -> Self {
+        use sea_orm::{DbErr, RuntimeErr};
+        if let DbErr::Conn(RuntimeErr::SqlxError(ref e))
+        | DbErr::Exec(RuntimeErr::SqlxError(ref e))
+        | DbErr::Query(RuntimeErr::SqlxError(ref e)) = error
+        {
+            observe_sqlite_error(e);
+        }
         if matches!(
             error.sql_err(),
             Some(sea_orm::SqlErr::UniqueConstraintViolation(_))
@@ -75,6 +109,7 @@ impl From<sea_orm::DbErr> for ApiError {
 
 impl From<sqlx::Error> for ApiError {
     fn from(value: sqlx::Error) -> Self {
+        observe_sqlite_error(&value);
         match value {
             sqlx::Error::RowNotFound => Self::missing(),
             sqlx::Error::Database(ref db) if db.is_unique_violation() => {

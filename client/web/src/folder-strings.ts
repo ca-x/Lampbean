@@ -15,6 +15,11 @@ const words = {
   unavailable: ["A book or folder is no longer here. Refresh the shelf and try again.", "书籍或文件夹的位置已变动，请刷新书架后重试。"],
   cycle: ["Choose a destination outside this folder.", "请选择此文件夹以外的位置。"],
   offline: ["Reconnect to organize folders.", "联网后即可整理文件夹。"],
+  groupTitle: ["Group in a new folder", "合并到新文件夹"], groupIn: ["Location: {value}", "新文件夹位置：{value}"],
+  anchor: ["Use the folder of", "使用这本书所在的位置"], keep: ["Keep folder", "保留文件夹"],
+  emptyTitle: ["Keep the empty folder?", "保留空文件夹？"], emptyHint: ["The last book has left “{value}”.", "“{value}”中的最后一本书已移出。"],
+  noLongerEmpty: ["“{value}” has new contents and was kept.", "“{value}”已有新内容，已保留。"],
+  moveUp: ["Move up to {value}", "移到上一级 · {value}"], dragHint: ["Drag onto another book to group them.", "拖到另一本书上即可合并。"],
   limit: ["Move up to 256 books at a time.", "每次最多可移动 256 本书。"]
 } as const;
 

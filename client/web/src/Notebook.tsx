@@ -81,6 +81,7 @@ export function Notebook() {
           <If when={n().tags.length}><Muted>{n().tags.map(tag=>"#"+tag).join("  ")}</Muted></If>
           <If when={n().conflict_of}><Muted>{tr("conflict")}</Muted></If>
           <Row><Action label={tr("original")} onPress={()=>s.openBook(n().doc_id,bookTitle(n().doc_id),n().locator_start)}/>
+            <Action id={"export-note-card-"+n().id} label={tr("exportNoteCard")} onPress={()=>s.openNoteCards(n().id)}/>
             <If when={editable(n())}><Action quiet label={tr("editNote")} onPress={()=>edit(n())}/></If></Row>
         </View>}
       </List>

@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use tokio::{runtime::Runtime, sync::OnceCell};
 
 mod qr;
+mod upload;
 
 #[native_module("lampbean-native")]
 fn native(registry: &mut Registry) {
@@ -59,14 +60,25 @@ impl LibraryHost {
         .map_err(|err| err.to_string())?
     }
     /// Imports an absolute path handed to Lampbean by the platform file-open event.
-    pub async fn import_file(path: String, origin: String, token: String) -> Result<(), String> {
+    pub async fn import_file(
+        path: String,
+        origin: String,
+        token: String,
+        #[args(phase, percent)] progress: Callback<(String, u32)>,
+    ) -> Result<(), String> {
         let rt = RUNTIME
             .get_or_init(Runtime::new)
             .as_ref()
             .map_err(ToString::to_string)?;
-        rt.spawn(upload_file(PathBuf::from(path), origin, token))
-            .await
+        let (updates, mut receiver) = tokio::sync::watch::channel(("checking", 0));
+        let task = rt.spawn(upload::file(PathBuf::from(path), origin, token, updates));
+        while receiver.changed().await.is_ok() {
+            let (phase, percent) = *receiver.borrow_and_update();
+            progress.post((phase.to_owned(), percent));
+        }
+        task.await
             .map_err(|e| e.to_string())?
+            .map_err(|e| format!("{e:#}"))
     }
 }
 
@@ -89,51 +101,4 @@ async fn exchange(server: &rd_api::LocalServer) -> Result<String, String> {
         .await
         .map_err(|err| err.to_string())?;
     Ok(json!({ "origin": origin, "token": login["token"], "user": login["user"] }).to_string())
-}
-
-async fn upload_file(path: PathBuf, origin: String, token: String) -> Result<(), String> {
-    let mut url = reqwest::Url::parse(&origin).map_err(|e| e.to_string())?;
-    if !matches!(url.scheme(), "http" | "https") || url.origin().ascii_serialization() != origin {
-        return Err("Invalid library origin".into());
-    }
-    if !path.is_absolute() {
-        return Err("Expected an absolute file path".into());
-    }
-    let name = path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .ok_or("Invalid file name")?;
-    let file = tokio::fs::File::open(&path)
-        .await
-        .map_err(|e| e.to_string())?;
-    let metadata = file.metadata().await.map_err(|e| e.to_string())?;
-    if !metadata.is_file() || metadata.len() > rd_api::MAX_BOOK_BYTES as u64 {
-        return Err("Choose a regular file of at most 256 MB".into());
-    }
-    url.set_path("/api/v1/docs");
-    url.query_pairs_mut().append_pair("name", name);
-    let client = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(|e| e.to_string())?;
-    let response = client
-        .post(url)
-        .bearer_auth(token)
-        .header("Content-Type", "application/octet-stream")
-        .header("Content-Length", metadata.len())
-        .body(reqwest::Body::wrap_stream(
-            tokio_util::io::ReaderStream::new(file),
-        ))
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-    if !response.status().is_success() {
-        let status = response.status();
-        let body: Value = response.json().await.unwrap_or_default();
-        return Err(format!(
-            "{status}: {}",
-            body["message"].as_str().unwrap_or("Import failed")
-        ));
-    }
-    Ok(())
 }

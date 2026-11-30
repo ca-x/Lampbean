@@ -24,6 +24,12 @@ large = Large
 high-contrast = High contrast
 paragraph-guide = Paragraph guide
 fine-tune = Detailed settings
+tap-zones = Tap zones
+pdf-toolbar = PDF page controls
+tap-hint = Tap either side to turn the page. Tap the middle for reading controls.
+tap-left = Left page-turn area
+tap-right = Right page-turn area
+tap-reset = Restore equal thirds
 highlight-list-empty = Bookmarks, highlights and notes you save in this book appear here.
 web-unavailable = Library unavailable
 web-build-hint = Build the web app before packaging the server.
@@ -76,7 +82,10 @@ zoom = Zoom
 fit = Fit width
 reading = Reading
 note = Write a note
-highlight = Highlight
+highlight = Underline
+pen-tool = Pen
+pen-options = Underline style
+apply-pen = Apply underline
 copy = Copy
 quote = Selected passage
 save = Save
@@ -99,7 +108,6 @@ drop = Drop books here
 formats = PDF, EPUB, text, Markdown, images and comics
 uploaded = Added to your library
 importing = Importing…
-samples = Add sample books
 done = Done
 transfer = Send books
 new-transfer = Create transfer
@@ -134,6 +142,7 @@ chapter = Chapter
 open-file = Download original
 save-offline = Save for offline reading
 saved-offline = Available offline
+pdf-offline-unavailable = The offline reader could not start. Open this book over HTTPS or localhost and try again.
 ocr = Recognize this page
 ocr-queued = Text recognition queued
 reading-goal = Reading goal
@@ -198,3 +207,23 @@ type-weight = Font weight
 tracking = Letter spacing (em)
 wenkai = LXGW WenKai
 copy-selection-manual = The text is selected. Use your device’s Copy command.
+
+checking = Checking file
+
+uploading = Uploading
+
+upload-cancelled = Upload cancelled
+
+actual-size = Actual size
+
+hand-tool = Hand tool
+
+zoom-out = Zoom out
+
+zoom-in = Zoom in
+
+rotate-page = Rotate clockwise
+
+pdf-destination = Go to destination
+
+reconnecting = Reconnecting

@@ -50,8 +50,7 @@ async fn list(user: User, State(store): State<Store>) -> Result<Json<Vec<FontDet
         .filter(visible(&user.id))
         .order_by_asc(font::Column::Family)
         .all(store.db())
-        .await
-        .map_err(ApiError::internal)?;
+        .await?;
     Ok(Json(
         fonts
             .into_iter()
@@ -168,7 +167,7 @@ async fn upload(
     })
     .await
     .map_err(ApiError::internal)??;
-    let tx = store.db().begin().await.map_err(ApiError::internal)?;
+    let tx = store.db().begin().await?;
     for (i, face) in faces.into_iter().enumerate() {
         let model = font::ActiveModel {
             id: Set(uuid::Uuid::now_v7().to_string()),
@@ -194,17 +193,15 @@ async fn upload(
                 .to_owned(),
             )
             .exec_without_returning(&tx)
-            .await
-            .map_err(ApiError::internal)?;
+            .await?;
     }
-    tx.commit().await.map_err(ApiError::internal)?;
+    tx.commit().await?;
     let fonts = font::Entity::find()
         .filter(font::Column::UserId.eq(&user.id))
         .filter(font::Column::Hash.eq(hash))
         .order_by_asc(font::Column::Face)
         .all(store.db())
-        .await
-        .map_err(ApiError::internal)?;
+        .await?;
     Ok(Json(
         fonts
             .into_iter()
@@ -221,8 +218,7 @@ async fn file(
     let font = font::Entity::find_by_id(id)
         .filter(visible(&user.id))
         .one(store.db())
-        .await
-        .map_err(ApiError::internal)?
+        .await?
         .ok_or_else(ApiError::missing)?;
     let path: PathBuf = store.root().join("fonts").join(&font.hash);
     if font.mime == "font/collection" {
@@ -266,8 +262,7 @@ async fn remove(
     let result = font::Entity::delete_by_id(id)
         .filter(font::Column::UserId.eq(user.id))
         .exec(store.db())
-        .await
-        .map_err(ApiError::internal)?;
+        .await?;
     if result.rows_affected == 0 {
         return Err(ApiError::missing());
     }
@@ -289,14 +284,10 @@ async fn share(
     let font = font::Entity::find_by_id(id)
         .filter(font::Column::UserId.eq(&user.id))
         .one(store.db())
-        .await
-        .map_err(ApiError::internal)?
+        .await?
         .ok_or_else(ApiError::missing)?;
     let mut update: font::ActiveModel = font.into();
     update.shared = Set(q.shared);
-    let font = update
-        .update(store.db())
-        .await
-        .map_err(ApiError::internal)?;
+    let font = update.update(store.db()).await?;
     Ok(Json(FontDetails::for_user(font, &user)))
 }

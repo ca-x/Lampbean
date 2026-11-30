@@ -15,7 +15,7 @@ use tokio::sync::Semaphore;
 
 use crate::{
     ApiError, Mode, Result, Store, Tx, User, client_sessions,
-    entities::{api_keys, auth_sessions, invites, local_bootstraps, users},
+    entities::{api_keys, auth_sessions, invites, local_bootstraps, store_live_credentials, users},
     new_id, now,
     routes::Body,
 };
@@ -151,30 +151,21 @@ impl Store {
         token: &str,
         key_request: Option<(&Method, &str)>,
     ) -> Result<User> {
-        let hashed = digest(token);
-        let tx = sea_orm::TransactionTrait::begin(self.db()).await?;
-        let owner = if let Some(session) = auth_sessions::Entity::find_by_id(hashed.clone())
-            .filter(auth_sessions::Column::ExpiresAt.gt(now()))
-            .one(&tx)
+        let (credential, owner) = store_live_credentials::Entity::find_by_id(digest(token))
+            // NULL sorts first, preserving precedence for a full session.
+            .order_by_asc(store_live_credentials::Column::Scope)
+            .find_also_related(users::Entity)
+            .one(self.db())
             .await?
-        {
-            session.user_id
-        } else if let Some((method, path)) = key_request {
-            let key = api_keys::Entity::find()
-                .filter(api_keys::Column::SecretHash.eq(hashed))
-                .one(&tx)
-                .await?
-                .ok_or_else(ApiError::unauthorized)?;
-            if !permits(&key.scope, method, path) {
+            .ok_or_else(ApiError::unauthorized)?;
+        if let Some(scope) = credential.scope {
+            let (method, path) = key_request.ok_or_else(ApiError::unauthorized)?;
+            if !permits(&scope, method, path) {
                 return Err(ApiError::forbidden());
             }
-            key.user_id
-        } else {
-            return Err(ApiError::unauthorized());
-        };
-        let user = self.eligible_user(&tx, &owner).await?.into();
-        tx.commit().await?;
-        Ok(user)
+        }
+        self.check_user(owner.ok_or_else(ApiError::unauthorized)?)
+            .map(Into::into)
     }
 }
 
@@ -206,6 +197,10 @@ impl Store {
             .one(db)
             .await?
             .ok_or_else(ApiError::unauthorized)?;
+        self.check_user(row)
+    }
+
+    fn check_user(&self, row: users::Model) -> Result<users::Model> {
         if row.disabled || (self.mode() == Mode::Local) != row.password_hash.is_none() {
             return Err(ApiError::unauthorized());
         }

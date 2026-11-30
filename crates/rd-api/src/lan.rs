@@ -49,7 +49,7 @@ use tower_http::{limit::RequestBodyLimitLayer, set_header::SetResponseHeaderLaye
 use url::{Host, Url};
 use uuid::Uuid;
 
-use crate::{MAX_BOOK_BYTES, Services, documents, files::Upload};
+use crate::{Services, documents, files::Upload};
 
 const LIFE: Duration = Duration::from_secs(600);
 const HANDSHAKE: Duration = Duration::from_secs(5);
@@ -279,8 +279,8 @@ async fn listen(
     });
     let app = Router::new()
         .route("/upload", post(upload))
-        .layer(DefaultBodyLimit::max(MAX_BOOK_BYTES))
-        .layer(RequestBodyLimitLayer::new(MAX_BOOK_BYTES))
+        .layer(DefaultBodyLimit::max(svc.max_book_bytes))
+        .layer(RequestBodyLimitLayer::new(svc.max_book_bytes))
         .layer(SetResponseHeaderLayer::overriding(
             header::CACHE_CONTROL,
             HeaderValue::from_static("no-store"),
@@ -430,7 +430,7 @@ async fn upload(
         .map_err(|_| ApiError::bad("receiver is busy; retry this file"))?;
     let dir = r.store.root().join("staging");
     let input = tokio::select! {
-        result=Upload::receive(&dir,Some(q.name),req,MAX_BOOK_BYTES)=>result?,
+        result=Upload::receive(&dir,Some(q.name),req,r.svc.max_book_bytes)=>result?,
         _=s.stopping()=>return Err(ApiError::missing()),
     };
     if !s.active() {
@@ -645,13 +645,10 @@ async fn send_pinned(pair: Pair, file: Filename, req: Request) -> Result<Json<Va
 mod tests {
     use super::*;
 
-    fn services() -> Services {
-        Services {
-            workers: Arc::new(Semaphore::new(1)),
-            events: tokio::sync::broadcast::channel(1).0,
-            cache_bytes: 0,
-            counters: Default::default(),
-        }
+    fn services(root: &std::path::Path) -> Services {
+        let dir = root.join("cache");
+        std::fs::create_dir_all(&dir).unwrap();
+        Services::new(dir, 0).unwrap()
     }
 
     #[tokio::test]
@@ -660,7 +657,7 @@ mod tests {
         let store = Store::open(data.path(), Mode::Local).await.unwrap();
         let session = listen(
             store,
-            services(),
+            services(data.path()),
             "receiver".into(),
             std::net::Ipv4Addr::LOCALHOST.into(),
             Duration::from_secs(1),
@@ -689,7 +686,9 @@ mod tests {
             .unwrap();
         let _app = crate::application(store.clone(), 0).await.unwrap();
         let ip = IpAddr::from(std::net::Ipv4Addr::LOCALHOST);
-        let session = listen(store, services(), owner.id, ip, LIFE).await.unwrap();
+        let session = listen(store, services(data.path()), owner.id, ip, LIFE)
+            .await
+            .unwrap();
         // Exercise TLS on loopback even on CI hosts that have no private LAN interface.
         let url = Url::parse(&session.url).unwrap();
         let addr = SocketAddr::new(ip, url.port().unwrap());

@@ -11,7 +11,7 @@ const seed: Schemas["Folder"][] = [
 ];
 const book: Book = {
   id:"root-book",title:"Harbour",authors:"Lin",format:"epub",kind:"reflow",lang:"en",hash:"h",pages:9,added_at:4,
-  percent:0,deleted_at:null,size:823,cover_url:"",folder_id:null
+  percent:0,deleted_at:null,size:823,cover_url:"",folder_id:null,last_read_at:null
 };
 function fixture() {
   let folders=seed.map(f=>({...f})), books=[book,{...book,id:"nested",title:"沿着海岸整理的自然笔记与潮汐观察",folder_id:"logs"}];
@@ -21,6 +21,7 @@ function fixture() {
     [api+"/collections"]:{body:[{id:"coastal",name:"Coastal",doc_count:1}]},
     [api+"/collections/coastal/docs"]:()=>({body:books.filter(b=>b.id==="nested")}),
     [api+"/docs"]:()=>({body:books}),
+    [api+"/uploads/limits"]:{status:404},
     [api+"/folders"]:()=>({body:folders}),
     ["POST "+api+"/folders"]:req=>{
       const v = JSON.parse(req.body!);
@@ -37,7 +38,7 @@ function fixture() {
       folders=folders.filter(f=>f.id!==row.id);
       return {status:204};
     },
-    ["PUT "+api+"/folders/books"]:req=>{
+    ["PUT "+api+"/folders/books?report_empty=true"]:req=>{
       const move:Schemas["MoveBooksToFolder"]=JSON.parse(req.body!);
       books=books.map(b=>move.doc_ids.includes(b.id)?{...b,folder_id:move.folder_id}:b);
       return {status:204};
@@ -128,5 +129,86 @@ test("invalid folder operations preserve the selection and do not submit an over
   await app.press("Select books");await app.press("Select all");await app.press("Move");
   await choose(app,"book-folder-destination","Studio");await app.waitFor("Move up to 256 books at a time.");
   expect(app.enabled("id:book-folder-move")).toBe(false);
-  expect(app.requests().some(r=>r.method==="PUT" && r.url===api+"/folders/books")).toBe(false);
+  expect(app.requests().some(r=>r.method==="PUT" && r.url.startsWith(api+"/folders/books"))).toBe(false);
+});
+
+function dragBetween(app:App, from:string, to:string) {
+  const a=app.layout("id:"+from)!, b=app.layout("id:"+to)!;
+  return app.drag("id:"+from,{x:b.x+b.width/2-a.x-a.width/2,y:b.y+b.height/2-a.y-a.height/2},{hold:660});
+}
+
+for (const device of [
+  {platform:"android",width:390,height:844,layout:"grid"},
+  {platform:"ios",width:834,height:1112,layout:"list"},
+  {platform:"linux",width:1200,height:900,layout:"grid"}
+] as const) {
+  test(device.platform+" "+device.layout+" groups two books by dragging and moves the last book up safely",async()=>{
+    const f=fixture(), created={id:"pair",name:"Voyages",parent_id:"logs"};
+    let shelf=[...f.books()], folders=[...f.folders()];
+    let group: Schemas["GroupBooks"]|undefined, deletes=0;
+    const moving="new-book", anchor="nested";
+    const app=await open("./App.tsx",{...options,...device,storage:{"lampbean.layout":device.layout},network:{...f.network,
+      [api+"/docs"]:()=>({body:shelf}),[api+"/folders"]:()=>({body:folders}),
+      ["POST "+api+"/docs?name=Journey.txt"]:()=>{
+        const doc={...book,id:moving,title:"Journey"}; shelf=shelf.concat(doc); return {status:201,body:doc};
+      },
+      ["POST "+api+"/folders/group"]:req=>{
+        group=JSON.parse(req.body!);folders=folders.concat(created);
+        shelf=shelf.map(b=>[anchor,moving].includes(b.id)?{...b,folder_id:created.id}:b);
+        return {body:{folder:created,empty_folders:[]}};
+      },
+      ["PUT "+api+"/folders/books?report_empty=true"]:req=>{
+        const body:Schemas["MoveBooksToFolder"]=JSON.parse(req.body!);
+        shelf=shelf.map(b=>body.doc_ids.includes(b.id)?{...b,folder_id:body.folder_id}:b);
+        return {body:{empty_folders:shelf.some(b=>b.folder_id===created.id)?[]:[created]}};
+      },
+      ["DELETE "+api+"/folders/pair?if_empty=true"]:()=>{
+        deletes++;return {status:409,body:{message:"this folder is no longer empty"}};
+      }
+    }});
+    await app.waitFor("id:book-"+anchor);
+    app.onPick(()=>[{name:"Journey.txt",data:new TextEncoder().encode("Journey"),type:"text/plain"}]);
+    await app.press("Import books");await app.waitFor("id:book-"+moving);
+    await dragBetween(app,"book-"+moving,"book-"+anchor);await app.waitFor("id:group-dialog");expect(group).toBe(undefined);
+    await app.press("id:group-cancel");await app.waitFor("id:book-"+moving);expect(group).toBe(undefined);
+    await dragBetween(app,"book-"+moving,"book-"+anchor);await app.waitFor("id:group-folder-name");
+    await app.type("id:group-folder-name","Voyages");await app.press("id:group-confirm");
+    await app.waitFor("id:folder-crumb-pair");
+    expect(group).toEqual({name:"Voyages",parent_id:"logs",anchor_id:anchor,doc_ids:[moving]});
+    await dragBetween(app,"book-"+moving,"folder-up");
+    await app.waitUntil(()=>shelf.find(b=>b.id===moving)?.folder_id==="logs");
+    expect(app.shows("id:empty-folder-dialog")).toBe(false);
+    await app.press("label:Book details · "+shelf.find(b=>b.id===anchor)!.title);
+    await app.press("id:book-folder-up");await app.waitFor("id:empty-folder-dialog");
+    expect(deletes).toBe(0);
+    await app.press("id:delete-empty-folder");await app.waitFor("“Voyages” has new contents and was kept.");
+    expect(deletes).toBe(1);expect(folders.some(folder=>folder.id===created.id)).toBe(true);
+  });
+}
+
+test("grouping from the selection toolbar keeps one empty folder and removes the next after confirmation",async()=>{
+  const f=fixture(), first={id:"first",name:"First",parent_id:null}, second={id:"second",name:"Second",parent_id:null};
+  const grouped={id:"together",name:"Together",parent_id:null};
+  let shelf=[book,{...book,id:"a",title:"Alpha",folder_id:first.id},{...book,id:"b",title:"Bravo",folder_id:second.id}];
+  let folders=[first,second], submitted:Schemas["GroupBooks"]|undefined;
+  const deleted:string[]=[];
+  const app=await open("./App.tsx",{...options,network:{...f.network,
+    [api+"/docs"]:()=>({body:shelf}),[api+"/folders"]:()=>({body:folders}),
+    ["POST "+api+"/folders/group"]:req=>{
+      submitted=JSON.parse(req.body!);folders=folders.concat(grouped);shelf=shelf.map(b=>({...b,folder_id:grouped.id}));
+      return {body:{folder:grouped,empty_folders:[first,second]}};
+    },
+    ["DELETE "+api+"/folders/second?if_empty=true"]:()=>{deleted.push(second.id);folders=folders.filter(f=>f.id!==second.id);return {status:204};}
+  }});
+  await app.waitFor("id:book-root-book");await app.press("Organize");await app.press("Select books");await app.press("Select all");
+  await app.press("id:group-selected");await app.waitFor("id:group-folder-name");
+  await app.press("label:Use the folder of");await app.press("role:option[Harbour]");
+  await app.type("id:group-folder-name","Together");await app.press("id:group-confirm");
+  await app.waitFor("The last book has left “First”.");await app.press("id:keep-empty-folder");
+  await app.waitFor("The last book has left “Second”.");
+  expect(deleted).toEqual([]);await app.press("id:delete-empty-folder");await app.waitFor("id:folder-crumb-together");
+  await app.waitUntil(()=>!app.shows("id:empty-folder-dialog"));
+  expect(submitted?.anchor_id).toBe(book.id);expect(submitted?.doc_ids.slice().sort()).toEqual(["a","b"]);
+  expect(submitted?.parent_id).toBe(null);expect(deleted).toEqual(["second"]);
+  expect(folders.map(f=>f.id)).toEqual(["first","together"]);expect(app.shows("id:book-selection")).toBe(false);
 });

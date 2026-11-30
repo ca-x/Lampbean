@@ -161,13 +161,16 @@ impl TryFrom<sync_log::Model> for Change {
         {
             object.insert("seq".into(), Value::from(row.seq));
             object.insert("author_id".into(), Value::from(row.user_id));
+            object
+                .entry("style")
+                .or_insert_with(|| serde_json::json!(crate::AnnotationStyle::default()));
         }
         if entity == Entity::Document
             && let Some(object) = data.as_object_mut()
         {
-            // Older snapshots predate folders. Preserve the historical root placement
-            // and sync cursors without rewriting the append-only log.
+            // Preserve historical snapshots and cursors across projection upgrades.
             object.entry("folder_id").or_insert(Value::Null);
+            object.entry("last_read_at").or_insert(Value::Null);
         }
         Ok(Self {
             seq: row.seq,
@@ -269,6 +272,7 @@ impl Store {
         let user = self.eligible_user(&tx, owner).await?;
         let tz = user.tz.parse().map_err(ApiError::internal)?;
         let mut results = Vec::with_capacity(request.changes.len());
+        let mut changed = false;
         for change in request.changes {
             valid_id(&change.op_id)?;
             let mut canonical =
@@ -287,6 +291,7 @@ impl Store {
                 results.push(decode(&prior.response)?);
                 continue;
             }
+            changed = true;
             let result = apply(&tx, owner, &request.device_id, &change, tz).await?;
             sync_receipts::ActiveModel {
                 user_id: Set(owner.into()),
@@ -306,6 +311,9 @@ impl Store {
         )
         .await?;
         tx.commit().await?;
+        if changed {
+            self.notify(owner, "sync.changed", serde_json::Value::Null);
+        }
         Ok(PushResult { results })
     }
 
@@ -540,6 +548,7 @@ fn merge(
         "quote",
         "note",
         "color",
+        "style",
         "locator_start",
         "locator_end",
         "tags",

@@ -2,7 +2,7 @@
 
 mod annotations;
 mod archive;
-pub use annotations::{PdfMark, annotated_pdf};
+pub use annotations::{PdfMark, PdfMarkStyle, annotated_pdf};
 mod css;
 mod epub;
 mod fb2;
@@ -13,6 +13,7 @@ mod layout;
 pub use layout::{PageLayout, page_layout};
 mod pdf;
 mod pictures;
+pub use pictures::shelf_thumbnail;
 mod reflow;
 
 #[cfg(all(
@@ -43,7 +44,7 @@ const MAX_MARKUP: u64 = 12 * MIB;
 const MAX_PAGES: usize = 12_000;
 const INDEX_FILE: &str = "format-index.json";
 
-/// Metadata and reading-order search text. The caller persists this as publication.json.
+/// Publication metadata and search text for each page or section in reading order.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Publication {
     /// Book title, with the display filename as fallback.
@@ -213,7 +214,7 @@ fn extension(name: &str) -> String {
 }
 
 impl Publication {
-    fn push_section(&mut self, output: &Path, section: &html::Section) -> Result<u32> {
+    fn push_section(&mut self, output: &Path, section: &mut html::Section) -> Result<u32> {
         if self.parts.len() >= MAX_PAGES {
             return Err(FormatError::Limit("section count"));
         }
@@ -222,7 +223,7 @@ impl Publication {
             &output.join(format!("sections/{n}.html")),
             section.html.as_bytes(),
         )?;
-        self.parts.push(section.text.clone());
+        self.parts.push(std::mem::take(&mut section.text));
         Ok(n)
     }
 }
@@ -235,8 +236,23 @@ impl Publication {
 /// # Errors
 /// Returns an error for unreadable, invalid, oversized or unsupported books.
 pub fn inspect(name: &str, original: &Path, output: &Path) -> Result<Publication> {
+    inspect_with_limit(name, original, output, MAX_BOOK)
+}
+
+/// Inspect an upload with the service's original-file limit. Parser and expanded-content
+/// budgets apply independently.
+///
+/// # Errors
+/// Returns the same parsing and I/O errors as [`inspect`].
+pub fn inspect_with_limit(
+    name: &str,
+    original: &Path,
+    output: &Path,
+    max_bytes: u64,
+) -> Result<Publication> {
     let file = File::open(original)?;
-    if file.metadata()?.len() > MAX_BOOK {
+    let original_size = file.metadata()?.len();
+    if original_size > max_bytes {
         return Err(FormatError::Limit("original size"));
     }
     let mut head = Vec::new();
@@ -272,6 +288,8 @@ pub fn inspect(name: &str, original: &Path, output: &Path) -> Result<Publication
             book.format = "cbz".into();
             pictures::comic(&mut zip, output, &mut book)?
         }
+    } else if original_size > MAX_BOOK {
+        return Err(FormatError::Limit("original size for this format"));
     } else if let Ok(format) = image::guess_format(&head) {
         book.format = pictures::extension(format)?.into();
         pictures::single(original, output, &mut book)?;

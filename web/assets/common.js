@@ -1,4 +1,5 @@
 import { FluentBundle, FluentResource } from './fluent.js';
+import { apiCache } from './api-cache.js';
 
 const query = new URLSearchParams(location.search);
 export const lang = (query.get('lang') || localStorage.getItem('lampbean.language') || navigator.language).toLowerCase().startsWith('zh') ? 'zh-CN' : 'en';
@@ -39,14 +40,15 @@ export function requestLogin() {
   location.replace(dest);
 }
 export async function api(path, opts = {}) {
-  const res = await fetch('/api/v1' + path, opts);
+  const headers = new Headers(opts.headers);
+  const pairing = headers.has('x-transfer-key') || headers.has('x-transfer-code');
+  const res = await fetch('/api/v1' + path, {cache:apiCache(path, opts.method, headers), ...opts});
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
     const error = new Error(data.message || t('request-error', {status: res.status}));
     error.status = res.status;
-    const headers=new Headers(opts.headers);
     // Pairing proofs authorize their own anonymous sender. A rejected proof must stay on the transfer screen.
-    if(res.status===401 && !path.startsWith('/auth/') && !headers.has('x-transfer-key') && !headers.has('x-transfer-code'))requestLogin();
+    if(res.status===401 && !path.startsWith('/auth/') && !pairing)requestLogin();
     throw error;
   }
   if (res.status === 204) return null;

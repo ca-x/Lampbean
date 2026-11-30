@@ -71,6 +71,7 @@ pub(super) fn edited(
             quote: String::new(),
             note: String::new(),
             color: "yellow".into(),
+            style: Default::default(),
             tags: vec![],
             device_id: device.into(),
             updated_at: 0,
@@ -89,6 +90,9 @@ pub(super) fn edited(
     }
     if let Some(v) = patch.color {
         note.color = v;
+    }
+    if let Some(v) = patch.style {
+        note.style = v;
     }
     if let Some(v) = patch.quote {
         note.quote = v;

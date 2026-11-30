@@ -3,12 +3,13 @@ import { bridgeUrl, columns, readerPath, serverOrigin, shelfSize, sortedBooks, t
 
 const origin="https://library.test";
 const user={id:"owner",name:"Lin",role:"admin"};
-const book:Book={id:"b1",title:"A field notebook",authors:"M. Lin",format:"epub",kind:"reflow",lang:"en",hash:"h",pages:9,added_at:4,percent:18,deleted_at:null,size:823,cover_url:"",folder_id:null};
+const book:Book={id:"b1",title:"A field notebook",authors:"M. Lin",format:"epub",kind:"reflow",lang:"en",hash:"h",pages:9,added_at:4,percent:18,deleted_at:null,size:823,cover_url:"",folder_id:null,last_read_at:null};
 const core={
   [origin+"/api/v1/status"]:{body:{mode:"server",registered:true}},
   [origin+"/api/v1/me"]:{body:user},
   [origin+"/api/v1/docs"]:{body:[book]},
   [origin+"/api/v1/collections"]:{body:[]},
+  [origin+"/api/v1/search?q=*"]:{body:[]},
 };
 
 test("phone, pad and desktop keep the library navigable as the window resizes",async()=>{
@@ -25,7 +26,7 @@ test("phone, pad and desktop keep the library navigable as the window resizes",a
   await app.waitFor("To use another library, open its address in your browser.");
   await app.press("id:nav-shelf");
   await app.setViewport(1200,780);
-  await app.press("List");
+  await app.press("label:Shelf layout");await app.press("text:List");
   await app.type("id:shelf-search","unmatched");
   await app.waitFor("No matches");
   await app.press("Clear");
@@ -45,18 +46,12 @@ test("the local web library opens its connection settings in Chinese and keeps t
   expect(app.openedUrls()).toEqual([]);
 });
 
-test("Chinese empty shelf imports real sample endpoint and opens the same-origin reader",async()=>{
-  let imported=false;
+test("a new Chinese library opens with an empty shelf and file import",async()=>{
   const app=await open("./App.tsx",{platform:"web",modules:{"nsh":{"UrlScheme.url":origin+"/"}},locale:"zh-CN",network:{
-    ...core, [origin+"/api/v1/docs"]:()=>({body:imported?[book]:[]}),
-    ["POST "+origin+"/api/v1/samples"]:()=>{imported=true;return {body:[book]};}
+    ...core, [origin+"/api/v1/docs"]:{body:[]},
   }});
-  await app.waitFor("导入示例书");
-  await app.press("导入示例书");
-  await app.waitFor("id:book-b1");
-  await app.press("label:阅读 · A field notebook");
-  await app.waitUntil(()=>app.openedUrls().length>0);
-  expect(app.openedUrls()).toEqual([origin+"/reader?id=b1&lang=zh-CN"]);
+  await app.waitFor("书架已就绪");
+  expect(app.shows("导入书籍")).toBe(true);
 });
 
 test("notes and reading time use authenticated collection data",async()=>{
@@ -68,6 +63,41 @@ test("notes and reading time use authenticated collection data",async()=>{
   await app.press("Go to passage");await app.waitUntil(()=>app.openedUrls().length>0);
   expect(app.openedUrls()).toEqual([origin+"/reader?id=b1&lang=en&page=2"]);
   await app.press("id:nav-stats");await app.waitFor("6 min");
+});
+
+test("search groups titles, passages, annotations and unclassified older hits without mislabelling an entry",async()=>{
+  const locator={v:1,kind:"reflow",section:2}, base={doc_id:book.id,title:book.title,locator};
+  const app=await open("./App.tsx",{platform:"web",width:834,height:1112,locale:"en",modules:{nsh:{"UrlScheme.url":origin+"/"}},
+    network:{...core,[origin+"/api/v1/search?q=*"]:{body:[
+      {...base,source:"metadata",quote:book.title},{...base,source:"part",quote:"A meadow"},
+      {...base,source:"annotation",quote:"My observation"},{...base,quote:"Older result"}
+    ]}}});
+  await app.waitFor("id:shelf-search");expect(app.shows("Book text")).toBe(false);
+  await app.type("id:shelf-search","field");
+  expect(app.requests().some(request=>request.url.includes("/search?"))).toBe(false);
+  await app.press("label:Search in");await app.press("text:Titles and full text");await app.waitFor("Other matches");
+  for (const heading of ["Titles and authors","Book text","Annotations","Other matches"]) expect(app.shows(heading)).toBe(true);
+  expect(app.count("text:"+book.title)).toBe(4);
+  await app.press("text:My observation");await app.waitUntil(()=>app.openedUrls().length>0);
+  expect(app.openedUrls()[0]).toBe(origin+"/reader?id=b1&lang=en&page=2");
+  await app.press("Clear");await app.waitFor("id:book-b1");expect(app.shows("Other matches")).toBe(false);
+});
+
+test("a search preserves its query when expanding the folder scope and pages indexed matches",async()=>{
+  const folder={id:"coast",name:"Coast",parent_id:null}, shore={...book,id:"shore",title:"Tides",folder_id:folder.id};
+  const hit={doc_id:book.id,title:book.title,quote:"Field margin",source:"annotation",locator:{v:1,kind:"reflow",section:2}};
+  const app=await open("./App.tsx",{platform:"web",width:1000,height:1000,locale:"en",modules:{nsh:{"UrlScheme.url":origin+"/"}},
+    network:{...core,[origin+"/api/v1/docs"]:{body:[book,shore]},[origin+"/api/v1/folders"]:{body:[folder]},
+      [origin+"/api/v1/search?q=*"]:req=>({body:req.url.endsWith("&offset=100")?[{...hit,doc_id:shore.id,source:"part",quote:"A field of salt"}]:Array.from({length:100},()=>hit)})
+    }});
+  await app.waitFor("id:folder-scope");await app.press("id:folder-scope");await app.press("text:Coast");
+  await app.type("id:shelf-search","field");await app.waitFor("1 matching book is outside this scope.");
+  await app.press("label:Search in");await app.press("text:Titles and full text");
+  await app.waitFor("Find more matches");expect(app.shows("1 matching book is outside this scope.")).toBe(true);
+  await app.press("Find more matches");await app.waitFor("A field of salt");
+  await app.press("Search entire shelf");
+  expect(app.value("id:shelf-search")).toBe("field");await app.waitFor("Book text");
+  expect(app.shows("1 matching book is outside this scope.")).toBe(false);
 });
 
 test("a held jacket selects books, adds a category as a batch, and returns to the current folder",async()=>{
@@ -96,12 +126,25 @@ test("each shelf material persists across launches and grid/list switches",async
   let app=await open("./App.tsx", options);
   for(const title of ["Dark walnut","Matte steel","Frosted glass","Library green","Light oak"]) {
     await app.waitFor("id:shelf-style");await app.press("id:shelf-style");await app.press("text:"+title);
-    await app.waitFor("text:"+title);await app.press("List");
+    await app.waitFor("text:"+title);await app.press("label:Shelf layout");await app.press("text:List");
     expect(app.shows("id:shelf-board")).toBe(false);
-    await app.press("Grid");await app.waitFor("id:shelf-board");
+    await app.press("label:Shelf layout");await app.press("text:Grid");await app.waitFor("id:shelf-board");
     app=await open("./App.tsx",{...options,storage:app.storage()});
     await app.waitFor("text:"+title);
   }
+});
+
+test("server last_read_at orders the shelf and marks a book just started on another device",async()=>{
+  const docs=[{...book,title:"Older",percent:40,added_at:3000,last_read_at:1400000000000},
+    {...book,id:"newest",title:"Voyages",percent:0,added_at:1,last_read_at:1700000000000},
+    {...book,id:"unopened",title:"Atlas",percent:0,added_at:9000,last_read_at:null}];
+  const app=await open("./App.tsx",{platform:"web",locale:"en",width:880,height:1180,modules:{nsh:{"UrlScheme.url":origin+"/"}},
+    storage:{"lampbean.layout":"list"},network:{...core,[origin+"/api/v1/docs"]:{body:docs}}});
+  await app.waitFor("label:Continue reading · Voyages");await app.waitFor("Just started");
+  expect(app.layout("id:book-newest")!.y).toBeLessThan(app.layout("id:book-b1")!.y);
+  expect(app.layout("id:book-b1")!.y).toBeLessThan(app.layout("id:book-unopened")!.y);
+  await app.press("label:Reading status");await app.press("role:option[Unread]");
+  await app.waitFor("id:book-unopened");expect(app.shows("id:book-newest")).toBe(false);
 });
 
 test("only a selected origin can receive native credentials and reader handoffs",()=>{

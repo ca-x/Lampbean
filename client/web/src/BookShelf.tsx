@@ -1,13 +1,15 @@
-import { cleanup, computed, effect, Image, List, signal, Text, token, View, type JSX } from "nsh";
+import { cleanup, computed, effect, Image, List, signal, Text, token, View, type JSX, type ViewStyle } from "nsh";
 import { Button, Select } from "nsh/base";
 import oak from "../assets/shelf-oak.png";
 import walnut from "../assets/shelf-walnut.png";
 import metal from "../assets/shelf-metal.png";
 import glass from "../assets/shelf-glass.png";
 import enamel from "../assets/shelf-enamel.png";
-import { columns, materials, type Book, type Material } from "./model";
+import { columns, lastReadAt, materials, type Book, type Material } from "./model";
 import * as s from "./service";
 import { tr } from "./strings";
+import { ft } from "./folder-strings";
+import type { ShelfDrag } from "./ShelfDrag";
 import { inset, menuEdge, menuSurface, phone, SelectFace, touchLayout } from "./ui";
 
 const surfaces = {
@@ -59,6 +61,7 @@ export function Cover(p:{book:Book;width:number;height?:number}) {
   </View>;
 }
 interface Actions {
+  drag:ShelfDrag;
   choosing:boolean;
   selected:(id:string)=>boolean;
   open:(book:Book)=>void;
@@ -68,20 +71,36 @@ interface Actions {
 function readLabel(book:Book, actions:Actions) {
   return tr(actions.choosing ? actions.selected(book.id)?"deselectBook":"selectBook" : "openBook")+" · "+book.title;
 }
+function BookFace(p:{book:Book;actions:Actions;faceClass:string;style?:ViewStyle;children:JSX.Element}) {
+  const drag=p.actions.drag, grip=drag.book(()=>p.book.id);
+  return <View {...grip.handlers} ref={grip.ref} role="button" accessible focusable testID={"book-"+p.book.id}
+    accessibilityLabel={readLabel(p.book,p.actions)} accessibilityHint={drag.allowed()?ft("dragHint"):undefined}
+    accessibilityState={{selected:p.actions.selected(p.book.id)}}
+    onPress={e=>{if (grip.pressed() || e.clickCount===0) p.actions.open(p.book);}}
+    onLongPress={()=>{grip.arm();p.actions.hold(p.book);}} onContextMenu={()=>{if (!drag.source() && !drag.held()) p.actions.details(p.book);}}
+    class={p.faceClass} style={p.style}
+    classList={{"bg-accent":p.actions.selected(p.book.id),"ring-2 ring-ring":drag.over()===p.book.id,"opacity-60":drag.source()===p.book.id}}>
+    {p.children}
+  </View>;
+}
 function Caption(p:{book:Book;dense?:boolean}) {
   return <View class="gap-1" style={{minWidth:0}}>
     <Text class="font-semibold text-foreground" style={{fontSize:16,lineHeight:21,numberOfLines:2,minHeight:p.dense?undefined:42}}>{p.book.title}</Text>
     <Text class="text-xs text-muted-foreground" style={{lineHeight:17,minHeight:17,numberOfLines:1}}>{p.book.authors || tr("unknownAuthor")}</Text>
   </View>;
 }
+export function readingProgress(book:Book) {
+  if (book.percent>=100) return tr("finished");
+  if (book.percent>0) return tr("coverProgress",{n:Math.min(99,Math.max(1,Math.round(book.percent)))});
+  return lastReadAt(book,s.recent()[book.id])>0?tr("justStarted"):"";
+}
 function Progress(p:{book:Book;compact?:boolean;details:(b:Book)=>void}) {
   const percent=()=>Math.max(0,Math.min(100,Math.round(p.book.percent)));
   return <View class="flex-row items-center gap-1">
-    <Text class="text-xs text-muted-foreground">{p.book.format.toUpperCase()}</Text>
-    <If when={!p.compact} else={<View class="flex-1"/>}><View class="flex-1 rounded-full bg-muted overflow-hidden" style={{height:3}}>
+    <View class="flex-1 gap-1"><Text class="text-xs text-muted-foreground">{p.compact?p.book.format.toUpperCase():readingProgress(p.book) || p.book.format.toUpperCase()}</Text>
+    <If when={!p.compact && p.book.percent>0}><View class="rounded-full bg-muted overflow-hidden" style={{height:3}}>
       <View class="bg-ring" style={{height:3,width:(percent()+"%") as `${number}%`}}/>
-    </View>
-    <Text class="text-xs text-muted-foreground">{percent()}%</Text></If>
+    </View></If></View>
     <Button accessibilityLabel={tr("record")+" · "+p.book.title} onPress={()=>p.details(p.book)}
       class="items-center justify-center rounded-md hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
       style={{minWidth:touchLayout()?44:32,minHeight:touchLayout()?44:28}}><Text class="font-semibold text-muted-foreground">···</Text></Button>
@@ -108,20 +127,17 @@ export function BookShelf(p:ShelfProps) {
     return grouped;
   });
   return <If when={s.layout()==="grid"} else={
-    <List class="flex-1" testID="book-results" each={p.books} keyExtractor={b=>b.id} estimatedItemSize={90}
+    <List class="flex-1" testID="book-results" ref={p.drag.viewport} scrollable={!p.drag.held() && !p.drag.source()} each={p.books} keyExtractor={b=>b.id} estimatedItemSize={90}
       header={p.header} empty={p.empty} contentStyle={{paddingHorizontal:inset(),paddingBottom:20}}>
-      {book=><View class="flex-row items-center gap-3 py-2 border-b border-border" testID={"book-"+book().id}>
-        <View role="button" accessible focusable accessibilityLabel={readLabel(book(),p)}
-          accessibilityState={{selected:p.selected(book().id)}} onPress={()=>p.open(book())} onLongPress={()=>p.hold(book())}
-          class="flex-1 flex-row items-center gap-3 rounded-sm focus-visible:ring-2 focus-visible:ring-ring"
-          classList={{"bg-accent":p.selected(book().id)}} onContextMenu={()=>p.details(book())}>
+      {book=><View class="flex-row items-center gap-3 py-2 border-b border-border">
+        <BookFace book={book()} actions={p} faceClass="flex-1 flex-row items-center gap-3 rounded-sm focus-visible:ring-2 focus-visible:ring-ring">
           <Cover book={book()} width={42}/><View class="flex-1" style={{minWidth:0}}><Caption book={book()} dense/></View>
-        </View>
+        </BookFace>
         <View style={{width:phone()?101:142}}><Progress book={book()} details={p.details}/></View>
       </View>}
     </List>
   }>
-    <List class="flex-1" testID="book-results" each={rows()} keyExtractor={row=>row[0].id}
+    <List class="flex-1" testID="book-results" ref={p.drag.viewport} scrollable={!p.drag.held() && !p.drag.source()} each={rows()} keyExtractor={row=>row[0].id}
       estimatedItemSize={jacket()/ratio+147} header={p.header} empty={p.empty}
       contentStyle={{paddingLeft:inset(),paddingRight:inset(),paddingBottom:24,rowGap:16}}>
       {row=><View style={{width:p.width}}>
@@ -129,22 +145,20 @@ export function BookShelf(p:ShelfProps) {
           <Board width={p.width} material={s.material()}/>
           <View class="flex-row items-end" style={{position:"absolute",left:edge(),bottom:23,gap:gap()}}>
             <Each of={row()} key={b=>b.id}>{book=>
-              <View role="button" accessible focusable accessibilityLabel={readLabel(book(),p)} testID={"book-"+book().id}
-                onPress={()=>p.open(book())} onLongPress={()=>p.hold(book())} onContextMenu={()=>p.details(book())}
-                accessibilityState={{selected:p.selected(book().id)}}
-                class="rounded-sm origin-bottom focus-visible:ring-2 focus-visible:ring-ring active:opacity-90 motion-safe:transition-transform duration-150 ease-out motion-safe:pointer-fine:hover:-translate-y-0.5 motion-safe:active:scale-[0.975]"
+              <BookFace book={book()} actions={p}
+                faceClass="rounded-sm origin-bottom focus-visible:ring-2 focus-visible:ring-ring active:opacity-90 motion-safe:transition-transform duration-150 ease-out motion-safe:pointer-fine:hover:-translate-y-0.5 motion-safe:active:scale-[0.975]"
                 style={{width:jacket(),height:jacket()/ratio,boxShadow:[{x:1,y:2,blur:2,color:token("shelf-shadow")},{x:2,y:6,blur:9,color:token("ambient-shadow")}]}}>
                 <Cover book={book()} width={jacket()}/>
                 <View accessible={false} style={{pointerEvents:"none",position:"absolute",top:0,bottom:0,left:2,width:4,
                   backgroundImage:"linear-gradient(90deg, rgba(255,255,255,0.26), rgba(29,22,16,0.13), transparent)"}}/>
-                <If when={book().percent>0 && !p.choosing}><View class="absolute bottom-2 left-2 rounded-md px-2 py-1"
+                <If when={!p.choosing && readingProgress(book())}>{label=><View class="absolute bottom-2 left-2 rounded-md px-2 py-1"
                   style={{backgroundColor:token("ink-label"),pointerEvents:"none"}}>
-                  <Text class="text-xs font-medium" style={{color:token("ink-label-text")}}>{book().percent>=100?tr("finished"):tr("coverProgress",{n:Math.min(99,Math.max(1,Math.round(book().percent)))})}</Text>
-                </View></If>
+                  <Text class="text-xs font-medium" style={{color:token("ink-label-text")}}>{label()}</Text>
+                </View>}</If>
                 <If when={p.choosing}><View class="absolute right-2 top-2 items-center justify-center rounded-full border-2"
                   classList={{"bg-primary border-primary":p.selected(book().id),"bg-card border-ring":!p.selected(book().id)}}
                   style={{width:24,height:24}}><Text class="font-semibold text-primary-foreground">{p.selected(book().id)?"✓":""}</Text></View></If>
-              </View>
+              </BookFace>
             }</Each>
           </View>
         </View>

@@ -93,7 +93,7 @@ impl Archive {
         if size > allowed {
             return Err(FormatError::Limit("expanded book content"));
         }
-        let mut result = Vec::new();
+        let mut result = Vec::with_capacity(size as usize);
         entry.take(size + 1).read_to_end(&mut result)?;
         if result.len() as u64 != size {
             return Err(invalid("incorrect ZIP member size"));

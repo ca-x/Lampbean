@@ -188,6 +188,8 @@ export function Settings() {
         </Button>
         <If when={fonts() && !s.offline()}><Fonts/></If>
         <TimeZoneChoice/>
+        <Row><Action id="note-card-preferences" label={tr("noteCardPrefs")} disabled={s.offline()}
+          onPress={()=>s.openNoteCards()}/></Row>
       </Group>
       <Group title={tr("prefs")}>
         <View class="flex-row items-center justify-between gap-3"><Muted>{tr("language")}</Muted><Language/></View>
@@ -223,7 +225,6 @@ export function Settings() {
       </Group>
       <Group title={tr("importBooks")}><Row>
         <Action label={tr("importPage")} disabled={s.offline()} onPress={()=>s.smallPage("import")}/>
-        <Action label={tr("samples")} disabled={s.working()||s.offline()} onPress={()=>void s.samples()}/>
       </Row></Group>
     </If>
     <If when={current()==="accounts" && admin()}><Group title={tr("accounts")}><Accounts/></Group></If>

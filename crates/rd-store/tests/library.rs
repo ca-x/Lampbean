@@ -133,6 +133,11 @@ async fn owner_scoping_applies_to_every_domain_and_admin_data() {
     api.call("PUT", &format!("{base}/progress"), mt, progress.clone())
         .await
         .expect(S::OK);
+    assert!(api.get("/docs", mt).await[0]["last_read_at"].is_i64());
+    assert_eq!(
+        api.get("/docs", at).await[0].get("last_read_at"),
+        Some(&Value::Null)
+    );
     for (method, suffix, body) in [
         ("GET", "", Value::Null),
         ("PATCH", "", json!({"title":"other"})),
@@ -291,6 +296,8 @@ async fn metadata_annotations_exports_and_reindexed_pages_follow_trash() {
         .expect(S::OK);
     let cjk = api.get("/search?q=%E7%86%8A%E7%8C%AB", &token).await;
     assert_eq!(cjk[0]["locator"]["page"], 0);
+    assert_eq!(cjk[0]["source"], "part");
+    assert_eq!(api.get("/search?q=cafe&offset=1", &token).await, json!([]));
     assert!(cjk[0]["quote"].as_str().unwrap().contains("熊猫"));
     api.call(
         "PATCH",
@@ -301,10 +308,9 @@ async fn metadata_annotations_exports_and_reindexed_pages_follow_trash() {
     .await
     .expect(S::OK);
     assert_eq!(api.get("/search?q=Old", &token).await, json!([]));
-    assert_eq!(
-        api.get("/search?q=Guin", &token).await[0]["title"],
-        "Replacement"
-    );
+    let metadata = api.get("/search?q=Guin", &token).await;
+    assert_eq!(metadata[0]["title"], "Replacement");
+    assert_eq!(metadata[0]["source"], "metadata");
     let parts = [(0, "OCR replacement".to_owned()), (4, "outside".into())];
     assert!(
         api.store
@@ -384,10 +390,9 @@ async fn metadata_annotations_exports_and_reindexed_pages_follow_trash() {
     assert_eq!(api.get("/search?q=Different", &token).await, json!([]));
     api.post(&format!("/trash/{}/restore", doc.id), &token, Value::Null)
         .await;
-    assert_eq!(
-        api.get("/search?q=Different", &token).await[0]["doc_id"],
-        doc.id
-    );
+    let note_hit = api.get("/search?q=Different", &token).await;
+    assert_eq!(note_hit[0]["doc_id"], doc.id);
+    assert_eq!(note_hit[0]["source"], "annotation");
     api.call("DELETE", &item, &token, Value::Null)
         .await
         .expect(S::NO_CONTENT);

@@ -4,10 +4,12 @@ import { Button } from "@cloudflare/kumo/components/button";
 import { Tabs } from "@cloudflare/kumo/primitives/tabs";
 import { Avatar } from "../ProfileMenu.jsx";
 import { Choice, Feedback, jsonRequest, useAction, useResources } from "./PageParts.jsx";
+import { NoteCardSettings } from "./NoteCardPictures.jsx";
 import SettingsConnection from "./SettingsConnection.jsx";
 import SettingsFonts from "./SettingsFonts.jsx";
 import SettingsLibrary from "./SettingsLibrary.jsx";
 import SettingsTimeZone from "./SettingsTimeZone.jsx";
+import { watchLibrary } from "../libraryEvents.js";
 import "./settings.css";
 
 const jobPaths = ["/jobs"], ocrPaths = ["/docs", "/ocr/languages"];
@@ -22,9 +24,13 @@ function Recognition({ api, t }) {
   const tasks = jobs.data?.[0] || [], active = tasks.some(task => ["pending","running"].includes(task.state));
   useEffect(() => {
     if (!active) return;
-    const timer = setInterval(jobs.reload, 4000);
+    const timer = setInterval(jobs.reload, 30000);
     return () => clearInterval(timer);
   }, [active, jobs.reload]);
+  useEffect(() => watchLibrary(events => {
+    if (events.has("doc.progress") || events.has("refresh")) jobs.reload();
+    if (events.has("doc.ready") || events.has("refresh")) options.reload();
+  }), [jobs.reload, options.reload]);
   const states = { pending:t("排队中","Queued"), running:t("进行中","Running"), paused:t("已暂停","Paused"), done:t("已完成","Complete"), failed:t("失败","Failed"), cancelled:t("已取消","Cancelled") };
   const operations = { pause:t("暂停","Pause"), resume:t("继续","Resume"), retry:t("重试","Retry"), cancel:t("取消任务","Cancel task") };
   function perform(id, op) {
@@ -53,7 +59,7 @@ function Recognition({ api, t }) {
   </section>;
 }
 
-function General({ api, user, lang, t, navigate, refreshUser, status, appearance, setAppearance, setLang, signOut, offline }) {
+function General({ api, user, lang, t, navigate, refreshUser, status, appearance, setAppearance, setLang, signOut, offline, cardHeading }) {
   const savedZone = user.tz || "UTC";
   const [zone, setZone] = useState(savedZone);
   const action = useAction();
@@ -88,6 +94,7 @@ function General({ api, user, lang, t, navigate, refreshUser, status, appearance
       </div>
       <Feedback error={action.error} notice={action.notice} t={t}/>
     </section>
+    <NoteCardSettings user={user} t={t} headingRef={cardHeading}/>
     <section className="st-group"><h2>{t("账号", "Account")}</h2>
       <div className="st-box"><div className="st-row st-account">
         <div className="st-person"><Avatar user={user}/>
@@ -111,14 +118,14 @@ const tabs = [
 
 function SettingsPage(props) {
   const { t, navigate, offline, status } = props;
-  const location = useLocation(), connection = useRef(null), fonts = useRef(null);
+  const location = useLocation(), connection = useRef(null), fonts = useRef(null), cardHeading = useRef(null);
   const hash = location.hash.slice(1), active = tabs.some(([key]) => key === hash) ? hash : "general";
   const query = new URLSearchParams(location.search);
   const book = query.get("book");
   const disconnected = offline && status.mode === "server";
   useEffect(() => {
     if (location.state?.settingsTab) return;
-    const target = hash === "connection" ? connection.current : hash === "fonts" ? fonts.current : null;
+    const target = hash === "connection" ? connection.current : hash === "fonts" ? fonts.current : hash === "note-cards" ? cardHeading.current : null;
     if (target) {
       target.focus({ preventScroll: true });
       target.scrollIntoView({ block: "nearest" });
@@ -138,7 +145,7 @@ function SettingsPage(props) {
       <Tabs.List className="st-tabs" aria-label={t("设置分类", "Settings sections")}>
         {tabs.map(([id, zh, en]) => <Tabs.Tab key={id} value={id}>{t(zh, en)}</Tabs.Tab>)}
       </Tabs.List>
-      <Tabs.Panel value="general" className="st-panel"><General {...props}/></Tabs.Panel>
+      <Tabs.Panel value="general" className="st-panel"><General {...props} cardHeading={cardHeading}/></Tabs.Panel>
       <Tabs.Panel value="fonts" className="st-panel"><SettingsFonts {...props} book={book} headingRef={fonts}/></Tabs.Panel>
       <Tabs.Panel value="library" className="st-panel"><SettingsLibrary {...props}/></Tabs.Panel>
       <Tabs.Panel value="connection" className="st-panel">

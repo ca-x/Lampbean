@@ -1,5 +1,7 @@
 use std::{
     collections::{HashMap, HashSet},
+    fs::File,
+    io::{self, Read},
     path::Path,
 };
 
@@ -16,10 +18,37 @@ use crate::{
 pub(super) const STREAM_LIMIT: usize = 16 * MIB as usize;
 
 pub(super) fn inspect(original: &Path, output: &Path, book: &mut Publication) -> Result<()> {
-    let doc = Document::load_with_options(
-        original,
-        LoadOptions::with_max_decompressed_size(STREAM_LIMIT),
-    )
+    let options = LoadOptions {
+        // The import index uses page geometry, outlines, fonts and text. Raster
+        // payloads remain in the original for PDF.js and Poppler.
+        filter: Some(|id, object| {
+            if object.as_stream().is_ok_and(|s| {
+                s.dict.get(b"Subtype").and_then(Object::as_name).ok() == Some(b"Image")
+            }) {
+                None
+            } else {
+                // lopdf uses the option as a predicate for ordinary objects, and
+                // the returned value for objects packed in an object stream.
+                Some((id, object.clone()))
+            }
+        }),
+        ..LoadOptions::with_max_decompressed_size(STREAM_LIMIT)
+    };
+    let doc = if original.metadata()?.len() > 64 * MIB {
+        // inspect() also accepts caller-owned mutable paths. Snapshot to an
+        // unnamed file before mapping so another writer cannot truncate it.
+        let mut snapshot = tempfile::tempfile_in(output)?;
+        let size = original.metadata()?.len();
+        if io::copy(&mut File::open(original)?.take(size), &mut snapshot)? != size {
+            return Err(invalid("PDF changed during import"));
+        }
+        // SAFETY: the unnamed snapshot has no external writer and is never
+        // modified while the read-only map is live.
+        let map = unsafe { memmap2::Mmap::map(&snapshot)? };
+        Document::load_mem_with_options(&map, options)
+    } else {
+        Document::load_with_options(original, options)
+    }
     .map_err(invalid)?;
     if doc.is_encrypted() || doc.was_encrypted() {
         return Err(FormatError::Unsupported("encrypted PDF".into()));
@@ -74,30 +103,48 @@ pub(super) fn inspect(original: &Path, output: &Path, book: &mut Publication) ->
         book.title = title;
     }
     let mut pages = HashMap::new();
-    let mut text_size = 0usize;
+    let mut font_cache = HashMap::new();
+    let mut order = Vec::new();
     for page in doc.page_iter() {
         if book.parts.len() >= MAX_PAGES {
             return Err(FormatError::Limit("PDF page count"));
         }
         pages.insert(page, book.parts.len() as u32);
         book.page_meta.push(page_geometry(&doc, page)?.meta);
-        let mut text = String::new();
-        if let Ok(content) = doc.get_page_content_with_limit(page, STREAM_LIMIT) {
-            let resources = inherited(&doc, page, b"Resources").and_then(|o| o.as_dict().ok());
-            let mut budget = STREAM_LIMIT.saturating_sub(content.len());
-            index_stream(&doc, &content, resources, &mut text, &mut budget, 0);
-        }
-        text_size += text.len();
-        if text_size > 64 * MIB as usize {
-            return Err(FormatError::Limit("PDF search text"));
-        }
-        book.parts.push(text.trim().to_owned());
+        order.push(page);
+        book.parts.push(String::new());
     }
     if pages.is_empty() {
         return Err(invalid("PDF has no pages"));
     }
     book.toc = outlines(&doc, catalog, &pages);
-    desktop::enrich_pdf(original, output, book)
+    desktop::enrich_pdf(original, output, book)?;
+    let mut text_size: usize = book.parts.iter().map(String::len).sum();
+    for (page, part) in order.into_iter().zip(&mut book.parts) {
+        if !part.is_empty() {
+            continue;
+        }
+        let mut text = String::new();
+        if let Ok(content) = doc.get_page_content_with_limit(page, STREAM_LIMIT) {
+            let resources = inherited(&doc, page, b"Resources").and_then(|o| o.as_dict().ok());
+            let mut budget = STREAM_LIMIT.saturating_sub(content.len());
+            index_stream(
+                &doc,
+                &content,
+                resources,
+                &mut text,
+                &mut budget,
+                0,
+                &mut font_cache,
+            );
+        }
+        text_size += text.len();
+        if text_size > 64 * MIB as usize {
+            return Err(FormatError::Limit("PDF search text"));
+        }
+        *part = text.trim().to_owned();
+    }
+    Ok(())
 }
 
 fn inherited<'a>(doc: &'a Document, mut id: ObjectId, key: &[u8]) -> Option<&'a Object> {
@@ -182,13 +229,14 @@ pub(super) fn page_geometry(doc: &Document, page: ObjectId) -> Result<PageGeomet
     })
 }
 
-fn index_stream(
-    doc: &Document,
+fn index_stream<'a>(
+    doc: &'a Document,
     data: &[u8],
-    resources: Option<&Dictionary>,
+    resources: Option<&'a Dictionary>,
     text: &mut String,
     budget: &mut usize,
     depth: u8,
+    font_cache: &mut HashMap<*const Dictionary, Option<std::rc::Rc<Encoding<'a>>>>,
 ) {
     let Ok(content) = Content::decode(data) else {
         return;
@@ -209,13 +257,19 @@ fn index_stream(
                 current = first.and_then(|o| o.as_name().ok());
                 if let Some(name) = current {
                     fonts.entry(name).or_insert_with(|| {
-                        dict(b"Font")?
-                            .get_deref(name, doc)
-                            .ok()?
-                            .as_dict()
-                            .ok()?
-                            .get_font_encoding_with_limit(doc, STREAM_LIMIT)
-                            .ok()
+                        let font = dict(b"Font")?.get_deref(name, doc).ok()?.as_dict().ok()?;
+                        // Dictionaries have stable addresses in this immutable Document.
+                        if font_cache.len() >= 8 {
+                            font_cache.clear();
+                        }
+                        font_cache
+                            .entry(std::ptr::from_ref(font))
+                            .or_insert_with(|| {
+                                font.get_font_encoding_with_limit(doc, STREAM_LIMIT)
+                                    .ok()
+                                    .map(std::rc::Rc::new)
+                            })
+                            .clone()
                     });
                 }
             }
@@ -265,7 +319,7 @@ fn index_stream(
                         .and_then(Object::as_dict)
                         .ok()
                         .or(resources);
-                    index_stream(doc, &content, nested, text, budget, depth + 1);
+                    index_stream(doc, &content, nested, text, budget, depth + 1, font_cache);
                 }
             }
             _ => {}

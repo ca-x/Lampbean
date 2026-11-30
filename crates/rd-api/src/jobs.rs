@@ -86,6 +86,7 @@ async fn request(
         documents::check_page(&doc, n)?
     }
     enqueue(&store, &user.id, &id, q.page, language(q.lang.as_deref())?).await?;
+    store.notify(&user.id, "doc.progress", json!({"id":id,"state":"pending"}));
     Ok(Json(json!({"state":"pending"})))
 }
 pub(crate) async fn enqueue(
@@ -111,8 +112,7 @@ pub(crate) async fn enqueue(
     job::Entity::insert(model)
         .on_conflict(OnConflict::new().do_nothing().to_owned())
         .exec_without_returning(store.db())
-        .await
-        .map_err(ApiError::internal)?;
+        .await?;
     Ok(())
 }
 async fn list(user: User, State(store): State<Store>) -> Result<Json<Vec<job::Model>>, ApiError> {
@@ -121,8 +121,7 @@ async fn list(user: User, State(store): State<Store>) -> Result<Json<Vec<job::Mo
             .filter(job::Column::UserId.eq(user.id))
             .order_by_desc(job::Column::Created)
             .all(store.db())
-            .await
-            .map_err(ApiError::internal)?,
+            .await?,
     ))
 }
 async fn action(
@@ -139,14 +138,14 @@ async fn action(
     let rows = job::Entity::update_many()
         .col_expr(job::Column::State, sea_orm::sea_query::Expr::value(to))
         .filter(job::Column::Id.eq(id))
-        .filter(job::Column::UserId.eq(user.id))
+        .filter(job::Column::UserId.eq(&user.id))
         .filter(job::Column::State.is_in(from))
         .exec(store.db())
-        .await
-        .map_err(ApiError::internal)?;
+        .await?;
     if rows.rows_affected == 0 {
         return Err(ApiError::missing());
     }
+    store.notify(&user.id, "doc.progress", json!({"state":to}));
     Ok(Json(json!({"state":to})))
 }
 pub async fn start(store: &Store, svc: &Services) -> anyhow::Result<()> {
@@ -165,7 +164,8 @@ pub async fn start(store: &Store, svc: &Services) -> anyhow::Result<()> {
     }
     sqlx::query("UPDATE reader_jobs SET state='pending' WHERE state='running'")
         .execute(store.pool())
-        .await?;
+        .await
+        .inspect_err(rd_store::observe_sqlite_error)?;
     let store = store.clone();
     let svc = svc.clone();
     tokio::spawn(async move {
@@ -175,11 +175,15 @@ pub async fn start(store: &Store, svc: &Services) -> anyhow::Result<()> {
             let claim=sqlx::query_scalar::<_,String>("UPDATE reader_jobs SET state='running',error=NULL WHERE id=(SELECT id FROM reader_jobs WHERE state='pending' ORDER BY (user_id<=?),user_id,(page IS NULL),created,id LIMIT 1) RETURNING id").bind(&last_owner).fetch_optional(store.pool()).await;
             match claim {
                 Ok(Some(id)) => {
-                    if let Ok(Some(j)) = job::Entity::find_by_id(&id).one(store.db()).await {
+                    if let Ok(Some(j)) = job::Entity::find_by_id(&id)
+                        .one(store.db())
+                        .await
+                        .map_err(ApiError::from)
+                    {
                         last_owner.clone_from(&j.user_id);
                         if let Err(e) = run_job(&store, &svc, &j).await {
-                            let _=sqlx::query("UPDATE reader_jobs SET state='failed',error=? WHERE id=? AND state='running'").bind(e.to_string()).bind(&id).execute(store.pool()).await;
-                            svc.notify(
+                            let _=sqlx::query("UPDATE reader_jobs SET state='failed',error=? WHERE id=? AND state='running'").bind(e.to_string()).bind(&id).execute(store.pool()).await.inspect_err(rd_store::observe_sqlite_error);
+                            store.notify(
                                 &j.user_id,
                                 "doc.progress",
                                 json!({"id":j.doc_id,"job":id,"state":"failed"}),
@@ -189,6 +193,7 @@ pub async fn start(store: &Store, svc: &Services) -> anyhow::Result<()> {
                 }
                 Ok(None) => tokio::time::sleep(Duration::from_secs(1)).await,
                 Err(e) => {
+                    rd_store::observe_sqlite_error(&e);
                     tracing::error!(%e,"reading OCR queue");
                     tokio::time::sleep(Duration::from_secs(3)).await
                 }
@@ -211,10 +216,23 @@ async fn run_job(store: &Store, svc: &Services, j: &job::Model) -> Result<(), Ap
     let n = next.unwrap_or(begin);
     let (file, dir) = documents::paths(store, &doc);
     let lang = j.lang.clone();
-    let blocks = tokio::task::spawn_blocking(move || rd_format::ocr(&file, &dir, n, &lang))
-        .await
-        .map_err(ApiError::internal)?
-        .map_err(ApiError::internal)?;
+    let slot = svc.batch_permit().await?;
+    // The job may have been paused or cancelled while another batch held the permit.
+    if job::Entity::find_by_id(&j.id)
+        .filter(job::Column::State.eq("running"))
+        .one(store.db())
+        .await?
+        .is_none()
+    {
+        return Ok(());
+    }
+    let blocks = tokio::task::spawn_blocking(move || {
+        let _slot = slot;
+        rd_format::ocr(&file, &dir, n, &lang)
+    })
+    .await
+    .map_err(ApiError::internal)?
+    .map_err(ApiError::internal)?;
     let words = blocks
         .into_iter()
         .map(|b| b.text)
@@ -247,7 +265,7 @@ async fn run_job(store: &Store, svc: &Services, j: &job::Model) -> Result<(), Ap
         }
     }
     tx.commit().await?;
-    svc.notify(
+    store.notify(
         &j.user_id,
         "doc.progress",
         json!({"id":j.doc_id,"job":j.id,"progress":progress}),
@@ -269,11 +287,7 @@ async fn searchable(
             "searchable PDF requires a fixed-layout document and Tesseract",
         ));
     }
-    let slot = svc
-        .workers
-        .acquire_owned()
-        .await
-        .map_err(ApiError::internal)?;
+    let slot = svc.batch_permit().await?;
     let bytes = tokio::task::spawn_blocking(move || {
         let _slot = slot;
         rd_format::searchable_pdf(&file, &dir, &lang)

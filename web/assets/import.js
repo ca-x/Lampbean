@@ -6,22 +6,26 @@ function openLink(doc) {
   link.href='/reader?id='+encodeURIComponent(doc.id)+'&lang='+lang;
   return link;
 }
-async function upload(files){
+async function upload(files, ui, owner){
   for(const file of files){
-    const row=el('li'),label=el('span',file.name),progress=el('span',t('importing'),'subtle');row.append(label,progress);$('list').append(row);
+    const row=el('li'),label=el('span',file.name),progress=el('span','','subtle');
+    const controller=new AbortController();
+    const cancel=button(t('cancel'),()=>controller.abort());
+    row.append(label,progress,cancel);$('list').append(row);
     try{
-      const doc=await api('/docs?name='+encodeURIComponent(file.name),{method:'POST',body:file});
-      progress.replaceWith(openLink(doc));
-    }catch(e){showError(e,progress);row.append(button(t('retry'),()=>{row.remove();upload([file]);}));}
+      const id=await ui.uploadBook(api,file,{owner,signal:controller.signal,
+        progress(stage,done,total){progress.textContent=t(stage)+' '+Math.floor(100*done/total)+'%';},
+        finishing(){cancel.disabled=true;progress.textContent=t('importing');}});
+      progress.replaceWith(openLink({id}));cancel.remove();
+    }catch(e){
+      cancel.remove();
+      if(controller.signal.aborted)progress.textContent=t('upload-cancelled');else showError(e,progress);
+      row.append(button(t('retry'),()=>{row.remove();upload([file],ui,owner);}));
+    }
   }
 }
-async function samples() {
-  try {
-    const docs=await api('/samples',{method:'POST'});
-    for(const doc of docs){const row=el('li');row.append(el('span',doc.title),openLink(doc));$('list').append(row);}
-  }catch(e){showError(e);}
-}
 export async function startUtility(ui) {
-  try{await api('/me');}catch(error){if(error.status===401)return;showError(error);}
-  ui.dropArea($('intake'),{t,title:'drop',upload,samples});
+  let me;
+  try{me=await api('/me');}catch(error){if(error.status!==401)showError(error);return;}
+  ui.dropArea($('intake'),{t,title:'drop',upload:files=>upload(files,ui,me.id)});
 }

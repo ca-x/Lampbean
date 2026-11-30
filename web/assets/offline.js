@@ -17,16 +17,33 @@ async function request(store, mode, fn) {
 }
 export const cached=key=>request('entries','readonly',s=>s.get(key));
 export const remember=(key,value)=>request('entries','readwrite',s=>s.put(value,key));
-export async function enqueue(op) {
+// Check legacy saves during shell upgrades without loading private book blobs.
+export async function hasSavedPdf() {
+  const db = await database();
+  return new Promise((resolve, reject) => {
+    const req = db.transaction('entries').objectStore('entries').openKeyCursor();
+    req.onsuccess = () => {
+      const cursor = req.result;
+      if (!cursor || /^[^/]+\/[^/]+\/file$/.test(cursor.key)) resolve(!!cursor);
+      else cursor.continue();
+    };
+    req.onerror = () => reject(req.error);
+  });
+}
+export async function enqueue(op, positionKey) {
   const db=await database();
   return new Promise((resolve,reject)=>{
-    const tx=db.transaction('outbox','readwrite'),store=tx.objectStore('outbox');
-    store.getAll().onsuccess=e=>{
-      const prior=e.target.result.filter(x=>x.owner===op.owner&&x.doc_id===op.doc_id&&x.entity===op.entity&&x.id===op.id).sort((a,b)=>a.created-b.created).at(-1);
-      if(prior){op.after=prior.op_id;op.created=Math.max(op.created,prior.created+1);}
-      store.put(op);
+    const tx=db.transaction(['outbox','entries'],'readwrite'),store=tx.objectStore('outbox'),entries=tx.objectStore('entries');
+    entries.get('@owner').onsuccess=event=>{
+      if(event.target.result!==op.owner){tx.abort();return;}
+      if(positionKey)entries.put(op.data,positionKey);
+      store.getAll().onsuccess=e=>{
+        const prior=e.target.result.filter(x=>x.owner===op.owner&&x.doc_id===op.doc_id&&x.entity===op.entity&&x.id===op.id).sort((a,b)=>a.created-b.created).at(-1);
+        if(prior){op.after=prior.op_id;op.created=Math.max(op.created,prior.created+1);}
+        store.put(op);
+      };
     };
-    tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);
+    tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error || new DOMException('Library session changed','AbortError'));
   });
 }
 export const changes=async owner=>(await request('outbox','readonly',s=>s.getAll())).filter(x=>x.owner===owner).sort((a,b)=>a.created-b.created);
@@ -47,37 +64,90 @@ export async function acknowledge(op,receipt) {
 }
 
 export const activeOwner=()=>cached('@owner');
-export const setOwner=id=>remember('@owner',id);
 
-// Seed the same responses as the worker on the first visit, before it controls this tab.
-export async function rememberSession(status, user) {
-  const db=await database();
-  return new Promise((resolve,reject)=>{
-    const tx=db.transaction('entries','readwrite'), entries=tx.objectStore('entries');
-    const body=value=>new Blob([JSON.stringify(value)],{type:'application/json'});
-    entries.put(body(status),'@status');
-    if(user){
-      entries.put(user.id,'@owner');
-      entries.put(body(user),user.id+'/http//api/v1/me');
-    }
-    tx.oncomplete=resolve;
-    tx.onabort=()=>reject(tx.error);
+// Read the account and logout generation in the same transaction as each private cache operation.
+async function scopedEntries(mode, operation) {
+  const db = await database();
+  return new Promise((resolve,reject) => {
+    const tx = db.transaction('entries', mode), entries = tx.objectStore('entries');
+    const owner = entries.get('@owner'), generation = entries.get('@session-generation');
+    let result;
+    generation.onsuccess = () => { result = operation(entries, {owner:owner.result, generation:generation.result || 0}); };
+    tx.oncomplete = () => resolve(result instanceof IDBRequest ? result.result : result);
+    tx.onabort = tx.onerror = () => reject(tx.error);
   });
 }
 
-// A signed-out browser must not reopen the previous reader from its offline cache.
-// Pending writes stay scoped to their author and can replay after that author signs in.
-export async function signOut() {
-  const db=await database();
-  return new Promise((resolve,reject)=>{
-    const tx=db.transaction('entries','readwrite');
-    const entries=tx.objectStore('entries');
-    const status=entries.get('@status');
-    status.onsuccess=()=>{
+export const shelfSession = () => scopedEntries('readonly', (_, scope) => scope);
+const sameSession = (a, b) => a && a.owner === b.owner && a.generation === b.generation;
+
+function adoptOwner(entries, current, owner) {
+  if (owner === current.owner) return;
+  entries.put(owner, '@owner');
+  entries.put(current.generation + 1, '@session-generation');
+}
+
+// The worker may already have applied this same /me response.
+export function readerSession(expected, owner) {
+  return scopedEntries('readwrite', (entries, current) => {
+    if (!sameSession(expected, current)) {
+      if (current.owner === owner && expected.owner !== owner && current.generation === expected.generation + 1) return current;
+      return null;
+    }
+    adoptOwner(entries, current, owner);
+    return {owner, generation:current.generation + Number(current.owner !== owner)};
+  });
+}
+
+export async function readerEntry(scope, mode, operation) {
+  const stale = Symbol();
+  const result = await scopedEntries(mode, (entries, current) =>
+    sameSession(scope, current) ? operation(entries) : stale);
+  if (result === stale) throw new DOMException('Library session changed', 'AbortError');
+  return result;
+}
+
+export function cachedShelf(scope, resource) {
+  return scopedEntries('readonly', (entries, current) => {
+    if (current.owner && sameSession(scope, current)) return entries.get(current.owner + '/http/' + resource);
+  });
+}
+
+export function saveShelf(scope, resource, body, authenticatedOwner) {
+  return scopedEntries('readwrite', (entries, current) => {
+    if (!sameSession(scope, current)) return;
+    const owner = authenticatedOwner || current.owner;
+    if (!owner) return;
+    if (authenticatedOwner) adoptOwner(entries, current, owner);
+    entries.put(body, owner + '/http/' + resource);
+  });
+}
+
+// Seed the same responses as the worker on the first visit, before it controls this tab.
+export function rememberSession(status, user, expected) {
+  return scopedEntries('readwrite', (entries, current) => {
+    if (expected && !sameSession(expected, current)) return;
+    const body = value => new Blob([JSON.stringify(value)], {type:'application/json'});
+    entries.put(body(status), '@status');
+    if (user) {
+      adoptOwner(entries, current, user.id);
+      entries.put(body(user), user.id + '/http//api/v1/me');
+    }
+  });
+}
+
+// The generation also invalidates responses which started before this logout and finished afterwards.
+export function signOut(expected, revokeOnReconnect = false) {
+  return scopedEntries('readwrite', (entries, current) => {
+    if (expected && !sameSession(expected, current)) return;
+    if (!current.owner && current.generation) return true;
+    const status = entries.get('@status');
+    status.onsuccess = () => {
       entries.clear();
-      if(status.result)entries.put(status.result,'@status');
+      entries.put(current.generation + 1, '@session-generation');
+      if (revokeOnReconnect && current.owner) entries.put(current.owner, '@pending-logout');
+      if (status.result) entries.put(status.result, '@status');
     };
-    tx.oncomplete=resolve;
-    tx.onabort=()=>reject(tx.error);
+    return true;
   });
 }

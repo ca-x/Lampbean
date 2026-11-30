@@ -105,7 +105,7 @@ def binaries(triple=None):
     output = DIST / "binary"
     output.mkdir(parents=True, exist_ok=True)
     files = [(target / (name + suffix), name + suffix) for name in ("rd-local", "rd-server")]
-    for name in ["LICENSE", "README.md", "README.en.md", "docs/reading-features.md"]:
+    for name in ["LICENSE", "README.md", "README.en.md", "docs/reading-features.md", "docs/performance.md"]:
         files.append((ROOT / name, name))
     files.extend((p, p.relative_to(ROOT).as_posix()) for p in sorted((ROOT/"docs/screenshots").glob("*.png")))
     if windows:

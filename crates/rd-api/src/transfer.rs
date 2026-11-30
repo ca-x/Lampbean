@@ -1,5 +1,5 @@
 use crate::{
-    MAX_BOOK_BYTES, Services, documents,
+    Services, documents,
     entity::{transfer as session, upload},
     files::Upload,
     now,
@@ -25,7 +25,7 @@ use tempfile::NamedTempFile;
 use uuid::Uuid;
 
 const LIFE: i64 = 600;
-const CHUNK: usize = 2 * 1024 * 1024;
+pub(super) const CHUNK: usize = 2 * 1024 * 1024;
 pub fn router() -> Router<Store> {
     Router::new()
         .route("/transfer/sessions", post(create))
@@ -88,8 +88,7 @@ async fn active(store: &Store, id: &str) -> Result<session::Model, ApiError> {
         .filter(session::Column::Expires.gt(now()))
         .filter(session::Column::State.ne("closed"))
         .one(store.db())
-        .await
-        .map_err(ApiError::internal)?
+        .await?
         .ok_or_else(ApiError::missing)
 }
 async fn sender(store: &Store, id: &str, h: &HeaderMap) -> Result<session::Model, ApiError> {
@@ -137,8 +136,7 @@ async fn lookup(
         .filter(session::Column::State.eq("pending"))
         .filter(session::Column::Expires.gt(now()))
         .all(store.db())
-        .await
-        .map_err(ApiError::internal)?;
+        .await?;
     let [s] = sessions.as_slice() else {
         return Err(ApiError::missing());
     };
@@ -178,7 +176,8 @@ pub(crate) async fn cleanup(store: &Store) {
     )
     .bind(now())
     .fetch_all(store.pool())
-    .await;
+    .await
+    .inspect_err(rd_store::observe_sqlite_error);
     if let Ok(ids) = expired {
         for id in ids {
             let _ = tokio::fs::remove_dir_all(store.root().join("transfers").join(id)).await;
@@ -191,6 +190,7 @@ struct FileInfo {
     size: i64,
 }
 async fn begin(
+    Extension(svc): Extension<Services>,
     State(store): State<Store>,
     Path(id): Path<String>,
     h: HeaderMap,
@@ -201,7 +201,7 @@ async fn begin(
         return Err(ApiError::forbidden());
     }
     if q.size <= 0
-        || q.size > MAX_BOOK_BYTES as i64
+        || q.size > svc.max_book_bytes as i64
         || q.name.trim().is_empty()
         || q.name.len() > 512
         || q.name.contains(['/', '\\'])
@@ -234,8 +234,7 @@ async fn authorized_upload(
 ) -> Result<(upload::Model, session::Model), ApiError> {
     let u = upload::Entity::find_by_id(id)
         .one(store.db())
-        .await
-        .map_err(ApiError::internal)?
+        .await?
         .ok_or_else(ApiError::missing)?;
     let s = sender(store, &u.transfer_id, h).await?;
     if s.state != "approved" {
@@ -260,23 +259,46 @@ async fn chunk(
     body: Bytes,
 ) -> Result<Json<Value>, ApiError> {
     let (u, _) = authorized_upload(&store, &id, &h).await?;
-    let from = i64::from(n) * CHUNK as i64;
-    let len = body.len() as i64;
-    if from > u.received || from >= u.size || len != (u.size - from).min(CHUNK as i64) {
-        return Err(ApiError::bad("chunk offset or size mismatch"));
-    }
     let path = store
         .root()
         .join("transfers")
         .join(&u.transfer_id)
         .join(&id);
+    let next = store_chunk(path, n, body, u.received, u.size).await?;
+    let from = i64::from(n) * CHUNK as i64;
+    sqlx::query("UPDATE reader_uploads SET received=? WHERE id=? AND received=?")
+        .bind(next)
+        .bind(id)
+        .bind(from)
+        .execute(store.pool())
+        .await?;
+    Ok(Json(json!({"received":u.received.max(next)})))
+}
+pub(super) async fn store_chunk(
+    path: std::path::PathBuf,
+    n: u32,
+    body: Bytes,
+    received: i64,
+    size: i64,
+) -> Result<i64, ApiError> {
+    let from = i64::from(n) * CHUNK as i64;
+    let len = body.len() as i64;
+    if from > received || from >= size || len != (size - from).min(CHUNK as i64) {
+        return Err(ApiError::bad("chunk offset or size mismatch"));
+    }
     tokio::task::spawn_blocking(move || -> Result<(), ApiError> {
         let mut tmp = NamedTempFile::new_in(&path).map_err(ApiError::internal)?;
         tmp.write_all(&body).map_err(ApiError::internal)?;
         tmp.as_file().sync_data().map_err(ApiError::internal)?;
         let dst = path.join(n.to_string());
         match tmp.persist_noclobber(&dst) {
-            Ok(_) => Ok(()),
+            Ok(_) => {
+                #[cfg(unix)]
+                std::fs::File::open(&path)
+                    .and_then(|dir| dir.sync_all())
+                    .map_err(ApiError::internal)?;
+                Ok(())
+            }
             Err(e)
                 if e.error.kind() == std::io::ErrorKind::AlreadyExists
                     && std::fs::read(&dst).map_err(ApiError::internal)?.as_slice()
@@ -292,13 +314,7 @@ async fn chunk(
     })
     .await
     .map_err(ApiError::internal)??;
-    sqlx::query("UPDATE reader_uploads SET received=? WHERE id=? AND received=?")
-        .bind(from + len)
-        .bind(id)
-        .bind(from)
-        .execute(store.pool())
-        .await?;
-    Ok(Json(json!({"received":u.received.max(from+len)})))
+    Ok(from + len)
 }
 async fn finish(
     State(store): State<Store>,
@@ -316,11 +332,33 @@ async fn finish(
     }
     let path = store.root().join("transfers").join(s.id).join(&id);
     let staging = store.root().join("staging");
-    let input = tokio::task::spawn_blocking(move || -> Result<Upload, ApiError> {
+    let slot = svc.batch_permit().await?;
+    let input = assemble(slot, path, staging, u.name, u.size, None).await?;
+    let doc = documents::import(&store, &svc, &owner, input).await?;
+    sqlx::query("UPDATE reader_uploads SET doc_id=? WHERE id=?")
+        .bind(&doc.id)
+        .bind(id)
+        .execute(store.pool())
+        .await?;
+    Ok(Json(json!({"doc_id":doc.id})))
+}
+pub(super) async fn assemble(
+    slot: tokio::sync::OwnedSemaphorePermit,
+    path: std::path::PathBuf,
+    staging: std::path::PathBuf,
+    name: String,
+    expected_size: i64,
+    expected_sha: Option<String>,
+) -> Result<Upload, ApiError> {
+    tokio::task::spawn_blocking(move || -> Result<Upload, ApiError> {
+        let _slot = slot;
         let mut file = NamedTempFile::new_in(staging).map_err(ApiError::internal)?;
         let mut hash = blake3::Hasher::new();
+        let mut sha = expected_sha
+            .as_ref()
+            .map(|_| ring::digest::Context::new(&ring::digest::SHA256));
         let mut size = 0;
-        for n in 0..(u.size as usize).div_ceil(CHUNK) {
+        for n in 0..(expected_size as usize).div_ceil(CHUNK) {
             let mut src =
                 std::fs::File::open(path.join(n.to_string())).map_err(ApiError::internal)?;
             let mut buf = [0; 65536];
@@ -331,28 +369,35 @@ async fn finish(
                 }
                 file.write_all(&buf[..got]).map_err(ApiError::internal)?;
                 hash.update(&buf[..got]);
+                if let Some(sha) = &mut sha {
+                    sha.update(&buf[..got]);
+                }
                 size += got as i64;
             }
         }
-        if size != u.size {
+        if size != expected_size {
             return Err(ApiError::bad("upload has the wrong size"));
         }
+        if let (Some(sha), Some(expected)) = (sha, expected_sha) {
+            let actual = sha
+                .finish()
+                .as_ref()
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect::<String>();
+            if actual != expected {
+                return Err(ApiError::bad("file digest mismatch"));
+            }
+        }
         Ok(Upload {
-            name: u.name,
+            name,
             file,
             hash: hash.finalize().to_hex().to_string(),
             size,
         })
     })
     .await
-    .map_err(ApiError::internal)??;
-    let doc = documents::import(&store, &svc, &owner, input).await?;
-    sqlx::query("UPDATE reader_uploads SET doc_id=? WHERE id=?")
-        .bind(&doc.id)
-        .bind(id)
-        .execute(store.pool())
-        .await?;
-    Ok(Json(json!({"doc_id":doc.id})))
+    .map_err(ApiError::internal)?
 }
 #[derive(Deserialize)]
 struct Qr {

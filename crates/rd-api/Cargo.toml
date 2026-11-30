@@ -10,7 +10,11 @@ default = ["web-shell"]
 web-shell = []
 
 [dependencies]
+brotli = "8"
+flate2 = "1"
+httpdate = "1"
 base64 = "0.22"
+http-range-header = "0.4"
 hyper = { version = "1", features = ["client", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 if-addrs = "0.15"
@@ -26,6 +30,7 @@ clap = { version = "4", features = ["derive", "env"] }
 directories = "6"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 mime_guess = "2"
+percent-encoding = "2"
 md-5 = "0.10"
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 rd-store = { path = "../rd-store" }
@@ -47,6 +52,11 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 ttf-parser = "0.25"
 uuid = { version = "1", features = ["v4","v7","serde"] }
 wuff = "0.2"
+
+[build-dependencies]
+brotli = "8"
+flate2 = "1"
+serde_json = "1"
 
 [[bin]]
 name = "rd-local"

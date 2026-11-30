@@ -6,6 +6,7 @@ import { LibraryHost } from "lampbean-native";
 import { Camera } from "nsh-extra";
 import { Shell } from "./web/src/Shell";
 import * as s from "./web/src/service";
+import { uploadProgress } from "./web/src/uploads";
 import { sections, type Connection, type NativeLibrary, type Section } from "./web/src/model";
 import { tr } from "./web/src/strings";
 import { finishReaderSignOut, ReaderSession, signOutReader } from "./ReaderSession";
@@ -15,7 +16,15 @@ const host: NativeLibrary = {
     if (!process.dataDir) throw new Error(tr("missingStorage"));
     return JSON.parse(await LibraryHost.open(process.dataDir)) as Connection;
   },
-  async importPath(path, conn) { await LibraryHost.importFile(path, conn.origin, conn.token); },
+  async importPath(path, conn) {
+    const name=path.split(/[\\/]/).pop() || path;
+    try { await LibraryHost.importFile(path,conn.origin,conn.token,(phase,percent)=>uploadProgress(conn,name,phase,percent)); }
+    catch (e) {
+      const limit=/BOOK_LIMIT=(\d+)/.exec(e instanceof Error?e.message:String(e));
+      if (limit) throw new Error(tr("bookLimit",{limit:Number(limit[1])/1048576}));
+      throw e;
+    }
+  },
   cameraAvailable: () => Camera.available(),
   async scanOrigin(camera) {
     const image = camera
@@ -44,7 +53,6 @@ function menuItems(): Record<MenuGroup, MenuItem[]> {
   return {
     file: [
       {label: tr("importBooks"), shortcut: "mod+o", disabled, onSelect: () => void s.importFiles()},
-      {label: tr("samples"), disabled, onSelect: () => void s.samples()},
       {label: tr("openTransfer"), disabled, onSelect: () => s.smallPage("transfer")}
     ],
     edit: [

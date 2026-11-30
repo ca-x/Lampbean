@@ -7,6 +7,10 @@ import {join,resolve} from 'node:path';
 import {createInterface} from 'node:readline';
 import {chromium} from 'playwright';
 import {offlineBookFonts} from './reader-fonts.mjs';
+import {checkTapZones} from './reader-taps.mjs';
+import {checkPdfToolbar} from './pdf-toolbar.mjs';
+import {checkOfflinePdf} from './pdf-offline.mjs';
+import {seedBooks} from './book-fixtures.mjs';
 
 // Run from web/ after building rd-local, or pass the executable path.
 const binary=resolve(process.argv[2]||'../target/debug/rd-local');
@@ -23,7 +27,7 @@ try {
   browser=await chromium.launch({...(process.env.CHROME_BIN&&{executablePath:process.env.CHROME_BIN})});
   const context=await browser.newContext({locale:'zh-CN',viewport:{width:1000,height:780}});
   assert.equal((await context.request.get(bootstrap,{maxRedirects:0})).status(),303);
-  const books=await (await context.request.post(origin+'/api/v1/samples')).json();
+  const books=await seedBooks(context.request,origin+'/api/v1');
   const book=books.find(item=>item.title==='On Keeping Field Notes');
   assert(book?.pages>1);
   const page=await context.newPage();
@@ -57,7 +61,20 @@ try {
   await page.getByRole('textbox').fill('Return to this passage.');
   await page.getByRole('button',{name:'Save',exact:true}).click();
   await page.locator('mark.has-note').first().waitFor();
+  // Deliver the real sync response while the hover card is waiting to dismiss.
+  await page.evaluate(path=>{
+    const originalFetch=window.fetch;
+    window.fetch=async (...args)=>{
+      const response=await originalFetch(...args);
+      if(args[0]===path){
+        window.fetch=originalFetch;
+        await new Promise(resolve=>{ window.releaseNoteRefresh=resolve; });
+      }
+      return response;
+    };
+  },'/api/v1/docs/'+book.id+'/annotations');
   await context.setOffline(false);
+  await page.waitForFunction(()=>typeof window.releaseNoteRefresh==='function');
   await page.waitForFunction(async id=>{
     const response=await fetch('/api/v1/docs/'+id+'/annotations');
     if(!response.ok)return false;
@@ -75,6 +92,7 @@ try {
   await card.getByText('Return to this passage.').waitFor();
   await card.hover();
   await page.mouse.move(1,1);
+  await page.evaluate(()=>window.releaseNoteRefresh());
   await card.waitFor({state:'hidden'});
   await page.locator('#viewport').focus();
   await page.keyboard.press('Tab');
@@ -118,8 +136,31 @@ try {
   assert.equal(await page.locator('#position').innerText(), '1 / 2');
   assert.deepEqual(requests, [], 'Changing layout must reuse the loaded chapter.');
   await offlineBookFonts(context,page,origin,data);
+  await checkTapZones(browser,context,origin,longBook.id);
+  await checkPdfToolbar(browser,context,origin);
+  await checkOfflinePdf(browser,context,origin,data);
+  // A collection changing pages must restore keyboard focus to the newly mounted row.
+  const sections=Array.from({length:165},(_,i)=>'Coastal observations '+(i+1));
+  const manySections=await context.request.post(origin+'/api/v1/docs?name=Chronicle.txt',{
+    data:Buffer.from(sections.join('\f')),headers:{'Content-Type':'application/octet-stream'},
+  });
+  assert(manySections.ok());
+  const chronicle=await manySections.json();
+  await page.goto(origin+'/reader?id='+chronicle.id+'&lang=en&page=75');
+  await page.locator('.reader.ready').waitFor();
+  if(await page.locator('body.immersive').count())await page.keyboard.press('Escape');
+  await page.locator('#toc').click();
+  const focusedChapter=number=>page.waitForFunction(n=>
+    document.activeElement?.matches('.toc-row') && document.activeElement.querySelector('.folio')?.textContent===String(n),number);
+  await focusedChapter(76);
+  assert(await page.locator('.toc-row').count()<chronicle.pages);
+  await page.keyboard.press('Home');await focusedChapter(1);
+  await page.keyboard.press('End');await focusedChapter(165);
+  await page.locator('.toc-filter input').fill('83');
+  await page.locator('.toc-row').click();
+  await page.waitForFunction(()=>document.getElementById('position').textContent==='83 / 165');
   assert.deepEqual(errors,[]);
-  console.log('Reader passed immersive entry, keyboard TOC, annotation previews and editing, bookmarks, offline sync and embedded fonts, and paged navigation.');
+  console.log('Reader passed keyboard navigation, annotations and offline sync, font rendering, mobile tap zones and PDF toolbar layout.');
 }finally{
   await browser?.close();
   if(host.exitCode===null&&host.signalCode===null){const exited=once(host,'exit');host.kill();await exited;}

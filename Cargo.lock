@@ -370,6 +370,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "brotli"
+version = "8.0.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5cc91aac060a7a1e25823bdccbfb6af1875b88f17c6daac97894eed8207166b3"
+dependencies = [
+ "alloc-no-stdlib 2.0.4",
+ "alloc-stdlib",
+ "brotli-decompressor 5.0.3",
+]
+
+[[package]]
 name = "brotli-decompressor"
 version = "5.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1760,6 +1771,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
+name = "memmap2"
+version = "0.9.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6b0ca1155a9ecc25aa12e8313a119f32edf0255fea2f44839c4ac0a12b2ac157"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "mime"
 version = "0.3.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2441,21 +2461,26 @@ dependencies = [
 
 [[package]]
 name = "rd-api"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "axum",
  "base64",
  "blake3",
+ "brotli",
  "clap",
  "directories",
+ "flate2",
  "fs2",
+ "http-range-header",
+ "httpdate",
  "hyper",
  "hyper-util",
  "if-addrs",
  "image",
  "md-5 0.10.6",
  "mime_guess",
+ "percent-encoding",
  "qrcode",
  "rcgen",
  "rd-format",
@@ -2484,7 +2509,7 @@ dependencies = [
 
 [[package]]
 name = "rd-format"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "base64",
  "blake3",
@@ -2496,6 +2521,7 @@ dependencies = [
  "libc",
  "lopdf",
  "markup5ever_rcdom",
+ "memmap2",
  "percent-encoding",
  "pulldown-cmark",
  "resvg",
@@ -2510,7 +2536,7 @@ dependencies = [
 
 [[package]]
 name = "rd-store"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "argon2",
  "axum",

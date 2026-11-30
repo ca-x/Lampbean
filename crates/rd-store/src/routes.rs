@@ -71,6 +71,7 @@ pub fn router() -> Router<Store> {
         .route("/devices", get(devices::list))
         .route("/devices/{id}", put(devices::register))
         .route("/folders", get(folders::list).post(folders::create))
+        .route("/folders/group", post(folders::group_books))
         .route(
             "/folders/{id}",
             get(folders::detail)

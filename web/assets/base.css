@@ -49,7 +49,6 @@ dialog{padding:0;color:var(--ink);background:var(--surface);border:1px solid var
 .utility .drop.drag { border-color:var(--focus); outline:2px solid var(--focus); outline-offset:-2px; background:var(--quiet); }
 .utility .drop-mark { width:54px; height:54px; object-fit:contain; margin-bottom:3px; }
 .utility .drop .actions { justify-content:center; margin-top:12px; }
-.utility .utility-samples { justify-self:center; color:var(--accent); text-underline-offset:.22em; text-decoration:underline; }
 .utility .files { margin:14px 0 0; }
 .utility .files li { display:flex; flex-wrap:wrap; gap:6px 12px; padding-block:10px; }
 .utility .files li > :first-child { flex:1 1 10rem; min-width:0; font-weight:550; }

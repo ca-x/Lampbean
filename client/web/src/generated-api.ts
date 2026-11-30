@@ -125,6 +125,7 @@ export interface Schemas {
     percent: number;
     cover_url: string;
     folder_id: string | null;
+    last_read_at: number | null;
   };
   DocumentPatch: {
     title?: string;
@@ -164,6 +165,7 @@ export interface Schemas {
     updated_at: number;
     deleted_at: number | null;
     conflict_of: string | null;
+    style: Schemas["AnnotationStyle"];
   };
   ProgressInput: {
     device_id: string;
@@ -216,6 +218,7 @@ export interface Schemas {
     doc_id: string;
     title: string;
     quote: string;
+    source: "metadata" | "part" | "annotation";
     locator: Schemas["Locator"];
   };
   TocEntry: {
@@ -401,6 +404,7 @@ export interface Schemas {
     cfi?: string | null;
     kind: "fixed";
     page: number;
+    rects?: Array<Schemas["Rect"]>;
   };
   ReflowLocator: {
     v: 1;
@@ -424,6 +428,7 @@ export interface Schemas {
     locator_end?: Schemas["Locator"] | null;
     tags?: Array<string>;
     device_id?: string;
+    style?: Schemas["AnnotationStyle"];
   };
   AnnotationPatch: {
     id?: string;
@@ -437,6 +442,7 @@ export interface Schemas {
     device_id?: string;
     base_seq?: number;
     seq?: number;
+    style?: Schemas["AnnotationStyle"];
   };
   KoPositionInput: {
     document: string;
@@ -611,6 +617,37 @@ export interface Schemas {
   PasswordChange: {
     current_password: string;
     new_password: string;
+  };
+  GroupBooks: {
+    name: string;
+    parent_id: string | null;
+    anchor_id: string;
+    doc_ids: Array<string>;
+  };
+  GroupedBooks: {
+    folder: Schemas["Folder"];
+    empty_folders: Array<Schemas["Folder"]>;
+  };
+  MovedBooks: {
+    empty_folders: Array<Schemas["Folder"]>;
+  };
+  AnnotationStyle: "highlight" | "solid" | "dashed" | "wavy" | "double";
+  AdminMetrics: {
+    cache_hits: number;
+    cache_misses: number;
+    cache_bytes: number;
+    cache_limit_bytes: number;
+    ocr_jobs: number;
+    sqlite_busy_total: number;
+    library_bytes: number | null;
+  };
+  AccountUpload: {
+    id: string;
+    name: string;
+    size: number;
+    chunk_bytes: number;
+    received: number;
+    doc_id: string | null;
   };
 }
 
@@ -922,16 +959,6 @@ export interface Operations {
       "500": Schemas["ApiError"] | string;
     };
   };
-  importSamples: {
-    responses: {
-      "200": Array<Schemas["Document"]>;
-      "400": Schemas["ApiError"] | string;
-      "401": Schemas["ApiError"] | string;
-      "403": Schemas["ApiError"] | string;
-      "413": Schemas["ApiError"] | string;
-      "500": Schemas["ApiError"] | string;
-    };
-  };
   getDocument: {
     path: {
       id: string;
@@ -1134,6 +1161,7 @@ export interface Operations {
     query: {
       q: string;
       doc?: string;
+      offset?: number;
     };
     responses: {
       "200": Array<Schemas["SearchHit"]>;
@@ -1421,7 +1449,7 @@ export interface Operations {
     };
     responses: {
       "200": Uint8Array | string;
-      "206": Uint8Array | string;
+      "206": Uint8Array;
       "304": void;
       "400": Schemas["ApiError"] | string;
       "401": Schemas["ApiError"] | string;
@@ -2084,6 +2112,14 @@ export interface Operations {
       "500": Schemas["ApiError"] | string;
     };
   };
+  getAdminMetrics: {
+    responses: {
+      "200": Schemas["AdminMetrics"];
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "500": Schemas["ApiError"] | string;
+    };
+  };
   getMetrics: {
     responses: {
       "200": string;
@@ -2156,6 +2192,9 @@ export interface Operations {
     path: {
       id: string;
     };
+    query?: {
+      if_empty?: boolean;
+    };
     responses: {
       "204": void;
       "400": Schemas["ApiError"] | string;
@@ -2167,8 +2206,12 @@ export interface Operations {
     };
   };
   moveBooksToFolder: {
+    query?: {
+      report_empty?: boolean;
+    };
     body: Schemas["MoveBooksToFolder"];
     responses: {
+      "200": Schemas["MovedBooks"];
       "204": void;
       "400": Schemas["ApiError"] | string;
       "401": Schemas["ApiError"] | string;
@@ -2297,6 +2340,110 @@ export interface Operations {
       "200": Schemas["User"];
     };
   };
+  groupBooksInFolder: {
+    body: Schemas["GroupBooks"];
+    responses: {
+      "200": Schemas["GroupedBooks"];
+      "400": Schemas["ApiError"] | string;
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "404": Schemas["ApiError"] | string;
+      "409": Schemas["ApiError"] | string;
+      "413": Schemas["ApiError"] | string;
+      "415": Schemas["ApiError"] | string;
+      "422": Schemas["ApiError"] | string;
+      "500": Schemas["ApiError"] | string;
+    };
+  };
+  getAccountUploadLimits: {
+    responses: {
+      "200": {
+        max_book_bytes: number;
+        chunk_bytes: number;
+      };
+      "400": Schemas["ApiError"] | string;
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "404": Schemas["ApiError"] | string;
+      "413": Schemas["ApiError"] | string;
+    };
+  };
+  beginAccountUpload: {
+    body: {
+      name: string;
+      size: number;
+      sha256: string;
+      owner?: string;
+    };
+    responses: {
+      "200": Schemas["AccountUpload"];
+      "400": Schemas["ApiError"] | string;
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "404": Schemas["ApiError"] | string;
+      "413": Schemas["ApiError"] | string;
+    };
+  };
+  getAccountUpload: {
+    path: {
+      id: string;
+    };
+    responses: {
+      "200": Schemas["AccountUpload"];
+      "400": Schemas["ApiError"] | string;
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "404": Schemas["ApiError"] | string;
+      "413": Schemas["ApiError"] | string;
+    };
+  };
+  cancelAccountUpload: {
+    path: {
+      id: string;
+    };
+    responses: {
+      "200": {
+        cancelled: boolean;
+      };
+      "400": Schemas["ApiError"] | string;
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "404": Schemas["ApiError"] | string;
+      "413": Schemas["ApiError"] | string;
+    };
+  };
+  putAccountUploadChunk: {
+    path: {
+      id: string;
+      n: number;
+    };
+    body: Uint8Array;
+    responses: {
+      "200": {
+        received: number;
+      };
+      "400": Schemas["ApiError"] | string;
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "404": Schemas["ApiError"] | string;
+      "413": Schemas["ApiError"] | string;
+    };
+  };
+  finishAccountUpload: {
+    path: {
+      id: string;
+    };
+    responses: {
+      "200": {
+        doc_id: string;
+      };
+      "400": Schemas["ApiError"] | string;
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "404": Schemas["ApiError"] | string;
+      "413": Schemas["ApiError"] | string;
+    };
+  };
 }
 
 export interface Paths {
@@ -2362,9 +2509,6 @@ export interface Paths {
     get: Operations["listDocuments"];
     post: Operations["importDocument"];
     delete: Operations["trashDocuments"];
-  };
-  "/api/v1/samples": {
-    post: Operations["importSamples"];
   };
   "/api/v1/docs/{id}": {
     get: Operations["getDocument"];
@@ -2594,6 +2738,9 @@ export interface Paths {
   "/health": {
     get: Operations["getHealth"];
   };
+  "/api/v1/admin/metrics": {
+    get: Operations["getAdminMetrics"];
+  };
   "/metrics": {
     get: Operations["getMetrics"];
   };
@@ -2643,6 +2790,25 @@ export interface Paths {
     get: Operations["getAvatar"];
     put: Operations["putAvatar"];
     delete: Operations["removeAvatar"];
+  };
+  "/api/v1/folders/group": {
+    post: Operations["groupBooksInFolder"];
+  };
+  "/api/v1/uploads/limits": {
+    get: Operations["getAccountUploadLimits"];
+  };
+  "/api/v1/uploads": {
+    post: Operations["beginAccountUpload"];
+  };
+  "/api/v1/uploads/{id}": {
+    get: Operations["getAccountUpload"];
+    delete: Operations["cancelAccountUpload"];
+  };
+  "/api/v1/uploads/{id}/chunks/{n}": {
+    put: Operations["putAccountUploadChunk"];
+  };
+  "/api/v1/uploads/{id}/finish": {
+    post: Operations["finishAccountUpload"];
   };
 }
 
@@ -2704,8 +2870,6 @@ export const endpoints = {
   importDocument: { method: "POST", path: "/api/v1/docs", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
   /** Move selected books to the 30-day trash atomically */
   trashDocuments: { method: "DELETE", path: "/api/v1/docs", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
-  /** Import bundled demonstration publications */
-  importSamples: { method: "POST", path: "/api/v1/samples", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
   /** Read document metadata and latest progress */
   getDocument: { method: "GET", path: "/api/v1/docs/{id}", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"], ["ReadKey"]] },
   /** Change a book's title or authors */
@@ -2882,6 +3046,8 @@ export const endpoints = {
   getShellAsset: { method: "GET", path: "/{shell_path}", servers: ["/"], security: [] },
   /** Read service health */
   getHealth: { method: "GET", path: "/health", servers: ["/"], security: [] },
+  /** Read the administrator service overview */
+  getAdminMetrics: { method: "GET", path: "/api/v1/admin/metrics", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]], role: "admin" },
   /** Read aggregate Prometheus metrics */
   getMetrics: { method: "GET", path: "/metrics", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]], role: "admin" },
   /** Read the public OpenAPI 3.1 contract */
@@ -2922,4 +3088,18 @@ export const endpoints = {
   putAvatar: { method: "PUT", path: "/api/v1/me/avatar", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
   /** Remove your profile image */
   removeAvatar: { method: "DELETE", path: "/api/v1/me/avatar", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
+  /** Create a named folder containing a target book and selected books */
+  groupBooksInFolder: { method: "POST", path: "/api/v1/folders/group", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
+  /** Read the configured original-file and chunk limits in bytes */
+  getAccountUploadLimits: { method: "GET", path: "/api/v1/uploads/limits", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
+  /** Create or resume an upload for this account and exact file */
+  beginAccountUpload: { method: "POST", path: "/api/v1/uploads", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
+  /** Read the durable consecutive byte count and completion receipt */
+  getAccountUpload: { method: "GET", path: "/api/v1/uploads/{id}", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
+  /** Discard an unfinished upload */
+  cancelAccountUpload: { method: "DELETE", path: "/api/v1/uploads/{id}", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
+  /** Append or replay a zero-based 2 MiB chunk, with a shorter final chunk */
+  putAccountUploadChunk: { method: "PUT", path: "/api/v1/uploads/{id}/chunks/{n}", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
+  /** Verify the file digest and import it once into the owning shelf */
+  finishAccountUpload: { method: "POST", path: "/api/v1/uploads/{id}/finish", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
 } as const;

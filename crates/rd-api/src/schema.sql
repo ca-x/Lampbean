@@ -33,3 +33,10 @@ CREATE TABLE IF NOT EXISTS reader_kosync_progress (
  user_id TEXT NOT NULL, document TEXT NOT NULL, data TEXT NOT NULL,
  PRIMARY KEY(user_id,document)
 );
+CREATE TABLE IF NOT EXISTS reader_account_uploads (
+ id TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ name TEXT NOT NULL, size INTEGER NOT NULL, sha256 TEXT NOT NULL,
+ received INTEGER NOT NULL DEFAULT 0, doc_id TEXT, expires INTEGER NOT NULL,
+ UNIQUE(owner,name,size,sha256)
+);
+CREATE INDEX IF NOT EXISTS account_upload_expiry ON reader_account_uploads(expires);

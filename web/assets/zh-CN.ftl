@@ -18,6 +18,12 @@ standard = 标准
 large = 大字
 high-contrast = 高对比度
 paragraph-guide = 段落指引
+tap-zones = 轻点区域
+pdf-toolbar = PDF 页面工具
+tap-hint = 轻点左右两侧翻页，轻点中间显示阅读工具。
+tap-left = 左侧翻页区域
+tap-right = 右侧翻页区域
+tap-reset = 恢复三等分
 fine-tune = 详细设置
 highlight-list-empty = 本书的书签、划线和想法会保存在这里。
 web-unavailable = 书架暂时无法打开
@@ -72,6 +78,9 @@ fit = 适应宽度
 reading = 阅读
 note = 写想法
 highlight = 划线
+pen-tool = 笔触
+pen-options = 划线样式
+apply-pen = 添加划线
 copy = 复制
 quote = 所选原文
 save = 保存
@@ -94,7 +103,6 @@ drop = 把书拖到这里
 formats = PDF、EPUB、文本、Markdown、图片和漫画
 uploaded = 已加入书架
 importing = 正在导入…
-samples = 导入示例书
 done = 完成
 transfer = 传书
 new-transfer = 创建传书会话
@@ -129,6 +137,7 @@ chapter = 章
 open-file = 下载原文件
 save-offline = 保存以供离线阅读
 saved-offline = 已可离线阅读
+pdf-offline-unavailable = 离线阅读器未能启动。请通过 HTTPS 或 localhost 打开此书后重试。
 ocr = 识别本页文字
 ocr-queued = 文字识别已加入队列
 reading-goal = 阅读目标
@@ -198,3 +207,23 @@ note-preview-reader = 读者想法
 note-pencil = 编辑想法
 note-preview-action = 查看想法
 note-read-only = 这条想法仅供阅读。
+
+checking = 正在校验文件
+
+uploading = 正在上传
+
+upload-cancelled = 已取消上传
+
+actual-size = 实际大小
+
+hand-tool = 抓手工具
+
+zoom-out = 缩小
+
+zoom-in = 放大
+
+rotate-page = 顺时针旋转
+
+pdf-destination = 跳至文档内位置
+
+reconnecting = 正在重新连接

@@ -7,7 +7,11 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { chromium } from 'playwright';
+import { adminMetrics } from './admin-metrics.mjs';
+import { noteCards } from './note-cards.mjs';
 import { desktopOrganizer, touchOrganizer } from './shelf-organizer.mjs';
+import { offlineShelfSearch, shelfSearchAndScale } from './shelf-search.mjs';
+import { seedBooks } from './book-fixtures.mjs';
 
 // Run against real embedded files, an empty SQLite library and an HttpOnly browser session.
 const binaries = resolve(process.argv[2] || '../target/debug');
@@ -53,7 +57,9 @@ try {
   await page.waitForURL('**/notes');
   await page.getByRole('heading', {level:1}).waitFor();
   await page.getByRole('link', {name:'Bookshelf',exact:true}).click();
-  await page.getByRole('button', {name:'Add sample books'}).click();
+  await page.getByText('Your bookshelf is empty', {exact:true}).waitFor();
+  await seedBooks(ctx.request, origin + '/api/v1');
+  await page.reload();
   const title = 'On Keeping Field Notes';
   await page.getByRole('link', {name:'Read · ' + title,exact:true}).waitFor();
   await desktopOrganizer(page, origin);
@@ -107,6 +113,7 @@ try {
   await ctx.setOffline(true);
   await page.reload();
   await page.getByRole('link', {name:'Read · ' + title,exact:true}).waitFor();
+  await offlineShelfSearch(page);
   await page.getByRole('button', {name:'Profile · Field reader'}).click();
   assert.equal(await profile.getByLabel('Nickname', {exact:true}).isDisabled(), true);
   await page.keyboard.press('Escape');
@@ -124,11 +131,15 @@ try {
   await page.getByRole('tab', {name:'Registration',exact:true}).click();
   await page.getByRole('switch', {name:'Allow public registration'}).waitFor();
 
+  await adminMetrics(page, origin);
+  await noteCards(page, origin);
+
   const configured = await launch('rd-server', 'configured', {LAMPBEAN_ADMIN_USERNAME:'Other reader',LAMPBEAN_ADMIN_PASSWORD:password});
   await page.goto(configured + '/setup');
   await page.waitForURL('**/login');
   await form(page, 'Other reader', password);
   await page.getByRole('heading', {name:'Bookshelf',exact:true}).waitFor();
+  await shelfSearchAndScale(page, configured);
 
   const device = await launch('rd-local', 'device');
   const phone = await browser.newContext({locale:'zh-CN',viewport:{width:390,height:844},isMobile:true,hasTouch:true});

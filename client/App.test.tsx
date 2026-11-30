@@ -10,6 +10,7 @@ test("a returning native server reader signs in and can use the desktop menu",as
       [origin+"/api/v1/docs"]:(req)=>({status:req.headers.authorization==="Bearer opaque"?200:401,body:[]}),
       [origin+"/api/v1/collections"]:{body:[]},[origin+"/api/v1/folders"]:{body:[]},
       [origin+"/api/v1/annotations"]:{body:[]},
+      [origin+"/api/v1/uploads/limits"]:{status:404},
       ["POST "+origin+"/api/v1/docs?name=Desk.txt"]:{status:201,body:{}}
     }});
   await app.waitFor("label:Username");await app.type("label:Username","Lin");await app.type("label:Password","fixture-password");
@@ -28,3 +29,26 @@ test("a returning native server reader signs in and can use the desktop menu",as
   expect(app.requests().some(r=>r.url.endsWith("/docs?name=Desk.txt") && r.headers.authorization==="Bearer opaque")).toBe(true);
   expect(app.shows("id:side-navigation")).toBe(true);
 });
+
+for (const platform of ["android","ios"] as const) {
+  test(platform+" opens the exact note and picture preferences with fresh owner-bound tickets",async()=>{
+    const origin="https://cards.test", base=origin+"/api/v1", user={id:"owner",name:"Lin",role:"member"};
+    const paths:string[]=[], note={id:"海&山",doc_id:"book",type:"note",note:"Blue hour",quote:"The shore",color:"blue",tags:[],author_id:"owner",locator_start:{v:1,kind:"reflow",section:1}};
+    const app=await open("./App.tsx",{platform,locale:"zh-CN",modules:{nsh:{"WebView.available":true}},
+      storage:{"lampbean.mode":"remote","lampbean.server":origin},network:{
+        [base+"/status"]:{body:{mode:"server",registered:true}},["POST "+base+"/auth/login"]:{body:{token:"session",user}},
+        [base+"/docs"]:{body:[]},[base+"/collections"]:{body:[]},[base+"/folders"]:{body:[]},[base+"/annotations"]:{body:[note]},
+        ["POST "+base+"/bridge"]:req=>{expect(req.headers.authorization).toBe("Bearer session");paths.push(JSON.parse(req.body!).path);return {body:{url:"/bridge/once-"+paths.length}};}
+      }});
+    await app.waitFor("label:用户名");await app.type("label:用户名","Lin");await app.type("label:密码","fixture-password");await app.press("登录");
+    await app.waitFor("id:nav-notes");await app.press("id:nav-notes");
+    await app.waitFor("id:export-note-card-"+note.id);await app.press("id:export-note-card-"+note.id);
+    await app.waitUntil(()=>paths.length===1);
+    if (platform==="ios") {await app.waitFor("id:card-browser");await app.press("id:close-card-page");}
+    await app.press("id:nav-settings");await app.waitFor("id:note-card-preferences");await app.press("id:note-card-preferences");
+    await app.waitUntil(()=>paths.length===2);
+    expect(paths).toEqual(["/notes?card=%E6%B5%B7%26%E5%B1%B1&lang=zh-CN","/settings#note-cards"]);
+    if (platform==="android") {await app.waitUntil(()=>app.openedUrls().length===2);expect(app.openedUrls()).toEqual([origin+"/bridge/once-1",origin+"/bridge/once-2"]);}
+    else {await app.waitFor("id:card-browser");expect(app.openedUrls()).toEqual([]);}
+  });
+}

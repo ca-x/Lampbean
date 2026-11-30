@@ -1,8 +1,8 @@
 {
   "name": "Lampbean",
   "id": "io.github.cax.lampbean",
-  "version": "0.3.0",
-  "build": 3,
+  "version": "0.4.0",
+  "build": 4,
   "appearance": "system",
   "icon": {
     "android": "web/assets/lampbean.png",
@@ -43,6 +43,8 @@
       ]
     },
     "picker": true,
+    "share": true,
+    "fs": { "read": ["${dataDir}/downloads"] },
     "clipboard": true,
     "application": true,
     "windows": {

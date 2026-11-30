@@ -155,8 +155,9 @@ pub(super) fn inspect(zip: &mut Archive, output: &Path, book: &mut Publication) 
     let guide_cover = child(package, "guide")
         .and_then(|g| g.children().find(|n| n.attribute("type") == Some("cover")))
         .and_then(|n| resolve(&root, n.attribute("href")?));
+    let mut index_bytes = 0;
     for item in order {
-        let chapter = if item.media.starts_with("image/") {
+        let mut chapter = if item.media.starts_with("image/") {
             let Some(Asset::Image(file, _)) = links.assets.get(&item.path) else {
                 return Err(invalid("missing spine image"));
             };
@@ -170,7 +171,11 @@ pub(super) fn inspect(zip: &mut Archive, output: &Path, book: &mut Publication) 
         } else {
             html::sanitize(&markup(zip, &item.path)?, &item.path, &links)?
         };
-        let index = book.push_section(output, &chapter)?;
+        index_bytes += chapter.text.len();
+        if index_bytes > 64 * crate::MIB as usize {
+            return Err(FormatError::Limit("EPUB search text"));
+        }
+        let index = book.push_section(output, &mut chapter)?;
         if let Some(title) = chapter.heading {
             headings.push(TocEntry {
                 title,
@@ -185,7 +190,7 @@ pub(super) fn inspect(zip: &mut Archive, output: &Path, book: &mut Publication) 
             book.cover = Some(format!("resources/{file}"));
         }
         if fixed
-            && chapter.text.is_empty()
+            && book.parts[index as usize].is_empty()
             && let [file] = chapter.images.as_slice()
         {
             page_images.push(file.clone());

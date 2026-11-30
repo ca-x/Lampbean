@@ -3,6 +3,7 @@ import type { Paths, Schemas } from "./generated-api";
 import * as shelfCache from "./shelf-cache";
 import { setLocale } from "nsh/i18n";
 import { bridgeUrl, formats, materials, readerPath, serverOrigin } from "./model";
+import { sendPicked, uploadLimits } from "./uploads";
 import type { Appearance, Book, Connection, Layout, Locale, Locator, Material, Mode, NativeLibrary, Section, Sort, User } from "./model";
 import { language, tr, type Word } from "./strings";
 
@@ -42,6 +43,7 @@ export class ApiError extends Error {
   constructor(readonly statusCode: number, message: string) { super(message); }
 }
 class TransportError extends Error {}
+export const isTransportFailure = (e:unknown) => e instanceof TransportError;
 export function report(e: unknown) {
   const message = e instanceof Error ? e.message : String(e);
   error.set(message || tr("unknownError")); status.set("");
@@ -58,9 +60,10 @@ interface Target { origin: string; token: string }
 export async function request(path: string, init: RequestInit = {}, target: Target = connection() ?? {origin:origin(),token:""}): Promise<Response> {
   const headers = new Headers(init.headers);
   if (target.token) headers.set("Authorization", "Bearer " + target.token);
+  const revalidate = (init.method || "GET").toUpperCase() === "GET" && path.split("?", 1)[0] === "/docs" && !headers.has("Authorization");
   const epoch = generation;
   const res = await fetch(target.origin + "/api/v1" + path, {
-    ...init, headers, credentials: native() ? "omit" : "same-origin", redirect: "error"
+    cache: revalidate ? "no-cache" : "no-store", ...init, headers, credentials: native() ? "omit" : "same-origin", redirect: "error"
   }).catch((cause: unknown) => { throw new TransportError(tr("unreachable"), {cause}); });
   if ((res.status === 401 || res.status === 403) && path !== "/auth/logout" && mode() !== "local" && target.origin === origin() && epoch === generation) {
     if (connection()) { reset(mode(), target.origin); ready.set(true); loading.set(false); }
@@ -200,17 +203,19 @@ export async function inspectServer(value: string) {
   const epoch = reset(native() ? "remote" : "web", base);
   try {
     const target = {origin:base, token:live?.token ?? ""};
-    const info = await get("/status", target);
+    const userRequest = native() && !target.token ? null : shelfCache.isSignedOut(base).then(signedOut =>
+      signedOut || generation !== epoch ? null : get("/me", target));
+    // Let an authorization refusal invalidate the snapshot before considering an offline restore.
+    const [statusResult, userResult] = await Promise.allSettled([get("/status", target), userRequest]);
     if (generation !== epoch) return;
-    initialAdmin.set(info.mode === "server" && !info.registered); serverLocal.set(info.mode === "local");
-    if (native()) { save("mode","remote"); save("server",base); }
-    if (await shelfCache.isSignedOut(base)) return;
-    if (!native() || target.token) {
-      try {
-        const user = await get("/me", target);
-        await signedIn({...target,user}, epoch);
-      } catch (e) { if (!(e instanceof ApiError && e.statusCode === 401)) throw e; }
+    if (statusResult.status === "fulfilled") {
+      const info = statusResult.value;
+      initialAdmin.set(info.mode === "server" && !info.registered); serverLocal.set(info.mode === "local");
+      if (native()) { save("mode","remote"); save("server",base); }
     }
+    if (userResult.status === "rejected" && !(userResult.reason instanceof ApiError && userResult.reason.statusCode === 401)) throw userResult.reason;
+    if (statusResult.status === "rejected") throw statusResult.reason;
+    if (userResult.status === "fulfilled" && userResult.value) await signedIn({...target,user:userResult.value}, epoch);
   } catch (e) {
     if (epoch === generation && !(e instanceof TransportError && await restoreShelf(base,epoch,live))) report(e);
   }
@@ -298,14 +303,13 @@ export function openBook(id: string, title: string, locator?: Locator) {
 }
 export function closePage() { ++pageSerial; destination.set(null); void refresh(); }
 export function smallPage(page: "transfer" | "import") {
-  void openPage("/" + page + "?lang=" + language(), tr(page === "transfer" ? "transfer" : "importBooks"));
+  return openPage("/" + page + "?lang=" + language(), tr(page === "transfer" ? "transfer" : "importBooks"),page==="import" && platform.os==="android");
 }
-export async function samples() {
-  await action(async () => {
-    const conn = connection();
-    await api("/samples","POST");
-    if (conn === connection()) await refresh();
-  });
+export function openNoteCards(annotationId?:string) {
+  const path=annotationId===undefined?"/settings#note-cards":"/notes?card="+encodeURIComponent(annotationId)+"&lang="+language();
+  // Android's NSH WebView lacks file inputs and blob downloads. Both pages
+  // use the same browser so the export sees pictures saved in preferences.
+  void openPage(path,tr(annotationId===undefined?"noteCardPrefs":"exportNoteCard"),platform.os==="android");
 }
 type SelectedFile = { file: File | null; name: string; size: number };
 async function importBatch<T>(items: T[], name: (item:T)=>string, send: (item:T,conn:Connection)=>Promise<void>) {
@@ -322,20 +326,28 @@ async function importBatch<T>(items: T[], name: (item:T)=>string, send: (item:T,
   await refresh(); status.set(tr("imported",{n:count}));
   if (problems.length) error.set(problems.join("\n"));
 }
-async function upload(files: SelectedFile[]) {
-  await importBatch(files, f => f.name, async (f,conn) => {
-    if (f.size > 256 * 1024 * 1024) throw new Error(tr("tooLarge",{name:f.name}));
-    if (!f.file) throw new Error(tr("unavailable"));
-    await request("/docs?name=" + encodeURIComponent(f.name), {method:"POST",headers:{"Content-Type":"application/octet-stream"},body:f.file},conn);
-  });
+async function upload(files:SelectedFile[],owner:Connection,limits:Awaited<ReturnType<typeof uploadLimits>>) {
+  if (connection()!==owner) return;
+  const ready=files.filter((f):f is SelectedFile & {file:File}=>f.file!==null);
+  await importBatch(ready,f=>f.name,(f,conn)=>sendPicked(f.file,f.name,conn,limits));
+  if (ready.length<files.length && connection()===owner) await smallPage("import");
 }
 export function importFiles() {
   return action(async () => {
-    const files = await Picker.pickFiles({multiple:true,maxSize:256*1024*1024,filters:[{name:tr("library"),extensions:formats}]});
-    await upload(files);
+    const conn=connection();
+    if (!conn) return;
+    const limits=await uploadLimits(conn);
+    if (conn!==connection()) return;
+    // The NSH picker returns eager file bytes. The shared import page gets a
+    // browser File handle and lets the user retry or resume without reloading it.
+    if (limits) { await smallPage("import"); return; }
+    const files = await Picker.pickFiles({multiple:true,filters:[{name:tr("library"),extensions:formats}]});
+    await upload(files,conn,limits);
   });
 }
-export function importDrop(files: SelectedFile[]) { return action(() => upload(files)); }
+export function importDrop(files: SelectedFile[]) {
+  return action(async()=>{const conn=connection();if(conn && files.length) await upload(files,conn,await uploadLimits(conn));});
+}
 export function importPaths(paths: string[]) {
   if (!connection() || working()) { pendingFiles.push(...paths); return; }
   const host = native();

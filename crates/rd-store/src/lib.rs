@@ -7,6 +7,7 @@ mod collections;
 mod devices;
 mod entities;
 mod error;
+mod events;
 mod folders;
 mod library;
 mod models;
@@ -18,7 +19,8 @@ mod stats;
 mod sync;
 
 pub use auth::{SESSION_COOKIE, session_cookie};
-pub use error::ApiError;
+pub use error::{ApiError, observe_sqlite_error, sqlite_busy_total};
+pub use events::Subscription;
 pub use models::*;
 pub use routes::router;
 pub use sync::{
@@ -58,6 +60,7 @@ pub struct StoreStatus {
 #[derive(Clone)]
 pub struct Store {
     db: DatabaseConnection,
+    events: events::Events,
     root: Arc<PathBuf>,
     mode: Mode,
     bootstrap: Option<Arc<str>>,
@@ -84,10 +87,20 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/006_registration.sql"),
     include_str!("../migrations/007_folders.sql"),
     include_str!("../migrations/008_profiles_clients.sql"),
+    include_str!("../migrations/009_shelf_last_read.sql"),
+    include_str!("../migrations/010_live_credentials.sql"),
 ];
 
 impl Store {
     /// Open the SQLite library, applying pending migrations atomically.
+    ///
+    /// WAL commits use FULL synchronization by default. Setting
+    /// `LAMPBEAN_SQLITE_DURABILITY=normal` can lose recent commits on power loss.
+    /// `LAMPBEAN_SQLITE_MMAP_MIB` sets the read mapping limit from 0 to 64 MiB.
+    /// The default is 64 MiB on 64-bit Linux and 0 elsewhere.
+    ///
+    /// # Errors
+    /// Returns an error for invalid settings, unavailable storage or incompatible migrations.
     pub async fn open(root: &Path, mode: Mode) -> Result<Self> {
         tokio::fs::create_dir_all(root)
             .await
@@ -96,7 +109,8 @@ impl Store {
             .filename(root.join("lampbean.sqlite3"))
             .create_if_missing(true)
             .foreign_keys(true)
-            .synchronous(SqliteSynchronous::Full)
+            .synchronous(durability()?)
+            .pragma("mmap_size", mmap_bytes()?.to_string())
             .busy_timeout(Duration::from_secs(15));
         let pool = SqlitePoolOptions::new()
             .max_connections(8)
@@ -127,6 +141,7 @@ impl Store {
         }
         tx.commit().await?;
         let mut store = Self {
+            events: events::Events::default(),
             db: SqlxSqliteConnector::from_sqlx_sqlite_pool(pool),
             root: Arc::new(root.to_owned()),
             mode,
@@ -184,19 +199,46 @@ async fn enable_wal(pool: &SqlitePool) -> Result<()> {
                 )));
             }
             Err(error) => {
-                let code = error
-                    .as_database_error()
-                    .and_then(|db| db.code())
-                    .and_then(|code| code.parse::<i32>().ok())
-                    .map(|code| code & 0xff);
+                let code = error::sqlite_code(&error);
                 if !matches!(code, Some(5 | 6)) || tokio::time::Instant::now() >= deadline {
                     return Err(error.into());
                 }
+                observe_sqlite_error(&error);
                 tokio::time::sleep(delay).await;
                 delay = (delay * 2).min(Duration::from_millis(200));
             }
         }
     }
+}
+
+fn durability() -> Result<SqliteSynchronous> {
+    const NAME: &str = "LAMPBEAN_SQLITE_DURABILITY";
+    match std::env::var(NAME) {
+        Err(std::env::VarError::NotPresent) => Ok(SqliteSynchronous::Full),
+        Ok(s) if s.eq_ignore_ascii_case("full") => Ok(SqliteSynchronous::Full),
+        Ok(s) if s.eq_ignore_ascii_case("normal") => Ok(SqliteSynchronous::Normal),
+        _ => Err(ApiError::internal(format!("{NAME} must be full or normal"))),
+    }
+}
+
+fn mmap_bytes() -> Result<u64> {
+    const NAME: &str = "LAMPBEAN_SQLITE_MMAP_MIB";
+    // Cold shelf reads benefit on 64-bit Linux. Keep other targets opt-in.
+    let mib = match std::env::var(NAME) {
+        Err(std::env::VarError::NotPresent) => {
+            if cfg!(all(target_os = "linux", target_pointer_width = "64")) {
+                64
+            } else {
+                0
+            }
+        }
+        value => value
+            .ok()
+            .and_then(|v| v.parse::<u64>().ok())
+            .filter(|&n| n <= 64)
+            .ok_or_else(|| ApiError::internal(format!("{NAME} must be 0 to 64 MiB")))?,
+    };
+    Ok(mib * 1024 * 1024)
 }
 
 fn new_id() -> String {
@@ -211,7 +253,7 @@ fn now_millis() -> i64 {
 fn now() -> i64 {
     now_millis() / 1000
 }
-fn valid_id(id: &str) -> Result<()> {
+pub fn valid_id(id: &str) -> Result<()> {
     if id.is_empty()
         || id.len() > 160
         || id

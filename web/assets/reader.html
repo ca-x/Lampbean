@@ -8,6 +8,7 @@
 <header class="bar top">
   <button class="ico" data-back data-icon="back" data-label="back"></button>
   <div class="book-id"><strong id="title" data-msg="app-name"></strong><span id="author"></span></div>
+  <div id="pdf-tools" role="group" data-label="pdf-toolbar" hidden></div>
   <nav data-label="layout-tools">
     <button class="ico" id="find" data-icon="find" data-label="find"></button>
     <button class="ico" id="review" data-icon="notes" data-label="notebook"></button>
@@ -20,7 +21,7 @@
 </main>
 <div id="notice" role="status" hidden></div>
 <div id="selection" class="actions" role="group" data-label="quote" hidden>
-  <button id="highlight" data-msg="highlight"></button><button id="note" data-msg="note"></button><button id="copy" data-msg="copy"></button>
+  <button id="highlight" data-msg="highlight"></button><button id="mark-style" data-msg="pen-tool" data-label="pen-options" aria-haspopup="dialog"></button><button id="note" data-msg="note"></button><button id="copy" data-msg="copy"></button>
 </div>
 <footer class="bar bottom"></footer>
 <dialog id="dialog" aria-labelledby="panel-title"><header><div><h2 id="panel-title"></h2><p id="panel-context" hidden></p></div><button id="dismiss" class="ico" data-icon="close" data-label="close"></button></header><section id="panel"></section></dialog>

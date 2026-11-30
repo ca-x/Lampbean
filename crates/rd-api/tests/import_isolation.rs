@@ -38,14 +38,33 @@ async fn json_post(app: &Router, path: &str, token: &str, data: Value) -> Value 
 }
 
 async fn original(app: &Router, doc: &Value, token: &str) -> (StatusCode, Bytes) {
-    let request = Request::get(format!("/api/v1/docs/{}/file", doc["id"].as_str().unwrap()))
-        .header("authorization", format!("Bearer {token}"))
-        .body(Body::empty())
-        .unwrap();
+    let (status, _, bytes) = asset(app, doc, "file", token).await;
+    (status, bytes)
+}
+
+async fn asset(
+    app: &Router,
+    doc: &Value,
+    suffix: &str,
+    token: &str,
+) -> (StatusCode, String, Bytes) {
+    let request = Request::get(format!(
+        "/api/v1/docs/{}/{suffix}",
+        doc["id"].as_str().unwrap()
+    ))
+    .header("authorization", format!("Bearer {token}"))
+    .body(Body::empty())
+    .unwrap();
     let response = app.clone().oneshot(request).await.unwrap();
     (
         response.status(),
-        to_bytes(response.into_body(), 1024).await.unwrap(),
+        response.headers()["content-type"]
+            .to_str()
+            .unwrap()
+            .to_owned(),
+        to_bytes(response.into_body(), 4 * 1024 * 1024)
+            .await
+            .unwrap(),
     )
 }
 
@@ -168,4 +187,293 @@ async fn concurrent_owners_keep_their_titles_and_rejected_uploads_leave_no_blob(
                 .is_file()
         );
     }
+}
+
+#[tokio::test]
+async fn rendered_ranges_and_validators_remain_scoped_to_the_live_document() {
+    let root = tempfile::tempdir().unwrap();
+    let store = Store::open(root.path(), Mode::Server).await.unwrap();
+    let app = rd_api::application(store, 1024 * 1024).await.unwrap();
+    let credentials = json!({"name":"owner","password":"render-test-passphrase"});
+    let owner = json_post(&app, "/auth/register", "", credentials).await;
+    let owner = owner["token"].as_str().unwrap();
+    let other = json!({"name":"other","password":"second-render-test-passphrase"});
+    json_post(&app, "/users", owner, other.clone()).await;
+    let other = json_post(&app, "/auth/login", "", other).await;
+    let other = other["token"].as_str().unwrap();
+
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::new_rgb8(64, 48)
+        .write_to(&mut png, image::ImageFormat::Png)
+        .unwrap();
+    let (status, doc) = post(
+        &app,
+        "/docs?name=map.png",
+        owner,
+        Body::from(png.into_inner()),
+        "image/png",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{doc}");
+    let path = format!("/api/v1/docs/{}/pages/0/img", doc["id"].as_str().unwrap());
+
+    let get = |token: &str, headers: &[(&str, &str)]| {
+        let mut req = Request::get(&path);
+        if !token.is_empty() {
+            req = req.header("authorization", format!("Bearer {token}"));
+        }
+        for &(name, value) in headers {
+            req = req.header(name, value);
+        }
+        app.clone().oneshot(req.body(Body::empty()).unwrap())
+    };
+    let cold = get(owner, &[("range", "bytes=0-7")]).await.unwrap();
+    assert_eq!(cold.status(), StatusCode::PARTIAL_CONTENT);
+    assert_eq!(
+        to_bytes(cold.into_body(), 8).await.unwrap().as_ref(),
+        b"\x89PNG\r\n\x1a\n"
+    );
+
+    let full = get(owner, &[]).await.unwrap();
+    let etag = full.headers()["etag"].to_str().unwrap().to_owned();
+    let full = to_bytes(full.into_body(), 1024 * 1024).await.unwrap();
+    let partial = get(owner, &[("range", "bytes=-16"), ("if-range", &etag)])
+        .await
+        .unwrap();
+    assert_eq!(partial.status(), StatusCode::PARTIAL_CONTENT);
+    assert_eq!(
+        partial.headers()["content-range"],
+        format!(
+            "bytes {}-{}/{}",
+            full.len() - 16,
+            full.len() - 1,
+            full.len()
+        )
+    );
+    assert_eq!(
+        to_bytes(partial.into_body(), 16).await.unwrap(),
+        full.slice(full.len() - 16..)
+    );
+    let suffix = get(owner, &[("range", "bytes=-1000000")]).await.unwrap();
+    assert_eq!(suffix.status(), StatusCode::PARTIAL_CONTENT);
+    assert_eq!(
+        to_bytes(suffix.into_body(), full.len()).await.unwrap(),
+        full
+    );
+    let multi = get(owner, &[("range", "bytes=0-3,8-11")]).await.unwrap();
+    assert_eq!(multi.status(), StatusCode::OK);
+    assert_eq!(to_bytes(multi.into_body(), full.len()).await.unwrap(), full);
+    let invalid = get(owner, &[("range", "bytes=1000000-")]).await.unwrap();
+    assert_eq!(invalid.status(), StatusCode::RANGE_NOT_SATISFIABLE);
+    assert_eq!(
+        invalid.headers()["content-range"],
+        format!("bytes */{}", full.len())
+    );
+    let stale = get(
+        owner,
+        &[("range", "bytes=0-0"), ("if-range", "\"different\"")],
+    )
+    .await
+    .unwrap();
+    assert_eq!(stale.status(), StatusCode::OK);
+    assert_eq!(to_bytes(stale.into_body(), full.len()).await.unwrap(), full);
+    let conditional = [("if-none-match", etag.as_str()), ("range", "bytes=0-7")];
+    assert_eq!(
+        get(owner, &conditional).await.unwrap().status(),
+        StatusCode::NOT_MODIFIED
+    );
+    assert_eq!(
+        get(other, &conditional).await.unwrap().status(),
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        get("", &conditional).await.unwrap().status(),
+        StatusCode::UNAUTHORIZED
+    );
+}
+
+#[tokio::test]
+async fn shelf_revalidates_the_returned_json_and_the_current_session() {
+    let root = tempfile::tempdir().unwrap();
+    let store = Store::open(root.path(), Mode::Server).await.unwrap();
+    let app = rd_api::application(store, 1024 * 1024).await.unwrap();
+    let admin = json_post(
+        &app,
+        "/auth/register",
+        "",
+        json!({"name":"reader","password":"library-reader-passphrase"}),
+    )
+    .await;
+    let token = admin["token"].as_str().unwrap();
+    let shelf = |tag: Option<axum::http::HeaderValue>| {
+        let mut request = Request::get("/api/v1/docs")
+            .header("authorization", format!("Bearer {token}"))
+            .header("accept-encoding", "gzip");
+        if let Some(tag) = tag {
+            request = request.header("if-none-match", tag);
+        }
+        app.clone().oneshot(request.body(Body::empty()).unwrap())
+    };
+    let empty = shelf(None).await.unwrap();
+    assert_eq!(empty.status(), StatusCode::OK);
+    let empty_tag = empty.headers()["etag"].clone();
+    assert_eq!(
+        shelf(Some(empty_tag.clone())).await.unwrap().status(),
+        StatusCode::NOT_MODIFIED
+    );
+
+    let (status, _) = post(
+        &app,
+        "/docs?name=Reading.txt",
+        token,
+        Body::from("Hello shelf."),
+        "text/plain",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let full = shelf(Some(empty_tag)).await.unwrap();
+    assert_eq!(full.status(), StatusCode::OK);
+    assert_eq!(full.headers()["content-encoding"], "gzip");
+    let tag = full.headers()["etag"].clone();
+    let validated = shelf(Some(tag.clone())).await.unwrap();
+    assert_eq!(validated.status(), StatusCode::NOT_MODIFIED);
+    assert_eq!(validated.headers()["cache-control"], "private, no-cache");
+    assert!(to_bytes(validated.into_body(), 0).await.unwrap().is_empty());
+
+    let logout = Request::post("/api/v1/auth/logout")
+        .header("authorization", format!("Bearer {token}"))
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(
+        app.clone().oneshot(logout).await.unwrap().status(),
+        StatusCode::NO_CONTENT
+    );
+    let revoked = shelf(Some(tag)).await.unwrap();
+    assert_eq!(revoked.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(revoked.headers()["cache-control"], "no-store");
+}
+
+#[tokio::test]
+async fn shelf_thumbnail_and_lazy_upgrade_preserve_original_and_owner_boundaries() {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    use image::{DynamicImage, GenericImageView, ImageFormat};
+    use std::{fs, io::Cursor};
+
+    let root = tempfile::tempdir().unwrap();
+    let store = Store::open(root.path(), Mode::Server).await.unwrap();
+    let app = rd_api::application(store, 1024 * 1024).await.unwrap();
+    let second = Store::open(root.path(), Mode::Server).await.unwrap();
+    let other_host = rd_api::application(second, 1024 * 1024).await.unwrap();
+    let admin = json_post(
+        &app,
+        "/auth/register",
+        "",
+        json!({"name":"owner","password":"long-enough-passphrase"}),
+    )
+    .await;
+    let owner = admin["token"].as_str().unwrap();
+    json_post(
+        &app,
+        "/users",
+        owner,
+        json!({"name":"reader","password":"another-long-passphrase"}),
+    )
+    .await;
+    let reader = json_post(
+        &other_host,
+        "/auth/login",
+        "",
+        json!({"name":"reader","password":"another-long-passphrase"}),
+    )
+    .await;
+    let reader = reader["token"].as_str().unwrap();
+
+    let mut png = Cursor::new(Vec::new());
+    DynamicImage::new_rgb8(600, 960)
+        .write_to(&mut png, ImageFormat::Png)
+        .unwrap();
+    let xml = format!(
+        r##"<FictionBook xmlns:l="http://www.w3.org/1999/xlink"><description><title-info><book-title>Field guide</book-title><coverpage><image l:href="#cover"/></coverpage></title-info></description><body><section><title><p>Observations</p></title><p>{}</p></section></body><binary id="cover" content-type="image/png">{}</binary></FictionBook>"##,
+        "Cumulus clouds above the shore. ".repeat(2000),
+        STANDARD.encode(png.get_ref())
+    );
+    let (status, doc) = post(
+        &app,
+        "/docs?name=field.fb2",
+        owner,
+        Body::from(xml.clone()),
+        "application/xml",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{doc}");
+    let parsed = root
+        .path()
+        .join("parsed")
+        .join(doc["hash"].as_str().unwrap());
+    let manifest = parsed.join("publication.json");
+    let text = parsed.join("search-text.json");
+    let index = parsed.join("shelf-v1");
+    assert!(fs::metadata(&manifest).unwrap().len() < 1024);
+    assert!(fs::metadata(&text).unwrap().len() > 60_000);
+    let mut metadata: Value = serde_json::from_slice(&fs::read(&manifest).unwrap()).unwrap();
+    let original_cover = metadata["cover"].as_str().unwrap().to_owned();
+    let first = asset(&app, &doc, "cover", owner).await;
+    assert_eq!((first.0, first.1.as_str()), (StatusCode::OK, "image/webp"));
+    assert_eq!(
+        image::load_from_memory(&first.2).unwrap().dimensions(),
+        (200, 320)
+    );
+    assert_eq!(
+        asset(&app, &doc, &original_cover, owner).await.2.as_ref(),
+        png.get_ref()
+    );
+
+    // Recreate the format written by the previous release, including inline search text.
+    metadata["parts"] = serde_json::from_slice(&fs::read(&text).unwrap()).unwrap();
+    let old_manifest = serde_json::to_vec(&metadata).unwrap();
+    fs::write(&manifest, &old_manifest).unwrap();
+    fs::remove_file(&text).unwrap();
+    fs::remove_dir_all(&index).unwrap();
+    for what in ["cover", "toc"] {
+        assert_eq!(
+            asset(&other_host, &doc, what, reader).await.0,
+            StatusCode::NOT_FOUND
+        );
+        assert!(!index.exists());
+    }
+    let (cover, toc) = tokio::join!(
+        asset(&app, &doc, "cover", owner),
+        asset(&other_host, &doc, "toc", owner)
+    );
+    assert_eq!(cover, first);
+    assert_eq!(toc.0, StatusCode::OK);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&toc.2).unwrap(),
+        metadata["toc"]
+    );
+    assert_eq!(fs::read(&manifest).unwrap(), old_manifest);
+    assert_eq!(original(&app, &doc, owner).await.1.as_ref(), xml.as_bytes());
+    assert_eq!(
+        asset(&other_host, &doc, &original_cover, owner)
+            .await
+            .2
+            .as_ref(),
+        png.get_ref()
+    );
+
+    let (status, copy) = post(
+        &app,
+        "/docs?name=other.fb2",
+        reader,
+        Body::from(xml),
+        "application/xml",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_ne!(copy["id"], doc["id"]);
+    assert_eq!(copy["hash"], doc["hash"]);
+    // Even when a full manifest is unavailable, the published shelf metadata stands alone.
+    fs::rename(&manifest, parsed.join("held-by-test.json")).unwrap();
+    assert_eq!(asset(&other_host, &copy, "cover", reader).await, first);
+    assert_eq!(asset(&app, &copy, "toc", reader).await, toc);
 }

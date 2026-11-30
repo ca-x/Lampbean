@@ -1,14 +1,19 @@
 //! Shared HTTP service for the standalone clients and multi-user server.
 mod catalog;
+mod coding;
 mod documents;
 mod entity;
 mod files;
 mod fonts;
+mod http_cache;
 mod jobs;
 mod lan;
 mod metrics;
 mod pages;
+mod render_cache;
+mod shelf_assets;
 mod transfer;
+mod uploads;
 
 pub mod cli;
 
@@ -28,30 +33,76 @@ use axum::{
     routing::{get, post},
 };
 use rd_store::{Mode, Store, User};
-use serde_json::{Value, json};
+use serde_json::json;
 use tokio::{
     net::TcpListener,
-    sync::{Semaphore, broadcast},
+    sync::{OwnedSemaphorePermit, Semaphore, broadcast},
 };
 use tower_http::{limit::RequestBodyLimitLayer, set_header::SetResponseHeaderLayer};
 
 /// Maximum size of one uploaded book, including transfer imports.
-pub const MAX_BOOK_BYTES: usize = 256 * 1024 * 1024;
+pub const MAX_BOOK_BYTES: usize = 512 * 1024 * 1024;
 const DEFAULT_CACHE_BYTES: u64 = 256 * 1024 * 1024;
 
 #[derive(Clone)]
 struct Services {
-    workers: Arc<Semaphore>,
-    events: broadcast::Sender<(String, Value)>,
+    max_book_bytes: usize,
+    render_workers: Arc<Semaphore>,
+    batch_workers: Arc<Semaphore>,
+    cache: Arc<render_cache::RenderCache>,
     cache_bytes: u64,
     counters: Arc<metrics::Counters>,
 }
 
 impl Services {
-    fn notify(&self, user: &str, kind: &str, data: Value) {
-        let _ = self
-            .events
-            .send((user.to_owned(), json!({"event":kind,"data":data})));
+    fn new(cache_dir: PathBuf, cache_bytes: u64) -> std::io::Result<Self> {
+        let mib = std::env::var_os("LAMPBEAN_MAX_BOOK_MIB")
+            .map_or(Some(MAX_BOOK_BYTES / (1024 * 1024)), |s| {
+                s.to_str()?.parse::<usize>().ok()
+            })
+            .filter(|n| (1..=2048).contains(n))
+            .ok_or_else(|| {
+                std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    "LAMPBEAN_MAX_BOOK_MIB must be 1..2048",
+                )
+            })?;
+        Ok(Self {
+            max_book_bytes: mib * 1024 * 1024,
+            // Preserve the three-worker CPU budget and reserve capacity for reading.
+            render_workers: Arc::new(Semaphore::new(2)),
+            batch_workers: Arc::new(Semaphore::new(1)),
+            cache: render_cache::RenderCache::start(cache_dir, cache_bytes),
+            cache_bytes,
+            counters: Arc::default(),
+        })
+    }
+
+    /// Starts with local publications and includes legacy files after the initial disk inventory.
+    fn cached_bytes(&self) -> u64 {
+        self.cache.bytes()
+    }
+
+    async fn render_permit(&self) -> Result<OwnedSemaphorePermit, rd_store::ApiError> {
+        Self::permit(&self.render_workers, &self.counters.render_wait).await
+    }
+
+    async fn batch_permit(&self) -> Result<OwnedSemaphorePermit, rd_store::ApiError> {
+        Self::permit(&self.batch_workers, &self.counters.batch_wait).await
+    }
+
+    async fn permit(
+        workers: &Arc<Semaphore>,
+        wait: &metrics::Histogram,
+    ) -> Result<OwnedSemaphorePermit, rd_store::ApiError> {
+        let start = std::time::Instant::now();
+        let permit = workers
+            .clone()
+            .acquire_owned()
+            .await
+            .map_err(rd_store::ApiError::internal)?;
+        wait.observe(start.elapsed());
+        Ok(permit)
     }
 }
 
@@ -102,25 +153,27 @@ pub async fn application(store: Store, cache_bytes: u64) -> Result<Router> {
         "locks",
         "fonts",
         "transfers",
+        "uploads",
     ] {
         tokio::fs::create_dir_all(store.root().join(dir)).await?;
     }
     sqlx::raw_sql(include_str!("schema.sql"))
         .execute(store.pool())
-        .await?;
-    let services = Services {
-        workers: Arc::new(Semaphore::new(3)),
-        events: broadcast::channel(128).0,
-        cache_bytes,
-        counters: Arc::default(),
-    };
+        .await
+        .inspect_err(rd_store::observe_sqlite_error)?;
+    let services = Services::new(store.root().join("cache"), cache_bytes)?;
     jobs::start(&store, &services).await?;
+    uploads::start_cleanup(store.clone());
+    let max_body = services.max_book_bytes + 128 * 1024;
     let api = rd_store::router()
-        .merge(documents::router())
+        .merge(documents::router(max_body))
         .merge(fonts::router())
+        .layer(axum::middleware::from_fn(http_cache::documents))
         .merge(transfer::router())
+        .merge(uploads::router())
         .merge(lan::router())
         .merge(jobs::router())
+        .route("/admin/metrics", get(metrics::admin))
         .route("/events", get(events))
         .route("/bridge", post(pages::new_bridge));
     Ok(Router::new()
@@ -129,9 +182,15 @@ pub async fn application(store: Store, cache_bytes: u64) -> Result<Router> {
         .merge(catalog::router())
         .route("/metrics", get(metrics::report))
         .route("/health", get(|| async { Json(json!({"status":"ok"})) }))
+        .layer(axum::middleware::from_fn_with_state(
+            services.counters.clone(),
+            metrics::time_request,
+        ))
         .layer(Extension(services))
-        .layer(RequestBodyLimitLayer::new(MAX_BOOK_BYTES + 128 * 1024))
-        .layer(DefaultBodyLimit::max(MAX_BOOK_BYTES + 128 * 1024))
+        .layer(RequestBodyLimitLayer::new(
+            max_body.max(256 * 1024 * 1024 + 128 * 1024),
+        ))
+        .layer(DefaultBodyLimit::max(256 * 1024 * 1024 + 128 * 1024))
         .layer(SetResponseHeaderLayer::if_not_present(
             header::X_CONTENT_TYPE_OPTIONS,
             HeaderValue::from_static("nosniff"),
@@ -145,13 +204,12 @@ pub async fn application(store: Store, cache_bytes: u64) -> Result<Router> {
 
 async fn events(
     user: User,
-    Extension(svc): Extension<Services>,
     State(store): State<Store>,
     headers: HeaderMap,
     ws: WebSocketUpgrade,
 ) -> Result<impl IntoResponse, rd_store::ApiError> {
     use axum::extract::ws::Message;
-    let mut updates = svc.events.subscribe();
+    let mut updates = store.subscribe(&user.id);
     let id = store.session_id(&user.id, &headers).await?;
     Ok(ws.on_upgrade(move |mut socket| async move {
         let mut expiry = tokio::time::interval(Duration::from_secs(15));
@@ -164,8 +222,7 @@ async fn events(
                 },
                 change = updates.recv() => {
                     let data=match change {
-                        Ok((owner, value)) if owner==user.id=>value,
-                        Ok(_)=>continue,
+                        Ok(value)=>value,
                         Err(broadcast::error::RecvError::Lagged(_))=>json!({"event":"refresh"}),
                         Err(broadcast::error::RecvError::Closed)=>break,
                     };

@@ -45,17 +45,18 @@ export function CategoryIndex(p:{categories:Schemas["Collection"][]; total:numbe
 }
 
 export function shelfBooks(active:()=>string) {
-  const rows=signal<Book[]>([]);
+  const rows=signal<Book[]>([]), loading=signal(false);
   effect(()=>{
     const id=active(), conn=connection(); revision();
-    if (!id || !conn) return;
+    if (!id || !conn) { loading.set(false); return; }
     let alive=true; cleanup(()=>{alive=false;});
-    rows.set([]);
+    rows.set([]); loading.set(true);
     void api<Book[]>("/collections/"+encodeURIComponent(id)+"/docs","GET",undefined,conn)
       .then(v=>{if(alive)rows.set(v);})
-      .catch(e=>{if(alive)void action(async()=>{throw e;});});
+      .catch(e=>{if(alive)void action(async()=>{throw e;});})
+      .finally(()=>{if(alive)loading.set(false);});
   });
-  return rows;
+  return {rows,loading};
 }
 export function ShelfEditor() {
   const shelves=collection("/collections"), id=signal(""), name=signal(""), confirm=signal(false);
@@ -80,7 +81,7 @@ export function Membership(p:{bookId:string;shelf:string}) {
   const shelves=collection("/collections"), picked=signal(p.shelf);
   const target=()=>shelves.rows().find(c=>c.id===picked())?.id || shelves.rows()[0]?.id || "";
   const docs=shelfBooks(target);
-  const member=()=>docs().some(b=>b.id===p.bookId);
+  const member=()=>docs.rows().some(b=>b.id===p.bookId);
   return <If when={shelves.rows().length}><View class="gap-2 border-t border-border pt-4">
     <Muted>{tr("collections")}</Muted><Choice label={tr("collections")} value={target()} items={shelves.rows().map(c=>({value:c.id,title:c.name}))} change={v=>picked.set(v)}/>
     <Row><Action disabled={working()} label={tr(member()?"removeFromShelf":"addToShelf")} onPress={()=>void action(async()=>{

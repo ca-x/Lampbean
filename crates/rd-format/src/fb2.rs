@@ -150,8 +150,8 @@ pub(super) fn inspect(bytes: &[u8], output: &Path, book: &mut Publication) -> Re
             element(n, &pictures, &targets, &mut markup, 0)?;
         }
         markup.push_str("</section>");
-        let section = html::sanitize(&markup, &format!("{i}.xhtml"), &links)?;
-        let index = book.push_section(output, &section)?;
+        let mut section = html::sanitize(&markup, &format!("{i}.xhtml"), &links)?;
+        let index = book.push_section(output, &mut section)?;
         if let Some(title) = section.heading {
             book.toc.push(TocEntry {
                 index,

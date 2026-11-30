@@ -1,11 +1,15 @@
 import React,{useState} from 'react';
 import {noteList, notePreview} from './note-preview.jsx';
-import {Label,Slider,SliderTrack,SliderThumb} from 'react-aria-components';
+import {markEditor} from './mark-editor.jsx';
+import {Label,Slider,SliderOutput,SliderTrack,SliderThumb} from 'react-aria-components';
 import {BookOpenIcon} from '@phosphor-icons/react/BookOpen';
+import {CaretLeftIcon} from '@phosphor-icons/react/CaretLeft';
 import {CaretRightIcon} from '@phosphor-icons/react/CaretRight';
+import {ListIcon} from '@phosphor-icons/react/List';
 import {contents} from './reader-contents.jsx';
 import {Action,mount} from '../standalone.jsx';
 import {iconPaths} from '../../assets/icons.js';
+import {equalZones,maxSideWidth,minSideWidth} from '../../assets/reader-taps.js';
 
 function Navigation({state,t,turn,jump,contents,settings,preview}) {
   function icon(id,name,label,action,attrs={}) {
@@ -14,8 +18,8 @@ function Navigation({state,t,turn,jump,contents,settings,preview}) {
     </Action>;
   }
   return <>
-    <Action id="toc" className="contents-control" aria-haspopup="dialog" aria-label={t('contents')} title={t('contents')} onClick={contents}>
-      <BookOpenIcon size={20} aria-hidden="true"/><span>{t('contents')}</span>
+    <Action id="toc" className="contents-control" aria-haspopup="dialog" aria-controls="dialog" aria-label={t('contents')} title={t('contents')} onClick={contents}>
+      <BookOpenIcon size={21} aria-hidden="true"/>
     </Action>
     <Action id="settings" className="type-control" aria-haspopup="dialog" aria-label={t('appearance')} title={t('appearance')} onClick={settings}>Aa</Action>
     <div className="navigation" dir={state.rtl?'rtl':'ltr'}>
@@ -37,7 +41,27 @@ function navigation(target,props) {
   return update;
 }
 
-function Appearance({t,prefs,presets,reflow,fonts,narrow,change,fontSettingsURL}) {
+function TapZones({t,initial,change}) {
+  const [zones,setZones]=useState(initial);
+  function update(next) { setZones(next); change(next); }
+  return <details className="details-settings tap-settings">
+    <summary>{t('tap-zones')}</summary>
+    <p className="subtle">{t('tap-hint')}</p>
+    <div className="tap-map" dir="ltr" aria-hidden="true" style={{gridTemplateColumns:zones.left+'% 1fr '+zones.right+'%'}}>
+      <span><CaretLeftIcon size={18}/></span><span><ListIcon size={20}/></span><span><CaretRightIcon size={18}/></span>
+    </div>
+    {['left','right'].map(side=><Slider key={side} className="setting-slider tap-slider" minValue={minSideWidth}
+      maxValue={maxSideWidth} step={1} value={Math.round(zones[side])} formatOptions={{style:'unit',unit:'percent'}}
+      onChange={value=>update({...zones,[side]:value})}>
+      <Label>{t('tap-'+side)}</Label><SliderOutput/>
+      <SliderTrack className="slider-track"><SliderThumb className="slider-thumb"/></SliderTrack>
+    </Slider>)}
+    <Action className="reset-zones" disabled={zones.left===equalZones.left && zones.right===equalZones.right}
+      onClick={()=>update(equalZones)}>{t('tap-reset')}</Action>
+  </details>;
+}
+
+function Appearance({t,prefs,presets,reflow,fonts,narrow,change,fontSettingsURL,tapZones,changeTapZones}) {
   const [settings,setSettings]=useState({...prefs});
   function set(values,commit=true){setSettings(old=>({...old,...values}));change(values,commit);}
   function choices(label,cls,options,selected,choose) {
@@ -73,13 +97,14 @@ function Appearance({t,prefs,presets,reflow,fonts,narrow,change,fontSettingsURL}
       {slider('first-indent','indent',0,3,.25)}{slider('page-margins','margin',0,48,2)}{choice('alignment','align',['start','justify'])}
       {choice('embedded-fonts','bookFonts',['off','on'])}{choice('mode','mode',['scroll','paged'])}{choice('direction','direction',['auto','horizontal','vertical','rtl'])}
     </>:<>
-      {choice('mode','mode',narrow?['paged']:['paged','spread'])}{slider('zoom','zoom',.6,2.5,.1)}
+      {choice('mode','mode',settings.pdfModes || (narrow?['paged']:['paged','spread']))}{slider('zoom','zoom',.6,2.5,.1)}
       {choice('direction','direction',['auto','horizontal','rtl'])}{choice('page-area','view',['whole','trim','columns','reflow'])}{choice('fit-page','fit',['width','height'])}{slider('scan-contrast','contrast',.7,1.8,.05)}
     </>}</div></details>
+    <TapZones t={t} initial={tapZones} change={changeTapZones}/>
   </div>;
 }
 const appearance=(target,props)=>mount(target,<Appearance {...props}/>).unmount;
 
 // Let the bundled PDF.js engine resolve its own same-origin worker and font resources.
 import(/* @vite-ignore */ new URL('/assets/reader.js',location.origin).href)
-  .then(engine=>engine.startReader({navigation,contents,appearance,noteList,notePreview}));
+  .then(engine=>engine.startReader({navigation,contents,appearance,noteList,notePreview,markEditor}));

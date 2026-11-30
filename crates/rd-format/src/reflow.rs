@@ -101,7 +101,16 @@ fn markdown_sections(text: &str, output: &Path, book: &mut Publication) -> Resul
     let mut events = Vec::new();
     let mut level = None;
     let mut depth = 0usize;
-    for evt in parser {
+    let mut start = 0;
+    for (evt, span) in parser.into_offset_iter() {
+        // Unheaded manuals can be megabytes long. End at a full block so links,
+        // tables and nested lists remain intact within each reading section.
+        if depth == 0 && span.start.saturating_sub(start) >= 64 * 1024 && !events.is_empty() {
+            let mut markup = String::new();
+            push_html(&mut markup, events.drain(..));
+            save(&markup, level.take(), output, book)?;
+            start = span.start;
+        }
         if depth == 0
             && let Event::Start(Tag::Heading { level: heading, .. }) = &evt
             && matches!(heading, HeadingLevel::H1 | HeadingLevel::H2)
@@ -111,6 +120,7 @@ fn markdown_sections(text: &str, output: &Path, book: &mut Publication) -> Resul
                 push_html(&mut markup, events.drain(..));
                 save(&markup, level, output, book)?;
             }
+            start = span.start;
             level = Some(if *heading == HeadingLevel::H1 { 1 } else { 2 });
         }
         match evt {
@@ -126,8 +136,8 @@ fn markdown_sections(text: &str, output: &Path, book: &mut Publication) -> Resul
 }
 
 fn save(markup: &str, level: Option<u32>, output: &Path, book: &mut Publication) -> Result<()> {
-    let chapter = html::sanitize(markup, "document", &Links::default())?;
-    let index = book.push_section(output, &chapter)?;
+    let mut chapter = html::sanitize(markup, "document", &Links::default())?;
+    let index = book.push_section(output, &mut chapter)?;
     if let (Some(level), Some(title)) = (level, chapter.heading) {
         if index == 0 && level == 1 {
             book.title = title.clone();

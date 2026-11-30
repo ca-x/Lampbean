@@ -30,10 +30,19 @@ fn grams(word: &str) -> Vec<String> {
         .collect()
 }
 fn index_terms(text: &str) -> String {
-    let mut terms = words(text).collect::<Vec<_>>().join(" ");
+    let mut terms = String::with_capacity(text.len());
+    for word in words(text) {
+        if !terms.is_empty() {
+            terms.push(' ');
+        }
+        terms.push_str(word);
+    }
     for run in text.split(|c| !needs_grams(c)).filter(|s| !s.is_empty()) {
-        terms.push(' ');
-        terms.push_str(&grams(run).join(" "));
+        for (a, b) in run.chars().zip(run.chars().skip(1)) {
+            terms.push(' ');
+            terms.push(a);
+            terms.push(b);
+        }
         for c in run.chars() {
             terms.push(' ');
             terms.push(c);
@@ -158,6 +167,8 @@ pub(super) async fn part(tx: &Tx, owner: &str, doc: &Document, n: u32, body: &st
 pub(super) struct SearchQuery {
     q: String,
     doc: Option<String>,
+    #[serde(default)]
+    offset: u32,
 }
 
 fn excerpt(body: &str, query: &str) -> String {
@@ -187,16 +198,17 @@ pub(super) async fn search(
         return Ok(Json(vec![]));
     };
     let mut hits = sqlx::query_as::<_, SearchHit>(
-        "SELECT d.id AS doc_id,d.title,snippet(store_fts,0,'','','…',24) AS quote,e.locator
+        "SELECT d.id AS doc_id,d.title,snippet(store_fts,0,'','','…',24) AS quote,e.source,e.locator
          FROM store_fts JOIN search_entries e ON e.rowid=store_fts.rowid
          JOIN documents d ON d.id=e.doc_id AND d.user_id=e.user_id
          WHERE store_fts MATCH ? AND e.user_id=? AND d.deleted_at IS NULL AND (? IS NULL OR d.id=?)
-         ORDER BY bm25(store_fts),d.id,e.rowid LIMIT 100",
+         ORDER BY bm25(store_fts),d.id,e.rowid LIMIT 100 OFFSET ?",
     )
     .bind(expression)
     .bind(&user.id)
     .bind(&q.doc)
     .bind(&q.doc)
+    .bind(q.offset)
     .fetch_all(store.pool())
     .await?;
     for hit in &mut hits {

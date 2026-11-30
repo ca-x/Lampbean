@@ -31,7 +31,8 @@ pub struct NewDocument {
     pub parts: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, FromRow, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, FromRow, Serialize, Deserialize, sea_orm::DerivePartialModel)]
+#[sea_orm(entity = "crate::entities::store_documents::Entity", from_query_result)]
 pub struct Document {
     pub id: String,
     pub hash: String,
@@ -45,6 +46,9 @@ pub struct Document {
     pub added_at: i64,
     pub deleted_at: Option<i64>,
     pub percent: f64,
+    /// Most recent saved progress or reading session across this owner's devices, in Unix milliseconds.
+    #[serde(default)]
+    pub last_read_at: Option<i64>,
     pub cover_url: String,
     /// Direct shelf folder, or the root for an unfiled book.
     #[serde(default)]
@@ -72,6 +76,9 @@ pub struct Locator {
     pub doc_hash: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rect: Option<[f64; 4]>,
+    /// Individual selected text fragments on a fixed page, in display coordinates.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rects: Vec<[f64; 4]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub anchor: Option<Anchor>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -119,6 +126,7 @@ impl Locator {
             position,
             doc_hash: None,
             rect: None,
+            rects: Vec::new(),
             anchor: None,
             cfi: None,
         }
@@ -140,8 +148,13 @@ impl Locator {
                 "invalid locator version, position or document hash",
             ));
         }
-        if let Some(r) = self.rect
-            && (r.iter().any(|v| !(0.0..=1.0).contains(v)) || r[0] > r[2] || r[1] > r[3])
+        if self.rects.len() > 1024
+            || (!self.rects.is_empty() && !matches!(self.position, Position::Fixed { .. }))
+            || self
+                .rect
+                .iter()
+                .chain(&self.rects)
+                .any(|r| r.iter().any(|v| !(0.0..=1.0).contains(v)) || r[0] > r[2] || r[1] > r[3])
         {
             return Err(ApiError::bad("invalid normalized rectangle"));
         }
@@ -155,6 +168,18 @@ pub enum AnnotationKind {
     Highlight,
     Note,
     Bookmark,
+}
+
+/// Appearance of a marked passage. Earlier libraries used a filled highlight.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AnnotationStyle {
+    #[default]
+    Highlight,
+    Solid,
+    Dashed,
+    Wavy,
+    Double,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -172,6 +197,8 @@ pub struct Annotation {
     pub quote: String,
     pub note: String,
     pub color: String,
+    #[serde(default)]
+    pub style: AnnotationStyle,
     pub locator_start: Locator,
     pub locator_end: Option<Locator>,
     pub tags: Vec<String>,
@@ -191,6 +218,7 @@ pub struct AnnotationPatch {
     pub quote: Option<String>,
     pub note: Option<String>,
     pub color: Option<String>,
+    pub style: Option<AnnotationStyle>,
     pub locator_start: Option<Locator>,
     #[serde(
         default,
@@ -247,6 +275,7 @@ pub struct SearchHit {
     pub doc_id: String,
     pub title: String,
     pub quote: String,
+    pub source: String,
     #[sqlx(json)]
     pub locator: Locator,
 }

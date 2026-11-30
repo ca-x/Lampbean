@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import AdminMetrics from "./AdminMetrics.jsx";
 import { Button } from "@cloudflare/kumo/components/button";
 import { Input } from "@cloudflare/kumo/components/input";
 import { Switch } from "@cloudflare/kumo/components/switch";
@@ -11,7 +12,7 @@ const sources = ["/users", "/invites", "/settings/registration"];
 const mib = 1024 * 1024;
 
 const sections = [
-  ["members", "成员", "Members"], ["invitations", "邀请码", "Invitations"], ["registration", "注册", "Registration"],
+  ["members", "成员", "Members"], ["invitations", "邀请码", "Invitations"], ["registration", "注册", "Registration"], ["metrics", "运行状态", "System status"],
 ];
 
 function AdminPage({ api, user, t, lang, refreshUser, navigate }) {
@@ -59,7 +60,7 @@ function AdminPage({ api, user, t, lang, refreshUser, navigate }) {
     if (value !== tab) navigate("/admin" + location.search + (value === "members" ? "" : "#" + value), {preventScrollReset:true});
   }
   return <section className="lb-page admin-page" aria-labelledby="admin-title">
-    <header className="lb-header"><h1 id="admin-title">{t("用户管理","Administration")}</h1></header>
+    <header className="lb-header"><h1 id="admin-title">{t("书库管理","Administration")}</h1></header>
     <Feedback error={rows.error} retry={rows.error && rows.reload} t={t}/>
     {!rows.data && rows.loading && <p role="status">{t("正在加载成员…","Loading members…")}</p>}
     <Tabs.Root value={tab} onValueChange={selectTab}>
@@ -107,6 +108,9 @@ function AdminPage({ api, user, t, lang, refreshUser, navigate }) {
           <p className="lb-subtle">{registration.open?t("访客可以创建成员账号。","Visitors can create member accounts."):t("新成员需要邀请码或管理员创建的账号。","New members need an invitation or an account created by an administrator.")}</p>
         </section>}
       </Tabs.Panel>
+      <Tabs.Panel value="metrics" className="admin-panel">
+        {tab === "metrics" && <AdminMetrics api={api} lang={lang} t={t}/>}
+      </Tabs.Panel>
     </Tabs.Root>
     <Feedback error={!member && !confirm && !issued && action.error} notice={!issued && action.notice} t={t}/>
     <Modal open={!!member} close={closeEditor} busy={action.busy} title={member?.id?t("编辑账号","Edit account"):t("创建账号","Create account")}>
@@ -140,7 +144,7 @@ function AdminPage({ api, user, t, lang, refreshUser, navigate }) {
 }
 
 export default function Admin(props) {
-  if (props.status?.mode !== "server" || props.user?.role !== "admin") return <section className="lb-page"><h1>{props.t("用户管理","Administration")}</h1>
+  if (props.status?.mode !== "server" || props.user?.role !== "admin") return <section className="lb-page"><h1>{props.t("书库管理","Administration")}</h1>
     <p>{props.t("此页面仅供服务端管理员使用。","This page is available to server administrators.")}</p>
     <div><Button onClick={() => props.navigate("/settings")}>{props.t("返回设置","Back to settings")}</Button></div></section>;
   return <AdminPage key={props.user.id} {...props}/>;

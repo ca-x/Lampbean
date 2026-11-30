@@ -146,3 +146,17 @@
   .stats-bars > div[data-selected] { outline: 1px solid currentColor; }
   .stats-bars i[data-empty] { background: transparent; }
 }
+
+.admin-tabs { overflow-x: auto; }
+.admin-tabs button { flex-shrink: 0; }
+.admin-metrics { display: grid; gap: 22px; min-width: 0; }
+.admin-metric-totals small { display: block; margin-top: 7px; line-height: 1.5; }
+.admin-metric-totals dd { overflow-wrap: anywhere; }
+.admin-metric-details { display: grid; margin: 0; }
+.admin-metric-details > div { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 7px 12px; padding: 11px 0; }
+.admin-metric-details > div + div { border-top: 1px solid var(--line); }
+.admin-metric-details dd { margin: 0; font-variant-numeric: tabular-nums; }
+@media (max-width: 630px) {
+  .admin-metric-totals { grid-template-columns: 1fr; gap: 15px; }
+  .admin-metric-totals > div + div { border-inline-start: 0; padding-inline-start: 0; padding-top: 15px; border-top: 1px solid var(--line); }
+}

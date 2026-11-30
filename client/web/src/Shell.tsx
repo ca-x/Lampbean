@@ -1,5 +1,6 @@
-import { cleanup, effect, Image, lifecycle, platform, signal, Text, untracked, View, WebView, type WebViewRef } from "nsh";
+import { cleanup, effect, Image, lifecycle, platform, Share, signal, Text, untracked, View, WebView, type WebViewDownload, type WebViewRef } from "nsh";
 import { Button, createNavStack, NavPage, NavStack } from "nsh/base";
+import { fileURLToPath } from "url";
 import { Head } from "nsh/web";
 import type { NativeLibrary, Section } from "./model";
 import { sections } from "./model";
@@ -85,10 +86,11 @@ function Workspace() {
     </View></If>
     <If when={s.connection()} else={<SignIn/>}>
       <View class="flex-1 flex-row" onFileDragEnter={()=>drag.set(true)} onFileDragLeave={()=>drag.set(false)}
-        onFileDrop={e=>{drag.set(false); if(e.files.length)void s.importDrop(e.files); else if(s.native()) {
-          const paths=e.uris.filter(v=>v.startsWith("file:")).map(v=>decodeURIComponent(new URL(v).pathname));
-          void s.importPaths(paths);
-        }}}>
+        onFileDrop={e=>{drag.set(false);
+          if (s.native() && e.uris.length && e.uris.every(uri=>uri.startsWith("file:"))) {
+            try { void s.importPaths(e.uris.map(uri=>fileURLToPath(uri))); } catch (e) { s.report(e); }
+          } else if (e.files.length) void s.importDrop(e.files);
+        }}>
         <If when={!phone()}><View class="bg-sidebar border-r border-border p-3 gap-5"
           style={{width:form()==="pad"?156:202}}>
           <View class="flex-row items-center gap-2 py-3"><Mark size={form()==="pad"?34:40}/>
@@ -116,6 +118,14 @@ function WebPage(p:{page:Extract<Page,{kind:"web"}>}) {
   const failed=signal(false), photoError=signal("");
   const origin=new URL(p.page.url).origin;
   const androidProfile=platform.os==="android" && p.page.path===profilePath;
+  const card=p.page.path.startsWith("/notes?card="), pictures=card || p.page.path==="/settings#note-cards";
+  const saved=signal<WebViewDownload|null>(null), cardError=signal("");
+  function download(e:WebViewDownload) {
+    if (!card || s.destination()?.url!==p.page.url || !e.url.startsWith("blob:"+origin+"/")) return;
+    if (e.state==="started") { saved.set(null); cardError.set(""); }
+    if (e.state==="failed") cardError.set(e.message || tr("viewError"));
+    if (e.state==="finished" && e.filename.toLowerCase().endsWith(".png")) saved.set(e);
+  }
   let view:WebViewRef|undefined, navigation=0, picking=false;
   cleanup(()=>{view=undefined;});
   async function pickPhoto() {
@@ -129,12 +139,18 @@ function WebPage(p:{page:Extract<Page,{kind:"web"}>}) {
   }
   return <NavPage title={p.page.title} headerVisible={!p.page.path.startsWith("/reader?")} headerBackTitle={tr("shelf")} class="flex-1 bg-background"
     header={<View class="flex-row items-center gap-3 px-4 py-2 bg-sidebar border-b border-border">
-      <Action label={tr("returnLibrary")} onPress={s.closePage}/><Text class="flex-1 font-semibold text-foreground" style={{numberOfLines:1}}>{p.page.title}</Text>
+      <Action id={pictures?"close-card-page":undefined} label={tr(pictures?"back":"returnLibrary")} onPress={s.closePage}/><Text class="flex-1 font-semibold text-foreground" style={{numberOfLines:1}}>{p.page.title}</Text>
+      <If when={pictures}><Action id="card-browser" quiet label={tr("browser")} onPress={()=>void s.openPage(p.page.path,p.page.title,true)}/></If>
     </View>}>
+    <If when={saved()}>{file=><View class="flex-row flex-wrap items-center gap-2 px-3 py-1 bg-muted">
+      <Text class="flex-1 text-sm text-foreground">{tr("cardSaved",{name:file().filename})}</Text>
+      <Action label={tr("shareCard")} onPress={()=>void Share.show({files:[file().path],title:file().filename})
+        .catch(e=>cardError.set(e instanceof Error?e.message:tr("viewError")))}/></View>}</If>
+    <If when={cardError()}><Text role="alert" class="px-3 text-sm text-destructive">{cardError()}</Text></If>
     <If when={photoError()}><View class="flex-row items-center gap-2 px-3 bg-muted"><Text role="alert" class="flex-1 text-destructive">{photoError()}</Text>
       <Action quiet label={tr("close")} onPress={()=>photoError.set("")}/></View></If>
     <If when={failed()} else={<WebView ref={v=>{view=v;}} class="flex-1" allowOrigin={origin} src={p.page.url}
-      injectedJavaScript={androidProfile?installPhotoPicker(origin):undefined} onLoadStart={()=>{navigation++;}} onError={()=>failed.set(true)} onMessage={e=>{
+      injectedJavaScript={androidProfile?installPhotoPicker(origin):undefined} onDownload={card?download:undefined} onLoadStart={()=>{navigation++;}} onError={()=>failed.set(true)} onMessage={e=>{
       try {
         const m=JSON.parse(e.data);
         if(m.type==="back")s.closePage();

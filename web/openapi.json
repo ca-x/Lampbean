@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Lampbean reader API",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "license": {
       "name": "Apache License 2.0",
       "identifier": "Apache-2.0"
@@ -1361,7 +1361,7 @@
               }
             }
           },
-          "description": "One original file up to 256 MiB. Multipart uses a single file part.",
+          "description": "One original file within the configured book limit (default 512 MiB). Multipart uses a single file part.",
           "required": true
         },
         "responses": {
@@ -1446,53 +1446,6 @@
           }
         },
         "description": "Send 1 to 256 IDs, counting duplicates toward this limit. Duplicate IDs produce one deletion each. Every book must be live and owned by the signed-in user. A missing, already trashed or differently owned book returns 404 and rolls back the entire batch. Each deleted book produces one document sync tombstone. Original files and parsed content remain available for restore and other owners."
-      }
-    },
-    "/api/v1/samples": {
-      "post": {
-        "operationId": "importSamples",
-        "tags": [
-          "Library"
-        ],
-        "summary": "Import bundled demonstration publications",
-        "security": [
-          {
-            "SessionBearer": []
-          },
-          {
-            "SessionCookie": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/Document"
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "413": {
-            "$ref": "#/components/responses/TooLarge"
-          },
-          "500": {
-            "$ref": "#/components/responses/Internal"
-          }
-        }
       }
     },
     "/api/v1/docs/{id}": {
@@ -2289,6 +2242,18 @@
               "maxLength": 160
             },
             "description": "Restrict results to this owned document."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295,
+              "default": 0
+            },
+            "description": "Skip ranked matches to read the next page of up to 100 results."
           }
         ],
         "responses": {
@@ -3720,7 +3685,7 @@
           "Content"
         ],
         "summary": "Fetch a publication cover or its generated SVG",
-        "description": "A stored cover supports byte ranges. Generated covers are returned in full.",
+        "description": "Returns a shelf thumbnail in WebP with a maximum edge of 320 pixels. Stored thumbnails support byte ranges. Books without a usable cover return a full SVG illustration.",
         "security": [
           {
             "SessionBearer": []
@@ -3768,19 +3733,7 @@
           "200": {
             "description": "Complete representation.",
             "content": {
-              "image/png": {
-                "schema": {
-                  "type": "string",
-                  "format": "binary"
-                }
-              },
               "image/webp": {
-                "schema": {
-                  "type": "string",
-                  "format": "binary"
-                }
-              },
-              "image/jpeg": {
                 "schema": {
                   "type": "string",
                   "format": "binary"
@@ -3789,12 +3742,6 @@
               "image/svg+xml": {
                 "schema": {
                   "type": "string"
-                }
-              },
-              "image/*": {
-                "schema": {
-                  "type": "string",
-                  "format": "binary"
                 }
               }
             },
@@ -3816,30 +3763,7 @@
           "206": {
             "description": "Partial file.",
             "content": {
-              "image/png": {
-                "schema": {
-                  "type": "string",
-                  "format": "binary"
-                }
-              },
               "image/webp": {
-                "schema": {
-                  "type": "string",
-                  "format": "binary"
-                }
-              },
-              "image/jpeg": {
-                "schema": {
-                  "type": "string",
-                  "format": "binary"
-                }
-              },
-              "image/svg+xml": {
-                "schema": {
-                  "type": "string"
-                }
-              },
-              "image/*": {
                 "schema": {
                   "type": "string",
                   "format": "binary"
@@ -5608,7 +5532,7 @@
               }
             }
           },
-          "description": "Raw bytes of a single book, up to 256 MiB."
+          "description": "Raw bytes of a single book, within the configured book limit (default 512 MiB)."
         },
         "responses": {
           "200": {
@@ -5697,7 +5621,7 @@
               }
             }
           },
-          "description": "Raw bytes of one book, up to 256 MiB."
+          "description": "Raw bytes of one book, within the configured book limit (default 512 MiB)."
         },
         "responses": {
           "201": {
@@ -7092,6 +7016,46 @@
         }
       }
     },
+    "/api/v1/admin/metrics": {
+      "get": {
+        "operationId": "getAdminMetrics",
+        "tags": [
+          "Operations"
+        ],
+        "summary": "Read the administrator service overview",
+        "security": [
+          {
+            "SessionBearer": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "x-required-role": "admin",
+        "responses": {
+          "200": {
+            "description": "Instance-wide operational counts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminMetrics"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        },
+        "description": "Cache totals and pending/running OCR jobs are current. Library directory size is sampled at most once every five minutes."
+      }
+    },
     "/metrics": {
       "get": {
         "operationId": "getMetrics",
@@ -7129,7 +7093,7 @@
             "$ref": "#/components/responses/Internal"
           }
         },
-        "description": "Requires an administrator session. Reports aggregate render duration, page-cache hits and misses, and the count of pending or running OCR jobs."
+        "description": "Administrator-only Prometheus counters, storage gauges and histograms for HTTP response headers, batch and interactive permit waits."
       }
     },
     "/openapi.json": {
@@ -7426,7 +7390,18 @@
             "$ref": "#/components/responses/Internal"
           }
         },
-        "description": "Direct child folders and all directly filed books, including trash, move to the parent atomically. A sibling-name collision during promotion returns 409 with no changes."
+        "description": "Direct child folders and all directly filed books, including trash, move to the parent atomically. A sibling-name collision during promotion returns 409 with no changes.",
+        "parameters": [
+          {
+            "name": "if_empty",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "description": "Only delete if the folder still has no live books or child folders. Returns 409 when its contents have changed."
+          }
+        ]
       }
     },
     "/api/v1/folders/books": {
@@ -7455,6 +7430,16 @@
           "required": true
         },
         "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovedBooks"
+                }
+              }
+            }
+          },
           "204": {
             "description": "Completed without a response body."
           },
@@ -7483,7 +7468,18 @@
             "$ref": "#/components/responses/Internal"
           }
         },
-        "description": "All selected books must be live and owned. Duplicate IDs are coalesced. A missing book or destination rolls back the batch. Repeating an identical move leaves the document sync cursor unchanged."
+        "description": "All selected books must be live and owned. Duplicate IDs are coalesced. A missing book or destination rolls back the batch. Repeating an identical move leaves the document sync cursor unchanged.",
+        "parameters": [
+          {
+            "name": "report_empty",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "description": "Return newly empty source folders from the committed move. The default response is 204."
+          }
+        ]
       }
     },
     "/setup": {
@@ -7883,6 +7879,461 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/folders/group": {
+      "post": {
+        "operationId": "groupBooksInFolder",
+        "tags": [
+          "Folders"
+        ],
+        "summary": "Create a named folder containing a target book and selected books",
+        "security": [
+          {
+            "SessionBearer": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroupBooks"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupedBooks"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMedia"
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidData"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        },
+        "description": "Creates the folder inside the anchor book’s current parent and moves the books in one transaction. A changed parent or sibling name conflict returns 409. Returns any previous folders left without live books or subfolders."
+      }
+    },
+    "/api/v1/uploads/limits": {
+      "get": {
+        "operationId": "getAccountUploadLimits",
+        "tags": [
+          "Library"
+        ],
+        "summary": "Read the configured original-file and chunk limits in bytes",
+        "security": [
+          {
+            "SessionBearer": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "max_book_bytes": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "chunk_bytes": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "max_book_bytes",
+                    "chunk_bytes"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        }
+      }
+    },
+    "/api/v1/uploads": {
+      "post": {
+        "operationId": "beginAccountUpload",
+        "tags": [
+          "Library"
+        ],
+        "summary": "Create or resume an upload for this account and exact file",
+        "security": [
+          {
+            "SessionBearer": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountUpload"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "maxLength": 512
+                  },
+                  "size": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "owner": {
+                    "type": "string",
+                    "description": "Optional expected user ID for clients handling account switches."
+                  }
+                },
+                "required": [
+                  "name",
+                  "size",
+                  "sha256"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/uploads/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "Resource identifier."
+        }
+      ],
+      "get": {
+        "operationId": "getAccountUpload",
+        "tags": [
+          "Library"
+        ],
+        "summary": "Read the durable consecutive byte count and completion receipt",
+        "security": [
+          {
+            "SessionBearer": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountUpload"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "cancelAccountUpload",
+        "tags": [
+          "Library"
+        ],
+        "summary": "Discard an unfinished upload",
+        "security": [
+          {
+            "SessionBearer": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "cancelled": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "cancelled"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        }
+      }
+    },
+    "/api/v1/uploads/{id}/chunks/{n}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "Resource identifier."
+        },
+        {
+          "name": "n",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "description": "Zero-based 2 MiB chunk number."
+        }
+      ],
+      "put": {
+        "operationId": "putAccountUploadChunk",
+        "tags": [
+          "Library"
+        ],
+        "summary": "Append or replay a zero-based 2 MiB chunk, with a shorter final chunk",
+        "security": [
+          {
+            "SessionBearer": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "received": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "received"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/uploads/{id}/finish": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "Resource identifier."
+        }
+      ],
+      "post": {
+        "operationId": "finishAccountUpload",
+        "tags": [
+          "Library"
+        ],
+        "summary": "Verify the file digest and import it once into the owning shelf",
+        "security": [
+          {
+            "SessionBearer": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "doc_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "doc_id"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
           }
         }
       }
@@ -8522,6 +8973,14 @@
               }
             ],
             "description": "An owned folder ID, or null for the shelf root."
+          },
+          "last_read_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Latest saved progress or reading session across the owner’s devices, in Unix milliseconds. Null when the book has no reading history."
           }
         },
         "required": [
@@ -8538,7 +8997,8 @@
           "deleted_at",
           "percent",
           "cover_url",
-          "folder_id"
+          "folder_id",
+          "last_read_at"
         ]
       },
       "DocumentPatch": {
@@ -8728,6 +9188,9 @@
                 "type": "null"
               }
             ]
+          },
+          "style": {
+            "$ref": "#/components/schemas/AnnotationStyle"
           }
         },
         "required": [
@@ -8745,7 +9208,8 @@
           "device_id",
           "updated_at",
           "deleted_at",
-          "conflict_of"
+          "conflict_of",
+          "style"
         ]
       },
       "ProgressInput": {
@@ -8987,6 +9451,14 @@
           "quote": {
             "type": "string"
           },
+          "source": {
+            "type": "string",
+            "enum": [
+              "metadata",
+              "part",
+              "annotation"
+            ]
+          },
           "locator": {
             "$ref": "#/components/schemas/Locator"
           }
@@ -8995,6 +9467,7 @@
           "doc_id",
           "title",
           "quote",
+          "source",
           "locator"
         ]
       },
@@ -9580,7 +10053,7 @@
           "size": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 268435456
+            "maximum": 2147483648
           }
         },
         "required": [
@@ -9683,7 +10156,7 @@
           "path": {
             "type": "string",
             "maxLength": 3000,
-            "description": "Same-origin reader, import or transfer destination, or exactly /settings#account."
+            "description": "Same-origin reader, import or transfer destination, /settings#account, /settings#note-cards, or /notes?card=<encoded annotation id>&lang=en|zh-CN."
           }
         },
         "required": [
@@ -9832,6 +10305,14 @@
           "page": {
             "type": "integer",
             "minimum": 0
+          },
+          "rects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Rect"
+            },
+            "maxItems": 1024,
+            "description": "Selected text fragments in reading order, normalized to the displayed full page."
           }
         },
         "required": [
@@ -9967,6 +10448,9 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 160
+          },
+          "style": {
+            "$ref": "#/components/schemas/AnnotationStyle"
           }
         },
         "required": [
@@ -10030,6 +10514,9 @@
           "seq": {
             "type": "integer",
             "minimum": 0
+          },
+          "style": {
+            "$ref": "#/components/schemas/AnnotationStyle"
           }
         }
       },
@@ -11011,6 +11498,178 @@
         "required": [
           "current_password",
           "new_password"
+        ]
+      },
+      "GroupBooks": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Names are trimmed to 1–200 UTF-8 bytes and cannot contain control characters. Sibling names use SQLite NOCASE uniqueness."
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "An owned folder ID, or null for the shelf root."
+          },
+          "anchor_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "doc_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160
+            },
+            "minItems": 1,
+            "maxItems": 255,
+            "description": "Dragged books, excluding the anchor book."
+          }
+        },
+        "required": [
+          "name",
+          "parent_id",
+          "anchor_id",
+          "doc_ids"
+        ],
+        "additionalProperties": false
+      },
+      "GroupedBooks": {
+        "type": "object",
+        "properties": {
+          "folder": {
+            "$ref": "#/components/schemas/Folder"
+          },
+          "empty_folders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Folder"
+            }
+          }
+        },
+        "required": [
+          "folder",
+          "empty_folders"
+        ]
+      },
+      "MovedBooks": {
+        "type": "object",
+        "properties": {
+          "empty_folders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Folder"
+            }
+          }
+        },
+        "required": [
+          "empty_folders"
+        ]
+      },
+      "AnnotationStyle": {
+        "type": "string",
+        "enum": [
+          "highlight",
+          "solid",
+          "dashed",
+          "wavy",
+          "double"
+        ],
+        "description": "Filled legacy highlight or a background-free underline stroke."
+      },
+      "AdminMetrics": {
+        "type": "object",
+        "properties": {
+          "cache_hits": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "cache_misses": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "cache_bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "cache_limit_bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "ocr_jobs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sqlite_busy_total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "library_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "Data directory bytes. Null if unavailable."
+          }
+        },
+        "required": [
+          "cache_hits",
+          "cache_misses",
+          "cache_bytes",
+          "cache_limit_bytes",
+          "ocr_jobs",
+          "sqlite_busy_total",
+          "library_bytes"
+        ]
+      },
+      "AccountUpload": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "chunk_bytes": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "received": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "doc_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "size",
+          "chunk_bytes",
+          "received",
+          "doc_id"
         ]
       }
     },

@@ -70,6 +70,7 @@ impl From<store_documents::Model> for Document {
             added_at: r.added_at,
             deleted_at: r.deleted_at,
             percent: r.percent,
+            last_read_at: r.last_read_at,
             cover_url: r.cover_url,
             folder_id: r.folder_id,
         }
@@ -220,7 +221,9 @@ impl Store {
         let added = owned(&tx, user_id, &id).await?;
         search::metadata(&tx, user_id, &added).await?;
         for (index, body) in doc.parts.into_iter().enumerate() {
-            search::part(&tx, user_id, &added, index as u32, &body).await?;
+            if !body.trim().is_empty() {
+                search::part(&tx, user_id, &added, index as u32, &body).await?;
+            }
         }
         record(&tx, user_id, &added, ChangeOp::Upsert).await?;
         tx.commit().await?;
@@ -360,10 +363,16 @@ pub(super) async fn list(
         .order_by_desc(store_documents::Column::AddedAt)
         .order_by_desc(store_documents::Column::Id);
     let rows = match filter.folder_id.as_deref() {
-        None => query.all(store.db()).await?,
+        None => {
+            query
+                .into_partial_model::<Document>()
+                .all(store.db())
+                .await?
+        }
         Some("") => {
             query
                 .filter(store_documents::Column::FolderId.is_null())
+                .into_partial_model::<Document>()
                 .all(store.db())
                 .await?
         }
@@ -371,12 +380,12 @@ pub(super) async fn list(
             let tx = store.db().begin().await?;
             folders::owned(&tx, &user.id, id).await?;
             query = query.filter(store_documents::Column::FolderId.eq(id));
-            let rows = query.all(&tx).await?;
+            let rows = query.into_partial_model::<Document>().all(&tx).await?;
             tx.commit().await?;
             rows
         }
     };
-    Ok(Json(rows.into_iter().map(Into::into).collect()))
+    Ok(Json(rows))
 }
 pub(super) async fn trash(user: User, State(store): State<Store>) -> Result<Json<Vec<Document>>> {
     let rows = shelf(&user.id)

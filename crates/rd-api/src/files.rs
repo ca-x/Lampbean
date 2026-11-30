@@ -1,7 +1,8 @@
+use crate::http_cache;
 use axum::{
     body::Body,
     extract::{FromRequest, Multipart, Request},
-    http::{HeaderMap, HeaderValue, header},
+    http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
 };
 use rd_store::ApiError;
@@ -113,8 +114,50 @@ pub(crate) fn persist(file: NamedTempFile, path: &Path) -> io::Result<()> {
 pub(crate) async fn serve(
     path: PathBuf,
     mime: &str,
-    headers: HeaderMap,
+    mut headers: HeaderMap,
 ) -> Result<Response, ApiError> {
+    // Originals, extracted resources and single-face fonts are named by the hash
+    // of their bytes. Generated thumbnails and font faces have versioned paths.
+    let digest = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()));
+    let if_range = headers.get(header::IF_RANGE);
+    let need_date = if_range
+        .is_some_and(|v| !v.as_bytes().starts_with(b"\"") && !v.as_bytes().starts_with(b"W/"));
+    let meta = if digest.is_none() || need_date {
+        match fs::metadata(&path).await {
+            Ok(meta) => Some(meta),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Err(ApiError::missing()),
+            Err(e) => return Err(ApiError::internal(e)),
+        }
+    } else {
+        None
+    };
+    let etag = match digest {
+        Some(hash) => format!("\"{hash}\""),
+        None => {
+            let meta = meta.as_ref().expect("metadata for derived file");
+            let mut hash = blake3::Hasher::new();
+            hash.update(path.as_os_str().as_encoded_bytes());
+            hash.update(&meta.len().to_le_bytes());
+            let modified = meta
+                .modified()
+                .map_err(ApiError::internal)?
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default();
+            hash.update(&modified.as_nanos().to_le_bytes());
+            format!("W/\"{}\"", hash.finalize().to_hex())
+        }
+    };
+    let matched = http_cache::matches(&headers, &etag);
+    if headers.contains_key(header::IF_NONE_MATCH) {
+        headers.remove(header::IF_MODIFIED_SINCE);
+    }
+    if matched || if_range_mismatch(&headers, &etag, meta.as_ref()) {
+        headers.remove(header::RANGE);
+    }
+
     let mut request = Request::new(Body::empty());
     *request.headers_mut() = headers;
     let mut response = ServeFile::new(path)
@@ -122,19 +165,47 @@ pub(crate) async fn serve(
         .await
         .map_err(ApiError::internal)?
         .into_response();
+    if response.status().is_success() || response.status() == StatusCode::NOT_MODIFIED {
+        response.headers_mut().insert(
+            header::ETAG,
+            HeaderValue::from_str(&etag).map_err(ApiError::internal)?,
+        );
+        if matched {
+            *response.status_mut() = StatusCode::NOT_MODIFIED;
+            *response.body_mut() = Body::empty();
+            response.headers_mut().remove(header::CONTENT_LENGTH);
+        }
+    } else {
+        response
+            .headers_mut()
+            .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    }
     response.headers_mut().insert(
         header::CONTENT_TYPE,
         HeaderValue::from_str(mime).map_err(ApiError::internal)?,
-    );
-    response.headers_mut().insert(
-        header::CACHE_CONTROL,
-        HeaderValue::from_static("private, no-cache"),
     );
     response.headers_mut().insert(
         header::CONTENT_SECURITY_POLICY,
         HeaderValue::from_static("sandbox; default-src 'none'"),
     );
     Ok(response)
+}
+
+fn if_range_mismatch(headers: &HeaderMap, etag: &str, meta: Option<&std::fs::Metadata>) -> bool {
+    let Some(value) = headers.get(header::IF_RANGE) else {
+        return false;
+    };
+    if value.as_bytes().starts_with(b"\"") {
+        return value.as_bytes() != etag.as_bytes();
+    }
+    let date = value
+        .to_str()
+        .ok()
+        .and_then(|s| httpdate::parse_http_date(s).ok());
+    let modified = meta
+        .and_then(|m| m.modified().ok())
+        .map(httpdate::HttpDate::from);
+    date.is_none() || date.map(httpdate::HttpDate::from) != modified
 }
 pub(crate) fn mime(format: &str) -> &'static str {
     match format {

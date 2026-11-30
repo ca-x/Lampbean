@@ -62,12 +62,7 @@ export default function SettingsLibrary({ api, t, lang, offline, status }) {
           <strong>{t("从文件导入", "Import from a file")}</strong>
           <a className="st-text-link" href={"/import?lang=" + encodeURIComponent(lang)}>{t("打开导入页", "Open import page")}<ArrowUpRightIcon size={15}/></a>
         </div>
-        <div className="st-row"><strong>{t("书库样书", "Sample books")}</strong>
-          <Button variant="secondary" disabled={action.busy || unavailable}
-            onClick={() => action.run(() => api("/samples", { method: "POST" }), t("已导入样书", "Sample books imported"))}>
-            {t("导入样书", "Import sample books")}</Button></div>
       </div>
-      <Feedback error={action.error} notice={action.notice} t={t}/>
     </section>
     <section className="st-group"><h2>{t("回收站", "Trash")}</h2>
       <Feedback error={!unavailable && trash.error} retry={!unavailable && trash.error && trash.reload} t={t}/>
