@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Lampbean reader API",
-    "version": "0.4.1",
+    "version": "0.5.0",
     "license": {
       "name": "Apache License 2.0",
       "identifier": "Apache-2.0"

@@ -2150,7 +2150,7 @@ dependencies = [
 
 [[package]]
 name = "lampbean-native"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "image",
@@ -3526,7 +3526,7 @@ dependencies = [
 
 [[package]]
 name = "rd-api"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -3576,7 +3576,7 @@ dependencies = [
 
 [[package]]
 name = "rd-format"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "base64 0.22.1",
  "blake3",
@@ -3603,7 +3603,7 @@ dependencies = [
 
 [[package]]
 name = "rd-remote"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "async-trait",
  "bytes",
@@ -3623,7 +3623,7 @@ dependencies = [
 
 [[package]]
 name = "rd-store"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "argon2",
  "axum",
