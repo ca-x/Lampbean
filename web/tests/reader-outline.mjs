@@ -4,6 +4,63 @@ import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
+export async function checkDesktopReaderChrome(page, passage) {
+  const originalSize = page.viewportSize();
+  await page.setViewportSize({width: 1670, height: 900});
+  const viewport = page.locator('#viewport');
+  const reveal = page.getByRole('button', {name: 'Show reading controls', exact: true});
+  const outline = page.locator('#outline-toggle');
+  const enterImmersive = async () => {
+    await viewport.focus();
+    await page.keyboard.press('c');
+    await page.locator('body.immersive').waitFor();
+  };
+  const expectTools = async () => {
+    await outline.waitFor({timeout: 2500});
+    await page.locator('.bottom:not([inert]) #settings').waitFor();
+    await page.locator('#rail-type').waitFor();
+  };
+  try {
+    await enterImmersive();
+    await passage.evaluate(p => p.scrollIntoView({block:'center'}));
+    const {x,y} = await passage.evaluate(p => {
+      const rect = p.getBoundingClientRect();
+      return {x: innerWidth / 2, y: Math.ceil(rect.top + 12)};
+    });
+    assert.ok(await page.evaluate(({x,y}) => !!document.elementFromPoint(x,y)?.closest('p'), {x,y}));
+    await page.mouse.click(x,y);
+    // A trackpad can deliver another scroll tick after a stationary click.
+    await page.mouse.wheel(0,30);
+    await expectTools();
+
+    await enterImmersive();
+    await passage.evaluate(p => p.scrollIntoView({block:'center'}));
+    await page.mouse.dblclick(x,y);
+    await page.waitForFunction(() => !!getSelection().toString().trim());
+    assert.ok(await page.locator('body.immersive').count(), 'Double-click still selects a word.');
+    const top = await viewport.evaluate(el => el.scrollTop);
+    await page.mouse.move(x + 25,y);
+    await page.mouse.down();
+    await page.mouse.wheel(0,20);
+    await page.waitForFunction(previous => document.querySelector('#viewport').scrollTop !== previous, top);
+    await page.mouse.up();
+    await expectTools();
+
+    await outline.click();
+    await enterImmersive();
+    const handle = await reveal.boundingBox();
+    assert.ok(handle && handle.width >= 44 && handle.height >= 44, 'Immersive controls have a pointer target.');
+    await reveal.click();
+    await page.locator('#reader-outline[open]').waitFor();
+    await page.locator('#outline-close').click();
+    await expectTools();
+    await page.locator('#rail-type').click();
+    await page.locator('#dismiss').click();
+  } finally {
+    await page.setViewportSize(originalSize);
+  }
+}
+
 export async function checkEpubOutline(page, context, origin, temp, capture) {
   const path=join(temp,'coast.epub');
   execFileSync(process.platform==='win32'?'python':'python3',[fileURLToPath(new URL('./outline-epub.py',import.meta.url)),path]);
@@ -47,4 +104,5 @@ export async function checkEpubOutline(page, context, origin, temp, capture) {
   await page.setViewportSize({width:1000,height:780});
   await panel.waitFor();
   await panel.locator('#outline-close').click();
+  await checkDesktopReaderChrome(page, page.locator('#article p').nth(12));
 }

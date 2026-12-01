@@ -2433,7 +2433,7 @@ dependencies = [
 
 [[package]]
 name = "lampbean-native"
-version = "0.6.5"
+version = "0.6.6"
 dependencies = [
  "anyhow",
  "image",
@@ -3921,7 +3921,7 @@ dependencies = [
 
 [[package]]
 name = "rd-api"
-version = "0.6.5"
+version = "0.6.6"
 dependencies = [
  "aimux-core",
  "aimux-provider-utils",
@@ -3982,7 +3982,7 @@ dependencies = [
 
 [[package]]
 name = "rd-format"
-version = "0.6.5"
+version = "0.6.6"
 dependencies = [
  "base64 0.22.1",
  "blake3",
@@ -4010,14 +4010,14 @@ dependencies = [
 
 [[package]]
 name = "rd-plugins"
-version = "0.6.5"
+version = "0.6.6"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "rd-remote"
-version = "0.6.5"
+version = "0.6.6"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -4041,7 +4041,7 @@ dependencies = [
 
 [[package]]
 name = "rd-store"
-version = "0.6.5"
+version = "0.6.6"
 dependencies = [
  "argon2",
  "axum",

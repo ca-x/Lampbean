@@ -139,9 +139,13 @@
 #position { white-space: nowrap; }
 .bar .ico { flex: none; }
 #bookmark[aria-pressed=true] svg { fill: currentColor; }
-#reveal { position: fixed; z-index: 4; }
-.focus-action:not(:focus) { width: 1px; height: 1px; min-height: 0; overflow: hidden; clip-path: inset(50%); padding: 0; border: 0; }
-#reveal:focus { top: max(8px, env(safe-area-inset-top)); left: 12px; background: var(--surface); }
+#reveal {
+  position: fixed; z-index: 2;
+  top: max(4px, env(safe-area-inset-top)); left: max(4px, env(safe-area-inset-left));
+  color: var(--muted); background: var(--surface); border: 1px solid var(--line); border-radius: 50%;
+}
+#reveal:is(:focus-visible,:active) { color: var(--ink); background: var(--quiet); }
+@media (hover: hover) { #reveal:hover { color: var(--ink); background: var(--quiet); } }
 .reader.ready .bar { transition: transform 140ms var(--ease), opacity 120ms ease-out, visibility 140ms; }
 .immersive .bar { opacity: 0; visibility: hidden; pointer-events: none; }
 .immersive .top { transform: translateY(-8px); }

@@ -1205,7 +1205,7 @@ function wire(){
     canTurn:()=>ready&&!document.hidden&&!dialog.open&&!$('reader-outline')?.matches(':modal')&&!lastTouch&&!selection()&&!document.getElementById('note-preview')&&
       (position<doc.pages-1 || doc.kind==='reflow'&&flowOffset()<flowLimit()-2 || prefs.view==='columns'&&column<columns.length-1)});
   document.addEventListener('selectionchange',()=>{if(selection())clock.pause();});
-  let clickGesture, textClick, drag;
+  let clickGesture, textClick, cancelClickOnScroll, drag;
   viewport.addEventListener('pointerdown',e=>{
     if(!panning||!wholePdf()||e.pointerType!=='mouse'||e.button!==0)return;
     e.preventDefault();drag={x:e.clientX,y:e.clientY,left:viewport.scrollLeft,top:viewport.scrollTop};viewport.setPointerCapture(e.pointerId);
@@ -1220,7 +1220,7 @@ function wire(){
   viewport.addEventListener('pointerdown',e=>{
     clock.restart();
     dismissTapHint();activity=Date.now();clickGesture=null;
-    if(e.defaultPrevented||!e.isPrimary||e.button!==0){lastTouch=null;return;}
+    if((e.defaultPrevented&&!drag)||!e.isPrimary||e.button!==0){lastTouch=null;return;}
     lastTouch={id:e.pointerId,x:e.clientX,y:e.clientY,travelX:0,travelY:0,at:performance.now(),top:viewport.scrollTop,left:viewport.scrollLeft,selected:!!selection()};
   });
   viewport.addEventListener('pointermove',e=>{
@@ -1229,17 +1229,28 @@ function wire(){
     lastTouch.travelY=Math.max(lastTouch.travelY,Math.abs(e.clientY-lastTouch.y));
   });
   viewport.addEventListener('pointercancel',()=>{clock.restart();lastTouch=null;clickGesture=null;});
-  viewport.addEventListener('contextmenu',()=>{if(lastTouch)lastTouch.selected=true;clearTimeout(textClick);});
+  viewport.addEventListener('contextmenu',()=>{lastTouch=null;clearTimeout(textClick);});
+  function zoneAt(x){
+    const box=viewport.getBoundingClientRect();
+    return tapZone((x-box.left)/box.width,tapZones);
+  }
   viewport.addEventListener('pointerup',e=>{
     clock.restart();
     const g=lastTouch;lastTouch=null;
-    if(!g||g.id!==e.pointerId||g.selected||selection()||performance.now()-g.at>420||dialog.open)return;
+    if(!g||g.id!==e.pointerId||performance.now()-g.at>420||dialog.open)return;
     const dx=e.clientX-g.x,dy=e.clientY-g.y;
-    if(Math.abs(viewport.scrollTop-g.top)>4||Math.abs(viewport.scrollLeft-g.left)>4)return;
-    if(Math.abs(dx)>60&&Math.max(Math.abs(dy),g.travelY)<32 && viewport.classList.contains('swipe-pages') && !e.target.closest(interactive+',img,mark')){
+    const scrolled=Math.abs(viewport.scrollTop-g.top)>4||Math.abs(viewport.scrollLeft-g.left)>4;
+    const stationary=Math.max(Math.abs(dx),Math.abs(dy),g.travelX,g.travelY)<=8;
+    if(g.selected||scrolled){
+      // A stationary mouse click can dismiss a selection or land during trackpad momentum.
+      if(!stationary||e.pointerType!=='mouse'||!document.body.classList.contains('immersive')||
+        zoneAt(e.clientX)!==0||e.target.closest(interactive+',img,mark'))return;
+    }
+    if(!g.selected&&selection())return;
+    if(!drag&&Math.abs(dx)>60&&Math.max(Math.abs(dy),g.travelY)<32 && viewport.classList.contains('swipe-pages') && !e.target.closest(interactive+',img,mark')){
       go((dx<0?1:-1)*(viewport.dir==='rtl'?-1:1));return;
     }
-    if(Math.max(Math.abs(dx),Math.abs(dy),g.travelX,g.travelY)<=8)clickGesture={type:e.pointerType,at:performance.now()};
+    if(stationary)clickGesture={type:e.pointerType,at:performance.now(),hadSelection:g.selected};
   });
   document.addEventListener('pointerup',e=>{
     if(lastTouch?.id===e.pointerId){lastTouch=null;clock.restart();}
@@ -1250,7 +1261,7 @@ function wire(){
     if(!ready||dialog.open||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
     const gesture=clickGesture;clickGesture=null;
     const keyboard=e.detail===0;
-    if(!keyboard&&(!gesture||performance.now()-gesture.at>650||selection()))return;
+    if(!keyboard&&(!gesture||performance.now()-gesture.at>650||(!gesture.hadSelection&&selection())))return;
     if(keyboard && marked && !link){noteCards.show(marked,'focus');return;}
     if(link&&link.closest('.rd-book')&&doc.kind==='reflow'){
       const target=link.dataset.section?Number(link.dataset.section):position;
@@ -1272,12 +1283,15 @@ function wire(){
     if(img&&doc.kind==='reflow'){
       const big=el('img');big.src=img.src;big.alt=img.alt;modal('illustration',viewport).append(big);return;
     }
-    if(keyboard||e.target.closest(interactive)||(wholePdf()&&gesture.type==='mouse'&&!marked))return;
+    if(keyboard||e.target.closest(interactive))return;
     clearTimeout(textClick);
-    const box=viewport.getBoundingClientRect(),zone=tapZone((e.clientX-box.left)/box.width,tapZones);
+    const zone=zoneAt(e.clientX), immersive=document.body.classList.contains('immersive');
+    const reveal=zone===0&&immersive&&!marked;
+    if(wholePdf()&&gesture.type==='mouse'&&!marked&&!reveal)return;
     const inText=e.target.closest('p,li,h1,h2,h3,h4,blockquote,pre,figcaption,mark,.textLayer span,.boxes span');
     const pdfFit=doc.kind==='fixed'&&zone===0&&!inText;
-    const waitForDoubleClick=gesture.type==='mouse'&&inText||pdfFit;
+    // Chromium can collapse a previous selection after dispatching click.
+    const waitForDoubleClick=gesture.type==='mouse'&&(inText||gesture.hadSelection)||pdfFit;
     if(waitForDoubleClick&&e.detail>1){
       if(pdfFit&&e.detail===2)pdfOption('fit',prefs.fit==='width'?'height':'width');
       return;
@@ -1292,10 +1306,13 @@ function wire(){
       if(zone){
         if(tapZones.action!=='disabled')go(zone*(viewport.dir==='rtl'?-1:1)*(tapZones.action==='reverse'?-1:1));
       }
-      else setImmersive(!document.body.classList.contains('immersive'),true);
+      else setImmersive(!immersive,true);
     }
     // A mouse double-click selects a word (or changes the PDF fit on blank paper).
-    if(waitForDoubleClick)textClick=setTimeout(tap,300);
+    if(waitForDoubleClick){
+      cancelClickOnScroll=!reveal;
+      textClick=setTimeout(tap,300);
+    }
     else tap();
   });
   let lastPagedWheel=-Infinity;
@@ -1378,7 +1395,7 @@ function wire(){
     notice(t(document.execCommand('copy')?'copied':'copy-selection-manual'));
   };
   viewport.addEventListener('scroll',()=>{
-    activity=Date.now();clearTimeout(textClick);clearTimeout(scrollTimer);
+    activity=Date.now();if(cancelClickOnScroll)clearTimeout(textClick);clearTimeout(scrollTimer);
     if(!$('selection').hidden)placeSelection();
     scrollTimer=setTimeout(()=>{paragraph=visibleParagraph();informPosition();queuePosition();},110);
   });

@@ -22,6 +22,10 @@ export async function checkTapZones(browser, session, origin, otherBook) {
     await page.touchscreen.tap(195, 755);
     await page.locator('.reader:not(.immersive)').waitFor();
     assert.ok(await hint.isHidden());
+    await page.touchscreen.tap(195, 755);
+    await page.getByRole('button', {name: '显示阅读工具栏', exact: true}).tap();
+    await page.locator('.reader:not(.immersive) #outline-toggle').waitFor();
+    assert.equal(await page.locator('#position').textContent(), '1 / 3');
 
     async function openZones() {
       await page.locator('#settings').click();

@@ -153,6 +153,25 @@ export async function checkPdfToolbar(browser, session, origin, epubId, capture 
     await page.locator('#dismiss').click();
     await dialog.waitFor({state:'hidden'});
 
+    // A stationary mouse click can recover the tools, including in pan mode.
+    for (const pan of [false, true]) {
+      if (pan) await hand.click();
+      await page.locator('#viewport').focus();
+      await page.keyboard.press('c');
+      await page.locator('body.immersive').waitFor();
+      if (pan) {
+        await page.mouse.move(240,360);
+        await page.mouse.down();
+        await page.mouse.move(105,360,{steps:6});
+        await page.mouse.up();
+        assert.ok(await page.locator('body.immersive').count());
+      }
+      await page.mouse.click(160,340);
+      await page.locator('body:not(.immersive) #pdf-tools').waitFor({timeout:2500});
+      assert.equal(await hand.getAttribute('aria-pressed'), String(pan));
+    }
+    await hand.click();
+
     // Safe-area and text-size changes can alter the chrome without resizing the window.
     await page.locator('.top').evaluate(header => { header.style.paddingTop = '46px'; });
     await page.waitForFunction(() => Math.abs(document.querySelector('.top').getBoundingClientRect().bottom
