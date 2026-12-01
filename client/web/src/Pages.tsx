@@ -1,5 +1,5 @@
-import { batch, cleanup, computed, effect, Scroll, signal, Text, View, type JSX, type ViewRef } from "nsh";
-import { serverOrigin } from "./model";
+import { batch, cleanup, computed, effect, Scroll, signal, Text, View, WebView, type JSX, type ViewRef } from "nsh";
+import { serverOrigin, resolveShelfBackboard } from "./model";
 import { Button } from "nsh/base";
 import { eink } from "./display";
 import type { Appearance, Locale } from "./model";
@@ -152,11 +152,36 @@ export function Statistics() {
   </Pane></If>;
 }
 export function Transfer() {
-  return <Pane><Heading>{tr("transfer")}</Heading><View class="gap-3 bg-card border border-border rounded-lg p-5">
+  const url=signal<string|null>(null), loading=signal(false);
+  let active=true;
+  cleanup(()=>{active=false;});
+  async function open() {
+    if (loading()) return;
+    loading.set(true);
+    try {
+      const target=await s.inlineTransferURL();
+      if (!active) return;
+      if (target) url.set(target);
+      else await s.smallPage("transfer");
+    } catch (error) { if (active) s.report(error); }
+    finally { if (active) loading.set(false); }
+  }
+
+  return <If when={url()} else={<Pane><Heading>{tr("transfer")}</Heading><View class="gap-3 bg-card border border-border rounded-lg p-5">
     <Glyph name="transfer" size={52}/><Heading small>{tr("transferTitle")}</Heading><Muted>{tr("transferHint")}</Muted>
     <If when={s.serverLocal()}><Muted>{tr("transferLocal")}</Muted></If>
-    <Row><Action primary label={tr("openTransfer")} disabled={s.offline()} onPress={()=>s.smallPage("transfer")}/><Action label={tr("importFiles")} disabled={s.offline()} onPress={()=>void s.importFiles()}/></Row>
-  </View></Pane>;
+    <Row><Action primary label={tr("openTransfer")} disabled={s.offline()||loading()} onPress={()=>void open()}/><Action label={tr("importFiles")} disabled={s.offline()} onPress={()=>void s.importFiles()}/></Row>
+  </View></Pane>}>
+    {target=><View class="flex-1 gap-3" style={{paddingHorizontal:inset()}}>
+      <Row><View class="flex-1"><Heading>{tr("transfer")}</Heading></View>
+        <Action quiet label={tr("importFiles")} disabled={s.offline()} onPress={()=>void s.importFiles()}/>
+        <Action quiet label={tr("browser")} onPress={()=>void s.openPage("/transfer?lang="+language(),tr("transfer"),true)}/>
+      </Row>
+      <WebView class="flex-1" allowOrigin={new URL(target()).origin} src={target()} onError={()=>{
+        url.set(null);s.report(new Error(tr("viewError")));
+      }}/>
+    </View>}
+  </If>;
 }
 function Accounts() {
   const accounts=collection("/users"), name=signal(""), password=signal("");
@@ -229,8 +254,8 @@ export function Settings() {
         <View class="flex-row items-center justify-between gap-3"><Muted>{tr("shelfDepth")}</Muted><ShelfDepthChoice/></View>
         <View class="flex-row items-center justify-between gap-3"><Muted>{tr("shelfStyle")}</Muted><StyleChoice/></View>
         <View class="flex-row items-center justify-between gap-3"><Muted>{tr("shelfBackboard")}</Muted>
-          <Choice label={tr("shelfBackboard")} value={s.shelfBackboard()?"on":"off"} change={v=>s.chooseShelfBackboard(v==="on")}
-            items={[{value:"off",title:tr("einkOff")},{value:"on",title:tr("einkOn")}]}/></View>
+          <Choice label={tr("shelfBackboard")} value={s.shelfBackboard()} change={v=>s.chooseShelfBackboard(resolveShelfBackboard(v,s.material()))}
+            items={[{value:"off",title:tr("shelfBackboardOff")},{value:"light",title:tr("shelfBackboardLight")},{value:"dark",title:tr("shelfBackboardDark")}]}/></View>
       </Group>
       <If when={!s.serverLocal()}><Group title={tr("account")}><Row><Action label={tr("signOut")} onPress={()=>void s.signOut()}/></Row></Group></If>
     </If>

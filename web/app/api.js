@@ -27,7 +27,7 @@ export async function api(path, {raw, ...options} = {}) {
   return response.json();
 }
 
-export const applicationPaths = ['/', '/notes', '/stats', '/settings', '/admin'];
+export const applicationPaths = ['/', '/notes', '/stats', '/send-books', '/settings', '/admin'];
 export async function loadSession() {
   const initialScope = !navigator.serviceWorker?.controller && shelfSession().catch(() => null);
   const [status, user] = await Promise.all([

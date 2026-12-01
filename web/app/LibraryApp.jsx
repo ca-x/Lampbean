@@ -23,11 +23,12 @@ const Notebook = lazy(() => import('./pages/Notebook.jsx'));
 const Statistics = lazy(() => import('./pages/Statistics.jsx'));
 const Settings = lazy(() => import('./pages/Settings.jsx'));
 const Admin = lazy(() => import('./pages/Admin.jsx'));
+const Transfer = lazy(() => import('./pages/Transfer.jsx'));
 const navigation = [
   ['/', '书架', 'Bookshelf', shelfIcon],
   ['/notes', '笔记', 'Notebook', notesIcon],
   ['/stats', '阅读统计', 'Reading stats', statsIcon],
-  ['/transfer', '传书', 'Transfer', transferIcon],
+  ['/send-books', '传书', 'Transfer', transferIcon],
   ['/settings', '设置', 'Settings', settingsIcon],
 ];
 
@@ -176,7 +177,6 @@ function LibraryApp({ initialSession, Shelf = LazyShelf }) {
   }
   if (publicRoute) return waiting;
   const admin = status.mode === 'server' && user.role === 'admin';
-  const localeLink = path => path + '?' + new URLSearchParams({ lang });
   const props = { api: scopedApi, user, status, t, lang, navigate, refreshUser, appearance, setAppearance, setLang, signOut, offline };
   return <div className="library-layout">
     <a href="#content" className="skip-content">{t('跳到内容','Skip to content')}</a>
@@ -185,7 +185,7 @@ function LibraryApp({ initialSession, Shelf = LazyShelf }) {
       <nav className="library-nav" aria-label={t('书库导航','Library navigation')}>
         {navigation.map(([href, zh, en, icon]) => {
           const children = <><img src={icon} alt="" /><span>{t(zh,en)}</span></>;
-          return href === '/transfer' ? <a key={href} href={localeLink(href)}>{children}</a> : <NavLink key={href} end to={href}
+          return <NavLink key={href} end to={href}
             data-parent-current={href === '/settings' && path === '/admin' || undefined}>{children}</NavLink>;
         })}
         {admin && <NavLink className="admin-link" to="/admin"><img src={adminIcon} alt=""/><span>{t('管理','Administration')}</span></NavLink>}
@@ -201,6 +201,7 @@ function LibraryApp({ initialSession, Shelf = LazyShelf }) {
         <Route path="/" element={<Shelf key={user.id} {...props}/>}/>
         <Route path="/notes" element={<Notebook {...props}/>}/>
         <Route path="/stats" element={<Statistics {...props}/>}/>
+        <Route path="/send-books" element={<Transfer {...props}/>}/>
         <Route path="/settings" element={<Settings key={user.id} {...props} adminLink={admin &&
           <Link className="settings-admin-link" to="/admin"><img src={adminIcon} alt=""/>{t('管理成员','Manage members')}</Link>}/>}/>
         <Route path="/admin" element={admin ? <Admin {...props}/> : <Navigate replace to="/"/>}/>

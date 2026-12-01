@@ -117,7 +117,8 @@
   background: radial-gradient(ellipse at 50% 100%, color-mix(in srgb, var(--shelf-wash) 18%, transparent), transparent 74%);
 }
 @media (forced-colors: none) and (prefers-contrast: no-preference) {
-  .lb-bookcase[data-backboard] { --backboard-wash: 38%; }
+  .lb-bookcase[data-backboard="light"] { --backboard-wash: 38%; }
+  .lb-bookcase[data-backboard="dark"] { --backboard-wash: 18%; }
   [data-mode=dark] .lb-bookcase[data-backboard] { --backboard-wash: 56%; }
   :root:not([data-eink]) .lb-bookcase[data-backboard] .lb-shelf-plank {
     border-radius: 6px 6px 0 0;

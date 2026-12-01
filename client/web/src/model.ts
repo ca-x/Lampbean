@@ -6,6 +6,13 @@ export const materials = ["oak", "walnut", "metal", "glass", "enamel"] as const;
 export type Material = typeof materials[number];
 export const shelfDepths = ["continuous", "1", "2", "3", "4"] as const;
 export type ShelfDepth = typeof shelfDepths[number];
+export const shelfBackboards = ["off", "light", "dark"] as const;
+export type ShelfBackboard = typeof shelfBackboards[number];
+
+export function resolveShelfBackboard(value: string | null | undefined, material: Material): ShelfBackboard {
+  if (value === "on" || value === "1") return material === "walnut" ? "dark" : "light";
+  return shelfBackboards.find(option => option === value) ?? "off";
+}
 export type ReadingState = "allStates" | "unread" | "inProgress" | "halfway" | "finished";
 export const readingStates: ReadingState[] = ["allStates", "inProgress", "halfway", "unread", "finished"];
 

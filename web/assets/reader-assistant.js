@@ -2,7 +2,7 @@ import { $, api, button, el, json, lang, t } from './common.js';
 
 const changeKey = 'lampbean.assistant-change';
 
-export function readingAssistant({owner, path, book, location, describe, modal, jump, notice, mount}) {
+export function readingAssistant({owner, choice, path, book, location, describe, modal, jump, notice, mount}) {
   const assistant = $('assistant'), listen = $('listen'), player = $('speech-player');
   const audio = $('speech-audio'), status = $('speech-status');
   const stopButton = $('speech-stop');
@@ -50,14 +50,8 @@ export function readingAssistant({owner, path, book, location, describe, modal, 
     if (assistant.hidden) return;
     const root = modal('assistant-title',assistant);
     const form = el('form',null,'assistant-reader-form');
-    const scopeLabel = el('label',t('assistant-scope'));
-    const scope = el('select');
-    for (const mode of ['chapter','book','keywords']) {
-      const option = el('option',t('assistant-'+mode));
-      option.value = mode;
-      scope.append(option);
-    }
-    scopeLabel.append(scope);
+    const scopeHost = el('div');
+    let mode = 'chapter';
     const field = el('label',t('assistant-question'));
     const question = el('textarea');
     question.required = true; question.maxLength = 250; question.rows = 3;
@@ -69,14 +63,17 @@ export function readingAssistant({owner, path, book, location, describe, modal, 
     const output = el('div',null,'assistant-reader-output');
     const current = location();
     const chapter = el('p',current.chapter || describe(current.part),'subtle');
-    scope.onchange = () => {
-      submit.textContent = t(scope.value === 'keywords' ? 'assistant-search' : 'assistant-ask');
-      field.firstChild.nodeValue = t(scope.value === 'keywords' ? 'assistant-topic' : 'assistant-question');
-      chapter.hidden = scope.value !== 'chapter';
-    };
-    form.append(scopeLabel,chapter,field,el('p',t('assistant-privacy'),'subtle'),submit);
+    form.append(scopeHost,chapter,field,el('p',t('assistant-privacy'),'subtle'),submit);
     root.append(form,feedback,output);
-    mount(() => { askRequest?.abort(); askRequest = null; });
+    const scope = choice(scopeHost,{label:t('assistant-scope'),initial:mode,
+      items:Object.fromEntries(['chapter','book','keywords'].map(value=>[value,t('assistant-'+value)])),
+      change:value=>{
+        mode=value;
+        submit.textContent=t(value==='keywords'?'assistant-search':'assistant-ask');
+        field.firstChild.nodeValue=t(value==='keywords'?'assistant-topic':'assistant-question');
+        chapter.hidden=value!=='chapter';
+      }});
+    mount(() => { scope.unmount(); askRequest?.abort(); askRequest = null; });
     // Keep the reader dialog's close button focused on mobile, where autofocusing text obscures the scope selector.
     form.onsubmit = async event => {
       event.preventDefault();
@@ -85,9 +82,9 @@ export function readingAssistant({owner, path, book, location, describe, modal, 
       const controller = new AbortController();
       askRequest = controller;
       const {signal} = controller;
-      const payload = {scope:scope.value, question:question.value.trim(), locale:lang};
-      if (scope.value === 'chapter') Object.assign(payload,{start:current.start,end:current.end});
-      submit.disabled = true; scope.disabled = true; question.readOnly = true;
+      const payload = {scope:mode, question:question.value.trim(), locale:lang};
+      if (mode === 'chapter') Object.assign(payload,{start:current.start,end:current.end});
+      submit.disabled = true; scope.setDisabled(true); question.readOnly = true;
       feedback.textContent = t('assistant-working');
       output.replaceChildren();
       try {
@@ -114,7 +111,7 @@ export function readingAssistant({owner, path, book, location, describe, modal, 
         if (!signal.aborted) feedback.textContent = failure(err);
         if (err.status === 403 || err.status === 409) void refresh();
       } finally {
-        if (root.contains(form)) { submit.disabled = false; scope.disabled = false; question.readOnly = false; }
+        if (root.contains(form)) { submit.disabled = false; scope.setDisabled(false); question.readOnly = false; }
       }
     };
   };

@@ -1,5 +1,5 @@
 import { expect, open, test, type OpenOptions } from "nsh/test";
-import { serverOrigin } from "./model";
+import { resolveShelfBackboard, serverOrigin } from "./model";
 
 const origin="https://reader.example";
 const path=origin+"/api/v1";
@@ -9,6 +9,14 @@ const core={
   [path+"/status"]:{body:{mode:"server",registered:true}},[path+"/me"]:{body:owner},
   [path+"/docs"]:{body:[]},[path+"/folders"]:{body:[]},[path+"/collections"]:{body:[]}
 };
+
+test("wood backing restores old choices and keeps explicit choices independent of shelf material",()=>{
+  expect(resolveShelfBackboard("on","walnut")).toBe("dark");
+  expect(resolveShelfBackboard("1","oak")).toBe("light");
+  expect(resolveShelfBackboard("light","walnut")).toBe("light");
+  expect(resolveShelfBackboard("dark","oak")).toBe("dark");
+  for(const value of ["0","off","unknown",null]) expect(resolveShelfBackboard(value,"walnut")).toBe("off");
+});
 
 test("camera payloads and manually entered servers must identify a single HTTP origin",()=>{
   expect(serverOrigin("https://Reader.example:443/")).toBe(origin);

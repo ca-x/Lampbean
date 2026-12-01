@@ -22,6 +22,11 @@ export async function adminMetrics(page, origin, capture = async () => {}) {
     await page.goto(origin+'/admin?lang=en');
     await page.getByRole('heading',{name:'Library members',exact:false}).waitFor();
     assert.equal(hits,0);
+    const tabs=page.getByRole('tablist',{name:'Administration sections'});
+    async function noVerticalOverflow() {
+      assert.ok(await tabs.evaluate(row=>row.scrollHeight===row.clientHeight),'Admin tabs fit without vertical scrolling.');
+    }
+    await noVerticalOverflow();
     const read=page.waitForResponse(r=>r.url()===url);
     await page.getByRole('tab',{name:'System status',exact:true}).click();
     const first=await (await read).json();
@@ -43,6 +48,15 @@ export async function adminMetrics(page, origin, capture = async () => {}) {
     await metrics.getByText(rate,{exact:true}).waitFor();
     await metrics.getByText(current.cache_hits+' hits / '+requests+' requests',{exact:true}).waitFor();
     await capture('admin-desktop.png',page);
+    await page.setViewportSize({width:320,height:750});
+    const currentTab=tabs.getByRole('tab',{name:'System status'});
+    await currentTab.focus();
+    await page.keyboard.press('ArrowLeft');
+    const registration=tabs.getByRole('tab',{name:'Registration'});
+    assert.ok(await registration.evaluate(tab=>document.activeElement===tab));
+    await page.keyboard.press('Enter');
+    await page.waitForURL('**#registration');
+    await noVerticalOverflow();
     await page.setViewportSize({width:390,height:844}); await page.goto(origin+'/admin?lang=zh-CN#metrics');
     await page.locator('.admin-metric-totals').waitFor();
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));

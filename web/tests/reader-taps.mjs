@@ -1,3 +1,4 @@
+import {chooseReaderOption} from './choose-reader-option.mjs';
 import assert from 'node:assert/strict';
 
 export async function checkTapZones(browser, session, origin, otherBook) {
@@ -82,7 +83,7 @@ export async function checkTapZones(browser, session, origin, otherBook) {
     assert.equal(await left.inputValue(), '33');
     assert.equal(await right.inputValue(), '33');
 
-    await page.getByLabel('两侧轻点').selectOption('disabled');
+    await chooseReaderOption(page,'两侧轻点','禁用两侧轻点');
     await page.keyboard.press('Escape');
     await page.goto(origin + '/reader?id=' + book.id + '&lang=en');
     await page.locator('.reader.ready.immersive').waitFor();
@@ -91,7 +92,7 @@ export async function checkTapZones(browser, session, origin, otherBook) {
     await page.touchscreen.tap(195,745);
     await page.locator('#settings').click();
     await page.getByText('Tap zones', {exact:true}).click();
-    await page.getByLabel('Side taps').selectOption('reverse');
+    await chooseReaderOption(page,'Side taps','Reverse sides');
     await page.keyboard.press('Escape');
     await page.touchscreen.tap(25,732);
     await page.getByText('第二页。', {exact:true}).waitFor();
@@ -117,7 +118,7 @@ export async function checkTapZones(browser, session, origin, otherBook) {
     await page.touchscreen.tap(195,745);
     await page.locator('#settings').click();
     await page.getByText('Detailed settings', {exact:true}).click();
-    await page.getByLabel('Lines to keep when turning a screen').selectOption('2');
+    await chooseReaderOption(page,'Lines to keep when turning a screen','2 lines');
     await page.keyboard.press('Escape');
     await page.locator('#next').click();
     const difference = await page.locator('#viewport').evaluate(view => Math.abs(view.scrollTop -

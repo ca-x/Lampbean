@@ -1,6 +1,7 @@
 import {useEink} from '../useEink.js';
 import React,{useState} from 'react';
 import {Select} from '@cloudflare/kumo/components/select';
+import {ReaderChoice,mountReaderChoice} from './reader-choice.jsx';
 import {noteList, notePreview} from './note-preview.jsx';
 import {markEditor} from './mark-editor.jsx';
 import {Label,Slider,SliderOutput,SliderTrack,SliderThumb} from 'react-aria-components';
@@ -48,9 +49,9 @@ function TapZones({t,initial,change}) {
   function update(next) { setZones(next); change(next); }
   return <details className="details-settings tap-settings">
     <summary>{t('tap-zones')}</summary>
-    <label>{t('side-taps')}<select value={zones.action||'normal'} onChange={e=>update({...zones,action:e.target.value})}>
-      {['normal','reverse','disabled'].map(v=><option key={v} value={v}>{t('taps-'+v)}</option>)}
-    </select></label>
+    <ReaderChoice label={t('side-taps')} value={zones.action||'normal'}
+      onValueChange={action=>update({...zones,action})}
+      items={Object.fromEntries(['normal','reverse','disabled'].map(v=>[v,t('taps-'+v)]))}/>
     <p className="subtle">{t(zones.action==='disabled'?'center-tap-hint':'tap-hint')}</p>
     <div className="tap-map" dir="ltr" aria-hidden="true" style={{gridTemplateColumns:zones.left+'% 1fr '+zones.right+'%'}}>
       <span>{zones.action!=='disabled' && (zones.action==='reverse'?<CaretRightIcon size={18}/>:<CaretLeftIcon size={18}/>)}</span><span><ListIcon size={20}/></span><span>{zones.action!=='disabled' && (zones.action==='reverse'?<CaretLeftIcon size={18}/>:<CaretRightIcon size={18}/>)}</span>
@@ -80,9 +81,8 @@ function Appearance({t,prefs,presets,reflow,fonts,narrow,change,fontSettingsURL,
     return <Action className="toggle" aria-pressed={settings[field]} onClick={()=>set({[field]:!settings[field]})}>{t(label)}</Action>;
   }
   function choice(label,field,items) {
-    return <label>{t(label)}<select aria-label={t(label)} value={settings[field]} onChange={e=>set({[field]:e.target.value})}>
-      {items.map(item=>{const [v,name]=Array.isArray(item)?item:[item,t(item)];return <option key={v} value={v}>{name}</option>;})}
-    </select></label>;
+    return <ReaderChoice label={t(label)} value={settings[field]} onValueChange={v=>set({[field]:v})}
+      items={Object.fromEntries(items.map(item=>Array.isArray(item)?item:[item,t(item)]))}/>;
   }
   function slider(label,field,min,max,step) {
     return <Slider className="setting-slider" minValue={min} maxValue={max} step={step} value={settings[field]}
@@ -94,9 +94,7 @@ function Appearance({t,prefs,presets,reflow,fonts,narrow,change,fontSettingsURL,
   return <div className="form">
     {reflow&&<div className="reader-type-picker">
       <div className="reader-font-field">
-        <Select label={t('font')} className="reader-font-trigger" value={settings.font}
-          onValueChange={value=>{if(value!==null)set({font:value});}}
-          container={document.getElementById('dialog')} collisionBoundary={document.getElementById('dialog')}
+        <ReaderChoice label={t('font')} value={settings.font} onValueChange={font=>set({font})}
           items={{serif:t('serif'),sans:t('sans'),round:t('round'),helix:'Helix Mono',wenkai:t('wenkai'),maple:'Maple Mono CN',
             ...Object.fromEntries(fonts.map(font=>[font.id,font.family+' '+font.style]))}}/>
       </div>
@@ -122,6 +120,21 @@ function Appearance({t,prefs,presets,reflow,fonts,narrow,change,fontSettingsURL,
 }
 const appearance=(target,props)=>mount(target,<Appearance {...props}/>).unmount;
 
+function pdfChoices(target,{t,fit,mode,popup}) {
+  const props={size:'sm',side:'bottom',sideOffset:5,align:'start',alignItemWithTrigger:false,
+    positionMethod:'fixed',container:popup,modal:false};
+  const fits={width:t('width'),height:t('height'),actual:t('actual-size'),custom:{label:t('zoom'),disabled:true}};
+  const modes={scroll:t('scroll'),paged:t('paged'),spread:t('spread')};
+  const view=(fitValue,modeValue)=><>
+    <Select {...props} aria-label={t('fit-page')} value={fitValue} items={fits}
+      onValueChange={value=>{if(value!==null)fit(value);}}/>
+    <Select {...props} aria-label={t('mode')} value={modeValue} items={modes}
+      onValueChange={value=>{if(value!==null)mode(value);}}/>
+  </>;
+  const {render}=mount(target,view('width','paged'));
+  return (fitValue,modeValue)=>render(view(fitValue,modeValue));
+}
+
 // Let the bundled PDF.js engine resolve its own same-origin worker and font resources.
 import(/* @vite-ignore */ new URL('/assets/reader.js',location.origin).href)
-  .then(engine=>engine.startReader({navigation,contents,appearance,noteList,notePreview,markEditor}));
+  .then(engine=>engine.startReader({navigation,contents,appearance,noteList,notePreview,markEditor,pdfChoices,choice:mountReaderChoice}));

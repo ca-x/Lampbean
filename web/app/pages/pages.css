@@ -106,9 +106,19 @@
 .stats-books td:first-child { overflow-wrap: anywhere; white-space: normal; }
 .stats-books td a { text-decoration: underline; text-decoration-color: color-mix(in srgb,var(--brand) 45%,transparent); }
 .stats-empty { padding-block: 16px; }
-.admin-tabs { display: flex; align-items: stretch; gap: clamp(8px,2vw,22px); border-bottom: 1px solid var(--line); }
-.admin-tabs button { padding: 7px 5px; min-height: 44px; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); font-weight: 550; cursor: pointer; }
-.admin-tabs button[aria-selected=true] { border-bottom-color: var(--brand); color: var(--ink); font-weight: 650; }
+.admin-tabs {
+  display: flex; align-items: stretch; gap: clamp(8px,2vw,22px);
+  min-width: 0; overflow-x: auto; overflow-y: hidden; border-block-end: 1px solid var(--line);
+}
+.admin-tabs button {
+  position: relative; flex: none; min-inline-size: 44px; min-block-size: 44px;
+  padding: 7px 5px; white-space: nowrap; color: var(--muted); font-weight: 550; cursor: pointer;
+}
+.admin-tabs button[aria-selected=true] { color: var(--ink); }
+.admin-tabs button[aria-selected=true]::after {
+  content: ""; position: absolute; inset: auto 0 0; border-block-end: 3px solid var(--brand);
+}
+.admin-tabs button:focus-visible { outline-offset: -3px; }
 .admin-panel:not([hidden]) { display: grid; gap: 16px; padding-block: 22px; }
 .admin-section-head, .admin-invites li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; }
 .admin-count { margin-inline-start: 5px; font: 500 15px/1.4 system-ui,sans-serif; font-variant-numeric: tabular-nums; color: var(--muted); }
@@ -147,8 +157,6 @@
   .stats-bars i[data-empty] { background: transparent; }
 }
 
-.admin-tabs { overflow-x: auto; }
-.admin-tabs button { flex-shrink: 0; }
 .admin-metrics { display: grid; gap: 22px; min-width: 0; }
 .admin-metric-totals small { display: block; margin-top: 7px; line-height: 1.5; }
 .admin-metric-totals dd { overflow-wrap: anywhere; }
@@ -166,3 +174,5 @@
 .reading-plan-body { padding: 0 16px 14px; }
 .reading-plan-body .st-row { padding-inline: 0; }
 .reading-plan-body .st-item-text { flex: 1; }
+
+.transfer-frame { display:block; width:100%; border:0; }

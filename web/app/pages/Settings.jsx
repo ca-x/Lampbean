@@ -19,7 +19,7 @@ import SettingsTimeZone from "./SettingsTimeZone.jsx";
 import { watchLibrary } from "../libraryEvents.js";
 import { useEink } from "../useEink.js";
 import { usePreference } from "../library/preferences.js";
-import { materials, shelfDepths } from "../../../client/web/src/model.ts";
+import { materials, shelfDepths, shelfBackboards, resolveShelfBackboard } from "../../../client/web/src/model.ts";
 import "./settings.css";
 
 const jobPaths = ["/jobs"], ocrPaths = ["/docs", "/ocr/languages"];
@@ -72,7 +72,7 @@ function Recognition({ api, t }) {
 function ShelfAppearance({t}) {
   const [material, setMaterial] = usePreference("material", materials);
   const [depth, setDepth] = usePreference("shelf-tiers", shelfDepths);
-  const [backboard, setBackboard] = usePreference("shelf-backboard", ["off", "on"]);
+  const [backboard, setBackboard] = usePreference("shelf-backboard", shelfBackboards, value => resolveShelfBackboard(value, material));
   const materialLabels = {
     oak:t("浅橡木", "Light oak"), walnut:t("胡桃木", "Walnut"), metal:t("哑光钢", "Matte steel"),
     glass:t("磨砂玻璃", "Frosted glass"), enamel:t("馆藏绿漆", "Library enamel"),
@@ -92,9 +92,9 @@ function ShelfAppearance({t}) {
           options={materials.map(value=>({value, label:materialLabels[value]}))}/>
       </div>
       <div className="st-row"><div className="st-item-text"><strong>{backboardLabel}</strong>
-        <small>{t("在层板视图的封面后显示木纹。", "Show wood grain behind covers in the shelf view.")}</small></div>
+        <small>{t("层板视图的背板可独立选择浅色或深色木纹。", "Choose light or dark wood behind covers in the shelf view.")}</small></div>
         <Choice hideLabel label={backboardLabel} value={backboard} onChange={setBackboard}
-          options={[{value:"off", label:t("关闭", "Off")}, {value:"on", label:t("开启", "On")}]}/>
+          options={[{value:"off", label:t("无背板", "No backing")}, {value:"light", label:t("浅色木纹", "Light wood")}, {value:"dark", label:t("深色木纹", "Dark wood")}]}/>
       </div>
     </div>
   </section>;

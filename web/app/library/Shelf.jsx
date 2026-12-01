@@ -8,7 +8,7 @@ import { Toggle } from '@cloudflare/kumo/primitives/toggle';
 import { ToggleGroup } from '@cloudflare/kumo/primitives/toggle-group';
 import { I18nProvider } from 'react-aria-components/I18nProvider';
 import { BooksIcon, CaretRightIcon, CheckIcon, CheckSquareOffsetIcon, CloudIcon, FunnelIcon, ListIcon, MagnifyingGlassIcon, PlusIcon, SquaresFourIcon } from '@phosphor-icons/react';
-import { materials, matchesReadingState, readerPath, shelfDepths, sortedBooks } from '../../../client/web/src/model.ts';
+import { materials, matchesReadingState, readerPath, shelfDepths, shelfBackboards, resolveShelfBackboard, sortedBooks } from '../../../client/web/src/model.ts';
 import BookDisplay, { BookCover, finishes, progressLabel } from './BookDisplay.jsx';
 import CatalogDialogs from './CatalogDialogs.jsx';
 import { folderContents, FolderExit, Organizer, ShelfFolders, ShelfIndex } from './ShelfIndex.jsx';
@@ -44,7 +44,7 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
   const [reading, setReading] = useState('allStates'), [filters, setFilters] = useState(false);
   const [material] = usePreference('material', materials);
   const [tiers] = usePreference('shelf-tiers', shelfDepths);
-  const [backboard] = usePreference('shelf-backboard', ['off', 'on']);
+  const [backboard] = usePreference('shelf-backboard', shelfBackboards, value => resolveShelfBackboard(value, material));
   const [layout, setLayout] = usePreference('layout', ['grid', 'gallery', 'list']);
   const [sort, setSort] = usePreference('sort', ['recent', 'added', 'title', 'progress']);
   const [choosing, setChoosing] = useState(false), [selection, setSelection] = useState([]);
@@ -233,7 +233,7 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
   const loadError = library.error || folderData.error || categoryData.error || members.error;
   if (inCloud) return <RemoteShelf {...{api, t, lang, offline, revision, sources, folderData, currentFolder,
     byId, remember, recent, shelfHref, layout, material, reload}} tiers={Number(tiers) || 0} inputRef={search}
-    backboard={backboard === "on"}
+    backboard={backboard}
     layoutChoice={<ShelfLayout {...{ t, layout, setLayout }}/>} />;
   return <I18nProvider locale={lang}><ShelfTouch {...{ choosing, organize, placement, t }}><section className="lb-library" style={{'--folder-board':'url("' + finishes[material] + '")'}} onDragEnterCapture={event => {
     if (!offline && event.dataTransfer.types.includes('Files')) { event.preventDefault(); enterCount.current++; setDragged(true); }
@@ -308,7 +308,7 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
       scopeLoading={currentCategory && !members.data && !members.error} clear={clearScope} {...{ api, byId, visibleIds, scope, t, lang, remember }}/>
       : currentCategory && !members.data ? !members.error && <p className="lb-muted" role="status">{t('正在打开分类…', 'Opening category…')}</p>
       : shown.length ? <BookDisplay key={JSON.stringify([currentFolder, currentCategory?.id, term, reading, sort, layout, tiers])}
-        tiers={Number(tiers) || 0} backboard={backboard === "on"} books={shown} selection={selected} {...{ t, lang, choosing, layout, material, recent, toggle, remember, placement }} hold={id => organize([id])}
+        tiers={Number(tiers) || 0} backboard={backboard} books={shown} selection={selected} {...{ t, lang, choosing, layout, material, recent, toggle, remember, placement }} hold={id => organize([id])}
       onDetails={book => setPanel({ mode:'detail', book })}/>
       : folderCards ? null : !books.length && currentFolder === all ? <Empty className="lb-shelf-empty" icon={<img src="/logo.png" width="96" height="96" alt=""/>}
         title={t('书架还是空的', 'Your bookshelf is empty')} description={t('导入你的第一本书，即可开始阅读。', 'Import your first book to start reading.')}/>

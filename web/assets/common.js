@@ -34,6 +34,10 @@ export function button(text, fn, cls) {
 let loginReturn;
 export function setLoginReturn(path) { loginReturn=path; }
 export function requestLogin() {
+  if (document.documentElement.dataset.transferView === 'library') {
+    window.parent.postMessage({type:'lampbean-transfer-login'},location.origin);
+    return;
+  }
   const next=loginReturn||location.pathname+location.search+location.hash;
   const dest=new URL('/login',location.origin);
   dest.searchParams.set('next',next);dest.searchParams.set('lang',lang);

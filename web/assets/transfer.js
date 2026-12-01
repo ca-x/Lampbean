@@ -4,7 +4,7 @@ const root=$('contents'), area=$('status');
 let proof=new URLSearchParams(location.hash.slice(1));
 if(proof.has('id')){setLoginReturn(location.pathname+location.search+location.hash);history.replaceState(null,'',location.pathname+location.search);}
 let pending, timer, qrUrl, ui, unmountForm, uploadController;
-let uploadQueue=Promise.resolve();
+let uploadQueue=Promise.resolve(), sessionKey='lampbean.transfer';
 const senderHeaders=()=>({'x-transfer-key':pending.sender_key});
 function change(...nodes){unmountForm?.();unmountForm=null;root.replaceChildren(...nodes);area.textContent='';}
 function stopPolling(){clearTimeout(timer);if(qrUrl){URL.revokeObjectURL(qrUrl);qrUrl=null;}}
@@ -14,14 +14,14 @@ function forgetSession(session){
       if(key.startsWith('lampbean.upload.v2/'+session.id+'/') || key.startsWith('lampbean.upload/'+session.id+'/'))sessionStorage.removeItem(key);
     }
   }
-  sessionStorage.removeItem('lampbean.transfer');
+  sessionStorage.removeItem(sessionKey);
 }
 function endScreen(message){stopPolling();uploadController?.abort();forgetSession(pending);pending=null;change(el('h2',t(message)),button(t('new-transfer'),create,'primary'));}
 async function create(){
   try{
     const device=navigator.userAgentData?.platform||navigator.platform||t('device');
     pending=await api('/transfer/sessions',json('POST',{device}));
-    sessionStorage.setItem('lampbean.transfer',JSON.stringify(pending));await waiting();
+    sessionStorage.setItem(sessionKey,JSON.stringify(pending));await waiting();
   }catch(e){showError(e);}
 }
 async function waiting(){
@@ -126,7 +126,8 @@ async function init(){
   if(config.mode==='local'){
     await (await import('./lan.js')).initLan(ui);return;
   }
-  pending=JSON.parse(sessionStorage.getItem('lampbean.transfer')||'null');
+  if(document.documentElement.dataset.transferView) sessionKey+='.'+(await api('/me')).id;
+  pending=JSON.parse(sessionStorage.getItem(sessionKey)||'null');
   if(pending&&pending.expires>Date.now()/1000)await waiting();else{forgetSession(pending);await create();}
 }
 export function startUtility(controls){

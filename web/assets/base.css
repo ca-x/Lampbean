@@ -91,3 +91,15 @@ dialog{padding:0;color:var(--ink);background:var(--surface);border:1px solid var
   .utility .drop.drag .drop-mark { transform:translateY(-2px); }
 }
 @media (prefers-contrast:more) { .utility { --muted:var(--ink); --line:var(--ink); } }
+
+[data-transfer-view] body.utility { min-height:0; background:transparent; }
+:root[data-transfer-view] { background:transparent; }
+[data-transfer-view] .utility > header, [data-transfer-view] .utility h1 { display:none; }
+[data-transfer-view] .utility main, [data-transfer-view] .utility main:has(#contents > section) {
+  max-width:none; margin:0; display:flow-root;
+}
+[data-transfer-view=library] .utility { padding:0 0 8px; }
+[data-transfer-view=native] .utility { padding:6px 5px 16px; }
+[data-transfer-view] .utility #contents > section,
+[data-transfer-view] .utility #contents:not(:has(> section, .drop)) { border-radius:14px; }
+[data-transfer-view] .utility .files:empty { display:none; }

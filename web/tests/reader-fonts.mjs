@@ -1,3 +1,4 @@
+import {chooseReaderOption} from './choose-reader-option.mjs';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {readFile} from 'node:fs/promises';
@@ -66,7 +67,7 @@ export async function offlineBookFonts(context, page, origin, tmp) {
     assert.notEqual(await prose.evaluate(node=>getComputedStyle(node).letterSpacing),'normal');
     await page.keyboard.press('Home');
     assert.match(await ligatures(),/common-ligatures/);
-    await page.getByLabel('Use book fonts',{exact:true}).selectOption('on');
+    await chooseReaderOption(page,'Use book fonts','On');
     await page.locator('#dismiss').click();
     await page.reload();
     await page.locator('body.ready').waitFor();

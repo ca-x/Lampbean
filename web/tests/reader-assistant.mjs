@@ -1,3 +1,4 @@
+import {chooseReaderOption} from './choose-reader-option.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
@@ -189,7 +190,7 @@ try {
   assert.equal(contextData.book,book.title);
   assert(contextData.excerpts.every(({part})=>part === 0));
   assert(!JSON.stringify(parts).includes(other.title));
-  await dialog.getByRole('combobox',{name:'Search scope'}).selectOption('keywords');
+  await chooseReaderOption(reader,'Search scope','Keyword search');
   await dialog.getByRole('button',{name:'Find passages'}).click();
   await dialog.getByText('Results ready.').waitFor();
   await dialog.locator('.assistant-keywords').getByText('leaf',{exact:true}).waitFor();

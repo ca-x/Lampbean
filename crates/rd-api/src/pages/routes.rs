@@ -4,6 +4,7 @@ pub(super) const LIBRARY_PATHS: &[&str] = &[
     "/join",
     "/notes",
     "/stats",
+    "/send-books",
     "/settings",
     "/admin",
     "/index.html",

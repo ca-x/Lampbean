@@ -67,7 +67,8 @@ function UtilityForm({fields, label, submit, onError}) {
 
 const scheme = matchMedia('(prefers-color-scheme: dark)');
 function setAppearance() {
-  const saved = localStorage.getItem('lampbean.appearance');
+  const native = document.documentElement.dataset.transferView === 'native';
+  const saved = native ? new URLSearchParams(location.search).get('appearance') : localStorage.getItem('lampbean.appearance');
   document.body.dataset.appearance = saved === 'dark' || saved === 'light' ? saved : scheme.matches ? 'dark' : 'light';
 }
 setAppearance();

@@ -1,3 +1,4 @@
+import {chooseReaderOption} from './choose-reader-option.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
@@ -207,16 +208,15 @@ try {
   await page.locator('#bookmark').click();
   await page.waitForFunction(()=>document.querySelector('#bookmark').getAttribute('aria-pressed')==='true');
   await page.locator('#review').click();
-  const filter = page.getByRole('combobox',{name:'Show'});
-  await filter.selectOption('thoughts');
+  await chooseReaderOption(page,'Show','Notes');
   await page.getByText('No entries in this category.').waitFor();
-  await filter.selectOption('bookmarks');
+  await chooseReaderOption(page,'Show','Bookmarks');
   const item = page.locator('.note-item');
   await item.locator('button').last().click();
   await page.getByRole('textbox').fill('Follow the veins.');
   await page.getByRole('button',{name:'Save',exact:true}).click();
   await item.getByText('Follow the veins.').waitFor();
-  assert.equal(await filter.inputValue(),'bookmarks');
+  await page.getByRole('combobox',{name:'Show',exact:true}).getByText('Bookmarks',{exact:true}).waitFor();
   assert(await item.locator('button').last().evaluate(el=>document.activeElement===el));
   await item.locator('button').last().click();
   await page.keyboard.press('Escape');

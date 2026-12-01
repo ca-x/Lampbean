@@ -1,7 +1,7 @@
 // Reading timers belong to the open reader, so a background tab cannot turn pages.
 import {button, el} from './common.js';
 
-export function readingClock({t, turn, canTurn, notice, close, indicator}){
+export function readingClock({t, choice, turn, canTurn, notice, close, indicator}){
   let turnTimer, alarmTimer, seconds=30, minutes=15, deadline;
   function pause(){
     clearTimeout(turnTimer);turnTimer=undefined;indicator.hidden=true;
@@ -27,19 +27,21 @@ export function readingClock({t, turn, canTurn, notice, close, indicator}){
   window.addEventListener('pagehide',()=>{pause();stopAlarm();});
   function panel(root){
     const list=el('div',null,'form');root.append(list);
+    const cleanup=[];
     function duration(label,choices,selected,change){
-      const wrap=el('label',t(label)),select=el('select');
-      for(const n of choices){const opt=el('option',String(n));opt.value=n;select.append(opt);}
-      select.value=selected;select.onchange=()=>change(Number(select.value));wrap.append(select);return wrap;
+      const host=el('div');list.append(host);
+      cleanup.push(choice(host,{label:t(label),initial:String(selected),
+        items:Object.fromEntries(choices.map(n=>[String(n),String(n)])),change:value=>change(Number(value))}).unmount);
     }
-    list.append(duration('turn-seconds',[5,10,20,30,45,60,90,120],seconds,n=>seconds=n),
-      button(t('start-turns'),start),
-      duration('timer-minutes',[1,5,10,15,20,30,45,60],minutes,n=>minutes=n),
-      button(t('start-timer'),()=>{
+    duration('turn-seconds',[5,10,20,30,45,60,90,120],seconds,n=>seconds=n);
+    list.append(button(t('start-turns'),start));
+    duration('timer-minutes',[1,5,10,15,20,30,45,60],minutes,n=>minutes=n);
+    list.append(button(t('start-timer'),()=>{
         stopAlarm();deadline=Date.now()+minutes*60000;
         alarmTimer=setTimeout(elapsed,minutes*60000);close();notice(t('timer-started',{minutes}));
       }));
     if(deadline)list.append(button(t('stop-timer'),()=>{stopAlarm();close();}));
+    return ()=>cleanup.forEach(unmount=>unmount());
   }
   return {pause,panel};
 }

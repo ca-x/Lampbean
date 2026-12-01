@@ -293,7 +293,14 @@ test("shelf groups count responsive rows, persist independently of layout, and r
   await app.press("label:Covers");await app.waitFor("2 of 6");
   await chooseDepth("Continuous");
   expect(app.shows("id:shelf-pages")).toBe(false);
-  await app.press("id:nav-settings");await app.press("label:Wood backing");await app.press("text:On");
+  await app.press("id:nav-settings");await app.press("label:Wood backing");await app.press("text:Dark wood");
   await app.press("id:nav-shelf");await app.press("label:Shelves");await app.waitFor("id:shelf-backboard");
   await app.press("label:Covers");expect(app.shows("id:shelf-backboard")).toBe(false);
+  app=await open("./App.tsx",{...options,storage:app.storage()});
+  await app.waitFor("id:nav-settings");await app.press("id:nav-settings");await app.waitFor("text:Dark wood");
+  await app.press("label:Wood backing");await app.press("text:Light wood");
+  await app.press("id:nav-shelf");await app.press("label:Shelves");await app.waitFor("id:shelf-backboard");
+  await app.press("id:nav-settings");await app.press("label:Wood backing");await app.press("text:No backing");
+  await app.press("id:nav-shelf");await app.waitFor("id:shelf-board");
+  expect(app.shows("id:shelf-backboard")).toBe(false);
 });

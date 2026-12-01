@@ -1,3 +1,4 @@
+import {chooseReaderOption} from './choose-reader-option.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
@@ -194,7 +195,7 @@ try {
   page.on('request', request => {
     if (new URL(request.url()).pathname.includes('/sections/')) requests.push(request.url());
   });
-  await page.getByLabel('Page layout', {exact:true}).selectOption('paged');
+  await chooseReaderOption(page,'Page layout','Page by page');
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => !document.querySelector('#dialog').open);
   await page.keyboard.press('PageDown');
@@ -205,7 +206,7 @@ try {
   await checkTapZones(browser,context,origin,longBook.id);
   await checkDrawingTools(context,origin);
   await checkReadingJourney(context,origin,books.find(item=>item.id!==book.id && item.pages>1));
-  await checkPdfToolbar(browser,context,origin);
+  await checkPdfToolbar(browser,context,origin,book.id,capture);
   await checkPdfOutlineAndMarks(browser,context,origin);
   await checkOfflinePdf(browser,context,origin,data);
   assert.deepEqual(errors,[]);
@@ -233,6 +234,7 @@ async function checkFacingPages(page,context,origin){
   await page.waitForFunction(()=>document.querySelector('#rail-spread').disabled);
   await page.locator('#outline-close').click();
   await page.waitForFunction(()=>!document.querySelector('#rail-spread').disabled);
+  await page.evaluate(()=>document.fonts.ready);
   const later=page.locator('#article p').filter({hasText:/^Paragraph 35\./});
   await later.evaluate(n=>{
     const view=document.querySelector('#viewport'), header=document.querySelector('.top');
@@ -243,10 +245,11 @@ async function checkFacingPages(page,context,origin){
   const offset=await viewport.evaluate(n=>n.scrollLeft);
   assert.ok(offset>0,'Switching layout must keep a location beyond the first spread');
   assert.equal(offset%await viewport.evaluate(n=>n.clientWidth),0);
-  assert.ok(await later.evaluate(n=>{
+  await page.waitForFunction(()=>{
     const v=document.querySelector('#viewport').getBoundingClientRect();
-    return [...n.getClientRects()].some(r=>r.left<v.right && r.right>v.left);
-  }));
+    const para=[...document.querySelectorAll('#article p')].find(p=>p.textContent.startsWith('Paragraph 35.'));
+    return [...para.getClientRects()].some(r=>r.left<v.right && r.right>v.left);
+  });
   await page.mouse.move(500,380);
   await page.mouse.wheel(0,-120);
   await page.waitForFunction(before=>{

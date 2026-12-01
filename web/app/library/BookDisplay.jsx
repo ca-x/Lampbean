@@ -16,6 +16,7 @@ import { maxSelection, shelfBookType } from './catalog.js';
 import useShelfDrop from './useShelfDrop.js';
 
 export const finishes = { oak, walnut, metal, glass, enamel };
+const backboards = { light: oakBack, dark: walnutBack };
 
 function CloudStatus({ book, t }) {
   if (!book.remoteId && !book.cloud_downloaded) return null;
@@ -224,10 +225,11 @@ export default function BookDisplay({ books, layout, material, tiers = 0, backbo
     </div>;
   }
   const Container = list ? 'ul' : 'div';
+  const backing = layout === 'grid' ? backboards[backboard] : undefined;
   return <div ref={shelf} className="lb-bookcase" data-finish={material} data-layout={layout}
-    data-backboard={backboard && layout === 'grid' || undefined}
+    data-backboard={backing ? backboard : undefined}
     style={{ '--shelf-columns':size.columns, '--board-image':'url("' + finishes[material] + '")',
-      '--backboard-image':'url("' + (material === 'walnut' ? walnutBack : oakBack) + '")' }}>
+      ...(backing && { '--backboard-image':'url("' + backing + '")' }) }}>
     {sectionCount > 1 && <nav className="lb-shelf-pagination" aria-label={t('书架分组', 'Shelf sections')}>
       <Button ref={previousSection} variant="ghost" shape="square" aria-disabled={currentSection === 0}
         aria-label={t('上一组', 'Previous shelf section')} onClick={() => stepSection(-1)}

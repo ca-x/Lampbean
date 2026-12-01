@@ -1,6 +1,7 @@
 import React, {useState} from 'react';
 import {Popover} from '@cloudflare/kumo/components/popover';
 import {PencilSimpleIcon, XIcon} from '@phosphor-icons/react';
+import {ReaderChoice} from './reader-choice.jsx';
 import {Action, mount} from '../standalone.jsx';
 
 const popupId = 'note-preview';
@@ -17,12 +18,9 @@ function Notebook({rows, t, open, owns, edit, copyNotes, initialFilter, setFilte
   const visible = rows.filter(({note}) => filter === 'all' ||
     filter === (note.type === 'bookmark' ? 'bookmarks' : note.note ? 'thoughts' : 'highlights'));
   return <div className="list">
-    <label>{t('notes-filter')}<select value={filter} onChange={event => {
-      select(event.target.value); setFilter(event.target.value);
-    }}>
-      {['all','bookmarks','highlights','thoughts'].map(value =>
-        <option key={value} value={value}>{t('notes-' + value)}</option>)}
-    </select></label>
+    <ReaderChoice label={t('notes-filter')} value={filter}
+      onValueChange={value => { select(value); setFilter(value); }}
+      items={Object.fromEntries(['all','bookmarks','highlights','thoughts'].map(value => [value,t('notes-' + value)]))}/>
     {copyNotes && <div className="actions"><Action onClick={async()=>{
       setCopyStatus('');
       try { await copyNotes(); setCopyStatus('copied'); }

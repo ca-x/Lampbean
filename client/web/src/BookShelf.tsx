@@ -236,8 +236,8 @@ export function BookShelf(p:ShelfProps) {
       contentStyle={{paddingLeft:inset(),paddingRight:inset(),paddingBottom:24,rowGap:12}}>
       {row=><View style={{width:p.width}}>
         <View style={{width:p.width,height:jacket()/ratio+(s.layout()==="gallery"?8:phone()?17:24)}}>
-          <If when={s.layout()==="grid" && s.shelfBackboard() && !eink()}>
-            <Image testID="shelf-backboard" accessible={false} src={s.material()==="walnut"?walnutBack:oakBack}
+          <If when={s.layout()==="grid" && s.shelfBackboard()!=="off" && !eink()}>
+            <Image testID="shelf-backboard" accessible={false} src={s.shelfBackboard()==="dark"?walnutBack:oakBack}
               style={{position:"absolute",left:0,top:0,width:p.width,height:jacket()/ratio+(phone()?17:24),
                 objectFit:"cover",opacity:.78,borderRadius:6,pointerEvents:"none"}}/>
           </If>

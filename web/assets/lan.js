@@ -117,7 +117,8 @@ export async function initLan(ui) {
   const receive = el('section', null, 'form');
   const localImport = el('a', t('import'), 'action');
   localImport.href = '/import' + location.search;
-  $('contents').replaceChildren(receive, sender(), localImport);
+  localImport.target = '_top';
+  $('contents').replaceChildren(receive, sender(), ...(document.documentElement.dataset.transferView === 'native' ? [] : [localImport]));
   let timer, qr, unmountForm, generation = 0;
 
   function reset() {

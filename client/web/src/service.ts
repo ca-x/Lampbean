@@ -2,9 +2,9 @@ import { batch, openUrl, Picker, platform, signal, Storage, UrlScheme, WebView }
 import type { Operations, Paths, Schemas } from "./generated-api";
 import * as shelfCache from "./shelf-cache";
 import { setLocale } from "nsh/i18n";
-import { bridgeUrl, formats, isCloudBook, layouts, materials, shelfDepths, readerPath, serverOrigin } from "./model";
+import { bridgeUrl, formats, isCloudBook, layouts, materials, shelfDepths, resolveShelfBackboard, readerPath, serverOrigin } from "./model";
 import { sendPicked, uploadLimits } from "./uploads";
-import type { Appearance, Book, CloudBook, Connection, Layout, Locale, Locator, Material, ShelfDepth, Mode, NativeLibrary, RemoteBook, Section, ShelfBook, Sort, User } from "./model";
+import type { Appearance, Book, CloudBook, Connection, Layout, Locale, Locator, Material, ShelfBackboard, ShelfDepth, Mode, NativeLibrary, RemoteBook, Section, ShelfBook, Sort, User } from "./model";
 import { applyDisplay, eink } from "./display";
 import { language, tr, type Word } from "./strings";
 
@@ -20,7 +20,7 @@ export const remoteBooks = signal<RemoteBook[]>([]), downloading = signal<string
 export const remoteAvailable = signal(false);
 export const status = signal(""), error = signal(""), refreshed = signal(0);
 export const material = signal<Material>("oak"), shelfDepth = signal<ShelfDepth>("continuous");
-export const shelfBackboard = signal(false);
+export const shelfBackboard = signal<ShelfBackboard>("off");
 export const layout = signal<Layout>("grid"), sort = signal<Sort>("recent");
 export const langPref = signal<Locale>("system"), colorPref = signal<Appearance>("system");
 export const native = signal<NativeLibrary | null>(null);
@@ -40,7 +40,7 @@ export function chooseColor(v: Appearance) { colorPref.set(v); applyDisplay(eink
 export function chooseLayout(v: Layout) { layout.set(v); save("layout", v); }
 export function chooseMaterial(v: Material) { material.set(v); save("material", v); }
 export function chooseShelfDepth(value:ShelfDepth) { shelfDepth.set(value); save("shelfDepth",value); }
-export function chooseShelfBackboard(value:boolean) { shelfBackboard.set(value); save("shelfBackboard",value?"1":"0"); }
+export function chooseShelfBackboard(value:ShelfBackboard) { shelfBackboard.set(value); save("shelfBackboard",value); }
 export function chooseSort(v: Sort) { sort.set(v); save("sort", v); }
 export function go(v: Section, showConnection = false) {
   connectionRequested.set(showConnection); tab.set(v); error.set(""); status.set("");
@@ -251,7 +251,9 @@ export async function start(host: NativeLibrary | undefined, clearReader: (origi
   const restoredMaterial = materials.find(v => v === surface);
   if (restoredMaterial) material.set(restoredMaterial);
   shelfDepth.set(shelfDepths.find(v=>v===depth) ?? "continuous");
-  shelfBackboard.set(backboard==="1");
+  const restoredBackboard = resolveShelfBackboard(backboard, material());
+  shelfBackboard.set(restoredBackboard);
+  if (backboard === "1" || backboard === "0") save("shelfBackboard", restoredBackboard);
   layout.set(layouts.find(v=>v===grid) ?? "grid");
   if (order === "added" || order === "title" || order === "progress") sort.set(order);
   if (host) {
@@ -323,6 +325,15 @@ export async function openPage(path: string, title: string, external = false) {
       if (!result.opened) throw new Error(tr("viewError"));
     }
   } catch (e) { if (conn === connection() && seq === pageSerial) report(e); }
+}
+export async function inlineTransferURL() {
+  const conn = connection(), host = native();
+  if (!conn || !host || !await WebView.available()) return null;
+  await host.beforePage?.(conn.origin);
+  if (connection() !== conn) return null;
+  const query = new URLSearchParams({lang:language(), view:"native", lbDisplay:eink()?"eink":"normal", appearance:colorPref()});
+  const bridge = await api<{url:string}>("/bridge","POST",{path:"/transfer?"+query},conn);
+  return connection() === conn ? bridgeUrl(conn.origin, bridge.url) : null;
 }
 export function openBook(id: string, title: string, locator?: Locator) {
   const conn = connection();
