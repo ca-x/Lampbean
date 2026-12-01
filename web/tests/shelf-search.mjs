@@ -68,14 +68,25 @@ export async function shelfSearchAndScale(page, origin, count = 144) {
   await chapterSearch.clear();
   await noChapters.waitFor({state:'hidden'});
   await details.getByRole('button', {name:'Close', exact:true}).click();
-  await button(page, 'Shelf style').click();
-  await page.getByRole('menuitemradio', {name:'Walnut'}).click();
-  await page.locator('.lb-bookcase[data-finish=walnut]').waitFor();
-  const style = () => button(page, 'Shelf style').click();
+  const settings = () => page.getByRole('link',{name:'Settings',exact:true}).click();
+  const bookshelf = () => page.getByRole('link',{name:'Bookshelf',exact:true}).click();
+  const depth = page.getByRole('combobox',{name:'Shelves per group',exact:true});
+  async function choosePreference(name, option) {
+    await page.getByRole('combobox',{name,exact:true}).click();
+    await page.getByRole('option',{name:option,exact:true}).click();
+  }
+  assert.equal(await depth.count(),0);
+  await settings();
+  await page.getByRole('heading',{name:'Bookshelf display',exact:true}).waitFor();
+  await choosePreference('Shelf material','Walnut');
+  await choosePreference('Wood backing','On');
+  await choosePreference('Shelves per group','2 shelves');
+  await bookshelf();
+  const woodenShelf=page.locator('.lb-bookcase[data-finish=walnut][data-backboard]');
+  await woodenShelf.waitFor();
+  assert.match(await woodenShelf.locator('.lb-shelf-plank').first().evaluate(el=>getComputedStyle(el).backgroundImage),/shelf-back-walnut/);
   const next = button(page, 'Next shelf section'), previous = button(page, 'Previous shelf section');
   const tiers = page.locator('.lb-grid-rows > .lb-shelf-row');
-  await style();
-  await page.getByRole('menuitemradio', {name:'2 tiers', exact:true}).click();
   await next.waitFor();
   assert.equal(await tiers.count(), 2);
   assert.equal(await previous.getAttribute('aria-disabled'), 'true');
@@ -93,19 +104,14 @@ export async function shelfSearchAndScale(page, origin, count = 144) {
   await page.reload();
   await next.waitFor();
   assert.equal(await tiers.count(), 2);
-  await style();
-  await page.getByRole('menuitemradio', {name:'Continuous', exact:true}).click();
+  await settings();
+  await choosePreference('Shelves per group','Continuous');
+  await bookshelf();
   await next.waitFor({state:'hidden'});
   await button(page, 'Covers').click();
   assert.equal(await button(page, 'Covers').getAttribute('aria-pressed'), 'true');
-  const sectionSize = button(page, 'Section size'), galleryMenu = page.getByRole('menu');
-  await sectionSize.press('ArrowDown');
-  await galleryMenu.getByRole('menuitemradio', {name:'Continuous', exact:true}).waitFor();
-  await page.waitForFunction(() => !!document.activeElement?.closest('[role=menu]'));
-  assert.equal(await galleryMenu.getByRole('menuitemradio', {name:'Walnut', exact:true}).count(), 0);
-  await page.keyboard.press('Escape');
-  await galleryMenu.waitFor({state:'hidden'});
-  assert.equal(await sectionSize.getAttribute('aria-expanded'), 'false');
+  assert.equal(await depth.count(),0);
+  assert.equal(await page.locator('.lb-bookcase[data-backboard]').count(),0);
   assert.equal(await page.locator('.lb-bookcase[data-layout=gallery] .lb-shelf-plank').first()
     .evaluate(shelf => getComputedStyle(shelf,'::after').display), 'none');
   await button(page, 'List').click();

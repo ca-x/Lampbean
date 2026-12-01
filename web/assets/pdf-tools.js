@@ -5,7 +5,9 @@ export function pdfTools({total,jump,zoom,fit,mode,pan,rotate}) {
   number.setAttribute('aria-label',t('page'));number.title=t('page');
   number.onfocus=()=>number.select();
   number.onchange=()=>{if(number.value&&number.validity.valid)jump(Number(number.value)-1);};
-  number.onkeydown=e=>{if(e.key==='Enter')number.blur();};
+  number.onkeydown=e=>{
+    if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229)number.blur();
+  };
   const control=(glyph,label,run)=>{
     const b=button(glyph,run);b.title=t(label);b.setAttribute('aria-label',b.title);return b;
   };

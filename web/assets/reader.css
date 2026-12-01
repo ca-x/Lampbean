@@ -176,8 +176,16 @@
 .contents-control { display: inline-grid; place-items: center; width: 44px; min-height: 44px; padding: 0; }
 .contents-control[aria-expanded=true] { background: var(--quiet); color: var(--accent); }
 .reader-type-picker { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 4px 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
-.reader-type-picker label { display: grid; flex: 1 1 160px; gap: 4px; }
-.reader-type-picker select { width: 100%; min-width: 0; }
+.reader-type-picker .reader-font-field { flex: 1 1 160px; min-width: 0; }
+.reader-type-picker .reader-font-trigger { width: 100%; min-width: 0; border-color: var(--line); background: var(--surface); }
+#dialog[data-panel=appearance] {
+  --color-kumo-base: var(--surface);
+  --color-kumo-control: var(--surface);
+  --color-kumo-default: var(--ink);
+  --color-kumo-fill: var(--quiet);
+  --color-kumo-line: var(--line);
+  --color-kumo-focus: var(--focus);
+}
 .reader-type-picker a { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; font-size: .87rem; color: var(--accent); }
 @media (hover:hover) and (pointer:fine) { .toc-row:not([data-current]):hover .toc-entry { background: var(--quiet); } }
 @media (prefers-reduced-motion: reduce) { .toc-disclosure svg { transition: none; } }

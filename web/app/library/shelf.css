@@ -50,11 +50,6 @@
 .lb-library .lb-layout-choice button { width:36px; height:32px; min-height:32px; border-radius:6px; color:var(--muted); }
 .lb-library .lb-layout-choice button[aria-pressed=true] { background:var(--panel); box-shadow:0 1px 2px #17221b21, inset 0 0 0 1px var(--line); color:var(--brand); }
 .lb-layout-choice button:focus-visible { z-index:1; }
-.lb-finish-swatch {
-  display: inline-block; width: 28px; height: 16px; flex: none; border-radius: 3px;
-  background-size: 142px 16px; background-position: center bottom;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 18%, transparent);
-}
 .lb-shelf-menu { min-width: 185px; font-size: 14px; }
 .lb-shelf-menu [role="menuitemradio"] { display: flex; align-items: center; gap: 8px; }
 .lb-shelf-index, .lb-index-folders { display:grid; gap:4px; min-width:0; }
@@ -120,6 +115,17 @@
 .lb-shelf-plank {
   position: relative; padding-top: clamp(16px, 3.2vw, 40px);
   background: radial-gradient(ellipse at 50% 100%, color-mix(in srgb, var(--shelf-wash) 18%, transparent), transparent 74%);
+}
+@media (forced-colors: none) and (prefers-contrast: no-preference) {
+  .lb-bookcase[data-backboard] { --backboard-wash: 38%; }
+  [data-mode=dark] .lb-bookcase[data-backboard] { --backboard-wash: 56%; }
+  :root:not([data-eink]) .lb-bookcase[data-backboard] .lb-shelf-plank {
+    border-radius: 6px 6px 0 0;
+    background: linear-gradient(to bottom, color-mix(in srgb, var(--paper) var(--backboard-wash), transparent),
+        color-mix(in srgb, var(--paper) calc(var(--backboard-wash) - 15%), transparent)),
+      var(--backboard-image) center / cover;
+    box-shadow: inset 0 2px 8px rgb(28 19 12 / .15);
+  }
 }
 .lb-shelf-plank::after {
   display: block; content: ""; height: 9px;
@@ -363,10 +369,9 @@
   .lb-shelf-toolbar:not(.lb-remote-toolbar) { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:8px; }
   .lb-shelf-toolbar:not(.lb-remote-toolbar) .lb-shelf-search { grid-column:1 / -1; }
   .lb-shelf-toolbar:not(.lb-remote-toolbar) .lb-layout-choice { grid-column:3; }
-  .lb-library .lb-shelf-toolbar:not(.lb-remote-toolbar) :is(.lb-filter-button,.lb-finish-trigger) {
+  .lb-library .lb-shelf-toolbar:not(.lb-remote-toolbar) .lb-filter-button {
     justify-self:start; min-width:44px; max-width:100%; gap:5px; padding-inline:8px;
   }
-  .lb-finish-label { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .lb-remote-toolbar .lb-shelf-search { order:-1; }
   .lb-remote-nav { gap:12px; }
   .lb-shelf-filters { gap:12px 8px; }
@@ -395,7 +400,6 @@
   .lb-filter-label { display:none; }
 }
 @media(max-width:370px) {
-  .lb-shelf-toolbar:not(.lb-remote-toolbar) .lb-finish-label { display:none; }
 }
 @media(max-width:354px) {
   .lb-manage-trigger .lb-manage-label { display:none; }

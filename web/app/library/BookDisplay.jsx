@@ -10,6 +10,8 @@ import walnut from '../../../client/web/assets/shelf-walnut.png';
 import metal from '../../../client/web/assets/shelf-metal.png';
 import glass from '../../../client/web/assets/shelf-glass.png';
 import enamel from '../../../client/web/assets/shelf-enamel.png';
+import oakBack from '../../../client/web/assets/shelf-back-oak.jpg';
+import walnutBack from '../../../client/web/assets/shelf-back-walnut.jpg';
 import { maxSelection, shelfBookType } from './catalog.js';
 import useShelfDrop from './useShelfDrop.js';
 
@@ -117,7 +119,7 @@ export function progressLabel(book, opened, t) {
   return lastReadAt(book, opened) ? t('刚开始', 'Just started') : '';
 }
 
-export default function BookDisplay({ books, layout, material, tiers = 0, recent, onDetails, selection, ...actions }) {
+export default function BookDisplay({ books, layout, material, tiers = 0, backboard, recent, onDetails, selection, ...actions }) {
   const [firstBook, setFirstBook] = useState(0);
   const shelf = useRef(null), pinnedRow = useRef(-1);
   const previousSection = useRef(null), nextSection = useRef(null);
@@ -223,7 +225,9 @@ export default function BookDisplay({ books, layout, material, tiers = 0, recent
   }
   const Container = list ? 'ul' : 'div';
   return <div ref={shelf} className="lb-bookcase" data-finish={material} data-layout={layout}
-    style={{ '--shelf-columns':size.columns, '--board-image':'url("' + finishes[material] + '")' }}>
+    data-backboard={backboard && layout === 'grid' || undefined}
+    style={{ '--shelf-columns':size.columns, '--board-image':'url("' + finishes[material] + '")',
+      '--backboard-image':'url("' + (material === 'walnut' ? walnutBack : oakBack) + '")' }}>
     {sectionCount > 1 && <nav className="lb-shelf-pagination" aria-label={t('书架分组', 'Shelf sections')}>
       <Button ref={previousSection} variant="ghost" shape="square" aria-disabled={currentSection === 0}
         aria-label={t('上一组', 'Previous shelf section')} onClick={() => stepSection(-1)}

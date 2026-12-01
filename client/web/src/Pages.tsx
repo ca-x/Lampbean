@@ -11,6 +11,7 @@ import { ShelfEditor } from "./Collections";
 import { collection, Devices, Fonts, Jobs } from "./Tools";
 import { About, Trash } from "./SettingsLibrary";
 import { TimeZoneChoice } from "./TimeZone";
+import { ShelfDepthChoice, StyleChoice } from "./BookShelf";
 
 function Pane(p:{children:JSX.Element}) {
   return <Scroll class="flex-1"><View class="gap-5 pb-8" style={{paddingHorizontal:inset(),maxWidth:860}}>{p.children}</View></Scroll>;
@@ -222,6 +223,13 @@ export function Settings() {
           <Choice label={tr("appearance")} value={s.colorPref()} change={v=>s.chooseColor(v as Appearance)} items={["system","light","dark"].map(v=>({value:v,title:tr(v as Word)}))}/></View>
         <View class="flex-row items-center justify-between gap-3"><Muted>{tr("einkMode")}</Muted>
           <Choice label={tr("einkMode")} value={eink()?"on":"off"} change={v=>s.chooseEink(v==="on")}
+            items={[{value:"off",title:tr("einkOff")},{value:"on",title:tr("einkOn")}]}/></View>
+      </Group>
+      <Group title={tr("shelfDisplay")}>
+        <View class="flex-row items-center justify-between gap-3"><Muted>{tr("shelfDepth")}</Muted><ShelfDepthChoice/></View>
+        <View class="flex-row items-center justify-between gap-3"><Muted>{tr("shelfStyle")}</Muted><StyleChoice/></View>
+        <View class="flex-row items-center justify-between gap-3"><Muted>{tr("shelfBackboard")}</Muted>
+          <Choice label={tr("shelfBackboard")} value={s.shelfBackboard()?"on":"off"} change={v=>s.chooseShelfBackboard(v==="on")}
             items={[{value:"off",title:tr("einkOff")},{value:"on",title:tr("einkOn")}]}/></View>
       </Group>
       <If when={!s.serverLocal()}><Group title={tr("account")}><Row><Action label={tr("signOut")} onPress={()=>void s.signOut()}/></Row></Group></If>

@@ -1,7 +1,7 @@
 services:
   lampbean:
     build: .
-    image: lampbean:0.6.2
+    image: lampbean:0.6.3
     ports:
       - "8080:8080"
     volumes:

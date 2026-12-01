@@ -20,6 +20,7 @@ export const remoteBooks = signal<RemoteBook[]>([]), downloading = signal<string
 export const remoteAvailable = signal(false);
 export const status = signal(""), error = signal(""), refreshed = signal(0);
 export const material = signal<Material>("oak"), shelfDepth = signal<ShelfDepth>("continuous");
+export const shelfBackboard = signal(false);
 export const layout = signal<Layout>("grid"), sort = signal<Sort>("recent");
 export const langPref = signal<Locale>("system"), colorPref = signal<Appearance>("system");
 export const native = signal<NativeLibrary | null>(null);
@@ -39,6 +40,7 @@ export function chooseColor(v: Appearance) { colorPref.set(v); applyDisplay(eink
 export function chooseLayout(v: Layout) { layout.set(v); save("layout", v); }
 export function chooseMaterial(v: Material) { material.set(v); save("material", v); }
 export function chooseShelfDepth(value:ShelfDepth) { shelfDepth.set(value); save("shelfDepth",value); }
+export function chooseShelfBackboard(value:boolean) { shelfBackboard.set(value); save("shelfBackboard",value?"1":"0"); }
 export function chooseSort(v: Sort) { sort.set(v); save("sort", v); }
 export function go(v: Section, showConnection = false) {
   connectionRequested.set(showConnection); tab.set(v); error.set(""); status.set("");
@@ -240,7 +242,8 @@ export async function inspectServer(value: string) {
 export async function start(host: NativeLibrary | undefined, clearReader: (origin: string) => Promise<void>) {
   clearReaderAccess = clearReader;
   native.set(host ?? null);
-  const [language, appearance, grid, order, previousMode, server, surface, einkPref, depth] = await Promise.all(["language","appearance","layout","sort","mode","server","material","eink","shelfDepth"].map(load));
+  const [language, appearance, grid, order, previousMode, server, surface, einkPref, depth, backboard] = await Promise.all(
+    ["language","appearance","layout","sort","mode","server","material","eink","shelfDepth","shelfBackboard"].map(load));
   if (language === "en" || language === "zh-CN") { langPref.set(language); setLocale(language); }
   if (appearance === "light" || appearance === "dark") colorPref.set(appearance);
   hasDisplayPreference=einkPref==="1" || einkPref==="0";
@@ -248,6 +251,7 @@ export async function start(host: NativeLibrary | undefined, clearReader: (origi
   const restoredMaterial = materials.find(v => v === surface);
   if (restoredMaterial) material.set(restoredMaterial);
   shelfDepth.set(shelfDepths.find(v=>v===depth) ?? "continuous");
+  shelfBackboard.set(backboard==="1");
   layout.set(layouts.find(v=>v===grid) ?? "grid");
   if (order === "added" || order === "title" || order === "progress") sort.set(order);
   if (host) {
@@ -351,7 +355,10 @@ export function downloadBook(entry: CloudBook, request: Operations["downloadRemo
       done();
       await Promise.all([saved, openBook(book.id, book.title)]);
     } catch (e) {
-      if (epoch === generation) throw new Error(tr("cloudDownloadError",{name:entry.title}) + " " + (e instanceof Error ? e.message : tr("unknownError")));
+      if (epoch === generation) {
+        const message = tr("cloudDownloadError",{name:entry.title}) + " " + (e instanceof Error ? e.message : tr("unknownError"));
+        throw new Error(message,{cause:e});
+      }
     } finally {
       if (epoch === generation) downloading.set(null);
     }

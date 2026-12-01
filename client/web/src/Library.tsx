@@ -9,7 +9,7 @@ import { createShelfDrag, parentDrop, type ShelfDrag } from "./ShelfDrag";
 import { folderContentsCount, ft } from "./folder-strings";
 import { SearchScope, ShelfSearch } from "./ShelfSearch";
 import { BookContents } from "./BookContents";
-import { BookShelf, Cover, LayoutChoice, readingProgress, ShelfDepthChoice, StyleChoice } from "./BookShelf";
+import { BookShelf, Cover, LayoutChoice, readingProgress } from "./BookShelf";
 import { collection } from "./Tools";
 import { countBooks, language, tr } from "./strings";
 import { Action, Choice, Empty, Field, Heading, inset, Muted, Row, shortPhone, touchLayout } from "./ui";
@@ -127,9 +127,7 @@ export function Library() {
         </If></If>
         <If when={catalog().length}>
           <View class="flex-row flex-wrap items-center justify-between gap-1">
-            <If when={!searchInside()}><Row><LayoutChoice/>
-              <If when={s.layout()==="grid"}><StyleChoice/></If>
-              <If when={s.layout()!=="list"}><ShelfDepthChoice/></If></Row></If>
+            <If when={!searchInside()}><LayoutChoice/></If>
             <Row><Choice label={tr("sort")} value={s.sort()} items={sorts.map(v=>({value:v,title:tr(v)}))} change={v=>s.chooseSort(v as Sort)}/>
               <If when={cloudView()} else={
                 <Choice label={tr("readingState")} value={reading()} items={readingStates.map(value=>({value,title:tr(value)}))}
@@ -138,9 +136,7 @@ export function Library() {
                 items={[{value:"",title:tr("allSources")},...sources()]} change={selectedSource.set}/></If></If></Row>
           </View>
         </If>
-        <If when={!catalog().length}><Row><LayoutChoice/>
-          <If when={s.layout()==="grid"}><StyleChoice/></If><If when={s.layout()!=="list"}><ShelfDepthChoice/></If>
-        </Row></If>
+        <If when={!catalog().length}><LayoutChoice/></If>
         <If when={!cloudView() && (folders.rows().length || (categories.rows().length && !s.offline()))}><View class="flex-row items-center gap-2 border-t border-border pt-2">
           <If when={folders.rows().length}><FolderChoice browser={folders}/></If>
           <If when={categories.rows().length && !s.offline()}><CategoryIndex categories={categories.rows()} total={catalog().length}

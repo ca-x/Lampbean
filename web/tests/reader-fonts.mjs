@@ -54,7 +54,8 @@ export async function offlineBookFonts(context, page, origin, tmp) {
     assert.equal(faces.length,2);
     assert.ok(faces.every(name=>name.startsWith('SourceSerif4')), 'The reading face applies to regular text and inline emphasis.');
     await page.locator('#settings').click();
-    await page.getByLabel('Typeface',{exact:true}).selectOption('wenkai');
+    await page.getByRole('combobox',{name:'Typeface',exact:true}).click();
+    await page.getByRole('option',{name:/WenKai/}).click();
     const chinese='#article p[lang="zh-CN"]';
     assert.deepEqual(await paintedFaces(chinese),['LXGWWenKai-Regular']);
     assert.equal(await page.locator(chinese).evaluate(node=>getComputedStyle(node).lineBreak),'strict');

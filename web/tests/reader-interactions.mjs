@@ -247,8 +247,24 @@ async function checkFacingPages(page,context,origin){
     const v=document.querySelector('#viewport').getBoundingClientRect();
     return [...n.getClientRects()].some(r=>r.left<v.right && r.right>v.left);
   }));
+  await page.mouse.move(500,380);
+  await page.mouse.wheel(0,-120);
+  await page.waitForFunction(before=>{
+    const view=document.getElementById('viewport');
+    return view.scrollLeft===before-view.clientWidth;
+  },offset,{timeout:2000});
   await page.setViewportSize({width:1050,height:880});
+  await page.reload();
+  await page.locator('body.ready').waitFor();
+  if(await page.locator('body.immersive').count())await page.keyboard.press('Escape');
   await page.locator('#article.paged:not(.facing-pages)').waitFor();
+  await viewport.evaluate(n=>{n.scrollLeft=0;});
+  await page.mouse.move(500,380);
+  await page.mouse.wheel(0,120);
+  await page.waitForFunction(()=>{
+    const view=document.getElementById('viewport');
+    return view.scrollLeft===view.clientWidth;
+  });
   await page.setViewportSize({width:1140,height:880});
   await page.locator('#article.facing-pages').waitFor();
   await page.emulateMedia({colorScheme:'dark'});
@@ -259,5 +275,33 @@ async function checkFacingPages(page,context,origin){
   await night.click();
   assert.equal(await page.locator('html').getAttribute('data-theme'),'system');
   await page.emulateMedia({colorScheme:null});
+  await page.locator('#rail-type').click();
+  const font=page.getByRole('combobox',{name:'Typeface',exact:true});
+  await font.click();
+  await page.getByRole('option',{name:'Helix Mono',exact:true}).click();
+  assert.match(await font.innerText(),/Helix Mono/);
+  assert.match(await page.locator('#article').evaluate(node=>getComputedStyle(node).fontFamily),/Helix/);
+  await font.press('ArrowDown');
+  await page.getByRole('listbox').waitFor();
+  const waitForFontFocus=()=>page.waitForFunction(()=>!!document.activeElement?.closest('[role=listbox]'));
+  await waitForFontFocus();
+  await page.keyboard.press('Escape');
+  await page.getByRole('listbox').waitFor({state:'hidden'});
+  assert.ok(await page.locator('#dialog[open]').isVisible());
+  await font.press('ArrowDown');
+  await page.getByRole('listbox').waitFor();
+  await waitForFontFocus();
+  await page.keyboard.press('Home');
+  await page.getByRole('option',{name:'Book serif',exact:true}).and(page.locator('[data-highlighted]')).waitFor();
+  await page.keyboard.press('Enter');
+  await page.getByRole('listbox').waitFor({state:'hidden'});
+  assert.match(await font.innerText(),/serif/i);
+  await page.locator('#dismiss').click();
+  await page.locator('#dialog[open]').waitFor({state:'hidden'});
+  await page.locator('#rail-scroll').click();
+  const beforeScroll=await viewport.evaluate(n=>n.scrollTop);
+  await page.mouse.move(500,380);
+  await page.mouse.wheel(0,120);
+  await page.waitForFunction(before=>document.getElementById('viewport').scrollTop>before,beforeScroll);
   await page.setViewportSize(initialSize);
 }

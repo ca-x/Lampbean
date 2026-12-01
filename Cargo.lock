@@ -3195,7 +3195,7 @@ dependencies = [
 
 [[package]]
 name = "rd-api"
-version = "0.6.2"
+version = "0.6.3"
 dependencies = [
  "anyhow",
  "axum",
@@ -3245,7 +3245,7 @@ dependencies = [
 
 [[package]]
 name = "rd-format"
-version = "0.6.2"
+version = "0.6.3"
 dependencies = [
  "base64 0.22.1",
  "blake3",
@@ -3272,7 +3272,7 @@ dependencies = [
 
 [[package]]
 name = "rd-remote"
-version = "0.6.2"
+version = "0.6.3"
 dependencies = [
  "async-trait",
  "axum",
@@ -3296,7 +3296,7 @@ dependencies = [
 
 [[package]]
 name = "rd-store"
-version = "0.6.2"
+version = "0.6.3"
 dependencies = [
  "argon2",
  "axum",

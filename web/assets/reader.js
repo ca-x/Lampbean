@@ -1225,8 +1225,16 @@ function wire(){
     if(waitForDoubleClick)textClick=setTimeout(tap,300);
     else tap();
   });
+  let lastPagedWheel=-Infinity;
   viewport.addEventListener('wheel',e=>{
     if(!e.ctrlKey&&!e.metaKey){
+      if(doc.kind==='reflow'&&prefs.mode==='paged'&&!e.shiftKey&&Math.abs(e.deltaY)>Math.abs(e.deltaX)){
+        e.preventDefault();
+        const now=performance.now();
+        if(now-lastPagedWheel>160)go(Math.sign(e.deltaY));
+        lastPagedWheel=now;
+        return;
+      }
       if(wholePdf() && prefs.mode!=='scroll' && Math.abs(e.deltaY)>Math.abs(e.deltaX)){
         const step=Math.sign(e.deltaY),atEdge=step>0?viewport.scrollTop>=viewport.scrollHeight-viewport.clientHeight-1:viewport.scrollTop<=1;
         if(atEdge){e.preventDefault();if(performance.now()-lastTurn>180)go(step);}

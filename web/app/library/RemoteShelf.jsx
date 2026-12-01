@@ -55,7 +55,7 @@ function DownloadBook({ api, book, close, offline, folderData, currentFolder, by
 }
 
 export default function RemoteShelf({ api, t, lang, offline, revision, sources, folderData, currentFolder, byId,
-  remember, recent, shelfHref, layout, material, tiers, styleChoice, layoutChoice, inputRef, reload }) {
+  remember, recent, shelfHref, layout, material, tiers, backboard, layoutChoice, inputRef, reload }) {
   const [source, setSource] = useState(allSources), [query, setQuery] = useState(''), [selected, setSelected] = useState(null);
   const cloud = useResource(api, offline ? null : '/remote/books', revision);
   const heading = useRef(null), bookTrigger = useRef(null);
@@ -108,9 +108,9 @@ export default function RemoteShelf({ api, t, lang, offline, revision, sources, 
           <Input ref={inputRef} type="search" aria-label={t('搜索远程书架', 'Search remote shelves')}
             placeholder={t('搜索书名或文件名', 'Search titles or filenames')} value={query} onChange={event => setQuery(event.target.value)}/>
         </div>
-        {styleChoice}{layoutChoice}
+        {layoutChoice}
       </div>}
-      {shown.length > 0 ? <BookDisplay key={JSON.stringify([activeSource, query, layout, tiers])} books={shown} tiers={tiers} selection={[]} choosing={false} openRemote={openBook}
+      {shown.length > 0 ? <BookDisplay key={JSON.stringify([activeSource, query, layout, tiers])} books={shown} tiers={tiers} backboard={backboard} selection={[]} choosing={false} openRemote={openBook}
         {...{ t, lang, layout, material, remember, recent }} /> : cloud.data && <Empty size="sm" className="lb-shelf-empty" icon={<CloudIcon size={28}/>}
         title={query.trim() ? t('没有找到匹配的书籍', 'No matching books') : hasSources ? t('没有找到书籍', 'No books found')
           : t('尚未连接远程书架', 'No remote shelves connected')}/>}

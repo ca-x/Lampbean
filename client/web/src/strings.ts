@@ -79,6 +79,7 @@ const words = {
   emptyFolder: ["No books in this folder", "此文件夹暂无书籍"], emptyFolderHint: ["Move books here from Organize.", "可在“整理”中将书籍移到这里。"],
   categoryAdded: ["Added %{n} to %{category}", "已将 %{n} 本书加入「%{category}」"], categoryLimit: ["Add up to 256 books at a time.", "每次最多可添加 256 本书。"],
   shelfDepth: ["Shelves per group", "每组层数"], continuousShelves: ["Continuous", "连续书架"],
+  shelfDisplay: ["Bookshelf display", "书架显示"], shelfBackboard: ["Wood backing", "实木背板"],
   oneShelf: ["1 shelf", "每组 1 层"], severalShelves: ["%{n} shelves", "每组 %{n} 层"],
   previousGroup: ["Previous group", "上一组"], nextGroup: ["Next group", "下一组"], groupPosition: ["%{page} of %{total}", "第 %{page} / %{total} 组"],
   shelfStyle: ["Shelf style", "书架款式"], oak: ["Light oak", "浅橡木"], walnut: ["Dark walnut", "胡桃木"],

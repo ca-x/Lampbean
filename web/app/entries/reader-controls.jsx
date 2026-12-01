@@ -1,5 +1,6 @@
 import {useEink} from '../useEink.js';
 import React,{useState} from 'react';
+import {Select} from '@cloudflare/kumo/components/select';
 import {noteList, notePreview} from './note-preview.jsx';
 import {markEditor} from './mark-editor.jsx';
 import {Label,Slider,SliderOutput,SliderTrack,SliderThumb} from 'react-aria-components';
@@ -92,7 +93,13 @@ function Appearance({t,prefs,presets,reflow,fonts,narrow,change,fontSettingsURL,
   }
   return <div className="form">
     {reflow&&<div className="reader-type-picker">
-      {choice('font','font',[['serif',t('serif')],['sans',t('sans')],['round',t('round')],['helix','Helix Mono'],['wenkai',t('wenkai')],['maple','Maple Mono CN'],...fonts.map(f=>[f.id,f.family+' '+f.style])])}
+      <div className="reader-font-field">
+        <Select label={t('font')} className="reader-font-trigger" value={settings.font}
+          onValueChange={value=>{if(value!==null)set({font:value});}}
+          container={document.getElementById('dialog')} collisionBoundary={document.getElementById('dialog')}
+          items={{serif:t('serif'),sans:t('sans'),round:t('round'),helix:'Helix Mono',wenkai:t('wenkai'),maple:'Maple Mono CN',
+            ...Object.fromEntries(fonts.map(font=>[font.id,font.family+' '+font.style]))}}/>
+      </div>
       <a href={fontSettingsURL}>{t('manage-fonts')}<CaretRightIcon aria-hidden="true" size={14}/></a>
     </div>}
     {reflow&&choices('text-preset','type-options',Object.keys(presets),v=>Object.entries(presets[v]).every(([k,n])=>settings[k]===n),v=>set(presets[v]))}

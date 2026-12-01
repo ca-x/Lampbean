@@ -125,12 +125,16 @@ test("each shelf material persists across launches and grid/list switches",async
   const options={platform:"web" as const,locale:"en",modules:{nsh:{"UrlScheme.url":origin+"/"}},network:core};
   let app=await open("./App.tsx", options);
   for(const title of ["Dark walnut","Matte steel","Frosted glass","Library green","Light oak"]) {
+    await app.press("id:nav-settings");
     await app.waitFor("id:shelf-style");await app.press("id:shelf-style");await app.press("text:"+title);
-    await app.waitFor("text:"+title);await app.press("label:List");
+    await app.waitFor("text:"+title);
+    await app.press("id:nav-shelf");await app.press("label:List");
     expect(app.shows("id:shelf-board")).toBe(false);
     await app.press("label:Shelves");await app.waitFor("id:shelf-board");
     app=await open("./App.tsx",{...options,storage:app.storage()});
+    await app.press("id:nav-settings");
     await app.waitFor("text:"+title);
+    await app.press("id:nav-shelf");
   }
 });
 
@@ -250,17 +254,24 @@ test("shelf groups count responsive rows, persist independently of layout, and r
   const options={platform:"web" as const,width:390,height:844,locale:"en",modules:{nsh:{"UrlScheme.url":origin+"/"}},
     network:{...core,[origin+"/api/v1/docs"]:{body:docs},[origin+"/api/v1/folders"]:{body:[]}}};
   let app=await open("./App.tsx",options);
+  async function chooseDepth(label:string) {
+    await app.press("id:nav-settings");
+    await app.waitFor("Bookshelf display");
+    await app.press("label:Shelves per group"); await app.press("text:"+label);
+    await app.press("id:nav-shelf");
+  }
   await app.waitFor("id:book-r0");
   expect(app.shows("id:shelf-pages")).toBe(false);
+  expect(app.shows("label:Shelves per group")).toBe(false);
   for(const depth of [1,2,3,4]) {
-    await app.press("label:Shelves per group"); await app.press("text:"+depth+(depth===1?" shelf":" shelves"));
+    await chooseDepth(depth+(depth===1?" shelf":" shelves"));
     const total=Math.ceil(docs.length/(3*depth));
     await app.waitFor("1 of "+total); expect(app.enabled("Previous group")).toBe(false);
     await app.press("Next group"); await app.waitFor("id:book-r"+(3*depth));
     expect(app.shows("id:book-r0")).toBe(false);
     await app.press("Previous group"); await app.waitFor("id:book-r0");
   }
-  await app.press("label:Shelves per group");await app.press("text:1 shelf");
+  await chooseDepth("1 shelf");
   for(let page=1;page<6;page++)await app.press("Next group");
   await app.waitFor("6 of 6"); expect(app.enabled("Next group")).toBe(false);
   await app.press("label:Book details · Volume 16");await app.press("Back");
@@ -280,6 +291,9 @@ test("shelf groups count responsive rows, persist independently of layout, and r
   await app.press("Next group");await app.waitFor("id:book-r3");
   await app.press("label:Shelves");await app.waitFor("id:shelf-board");await app.waitFor("2 of 6");
   await app.press("label:Covers");await app.waitFor("2 of 6");
-  await app.press("label:Shelves per group");await app.press("text:Continuous");
+  await chooseDepth("Continuous");
   expect(app.shows("id:shelf-pages")).toBe(false);
+  await app.press("id:nav-settings");await app.press("label:Wood backing");await app.press("text:On");
+  await app.press("id:nav-shelf");await app.press("label:Shelves");await app.waitFor("id:shelf-backboard");
+  await app.press("label:Covers");expect(app.shows("id:shelf-backboard")).toBe(false);
 });

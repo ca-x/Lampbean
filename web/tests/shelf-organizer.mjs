@@ -105,7 +105,7 @@ export async function touchOrganizer(page) {
       const {y, width, height} = button.getBoundingClientRect();
       return {y, width, height};
     }));
-    assert.equal(actions.length, 5);
+    assert.equal(actions.length, 4);
     assert.ok(actions.every(action => action.width >= 44 && action.height >= 44));
     assert.ok(actions.every(action => action.y >= search.y + search.height && Math.abs(action.y - actions[0].y) <= 2));
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));

@@ -58,6 +58,10 @@ export async function checkPdfToolbar(browser, session, origin) {
     assert.equal(await hand.getAttribute('aria-pressed'), 'false');
     await input.focus();
     assert.ok(await input.evaluate(node => node.getBoundingClientRect().left >= node.parentElement.getBoundingClientRect().left));
+    await input.dispatchEvent('keydown',{key:'Enter',isComposing:true});
+    assert.ok(await input.evaluate(node=>document.activeElement===node),'Enter confirms IME composition without committing the page field.');
+    await input.press('Enter');
+    assert.ok(await input.evaluate(node=>document.activeElement!==node),'Enter outside composition commits the page field.');
 
     // Safe-area and text-size changes can alter the chrome without resizing the window.
     await page.locator('.top').evaluate(header => { header.style.paddingTop = '46px'; });

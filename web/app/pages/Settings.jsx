@@ -14,6 +14,8 @@ import SettingsPlugins from "./SettingsPlugins.jsx";
 import SettingsTimeZone from "./SettingsTimeZone.jsx";
 import { watchLibrary } from "../libraryEvents.js";
 import { useEink } from "../useEink.js";
+import { usePreference } from "../library/preferences.js";
+import { materials, shelfDepths } from "../../../client/web/src/model.ts";
 import "./settings.css";
 
 const jobPaths = ["/jobs"], ocrPaths = ["/docs", "/ocr/languages"];
@@ -63,6 +65,37 @@ function Recognition({ api, t }) {
   </section>;
 }
 
+function ShelfAppearance({t}) {
+  const [material, setMaterial] = usePreference("material", materials);
+  const [depth, setDepth] = usePreference("shelf-tiers", shelfDepths);
+  const [backboard, setBackboard] = usePreference("shelf-backboard", ["off", "on"]);
+  const materialLabels = {
+    oak:t("浅橡木", "Light oak"), walnut:t("胡桃木", "Walnut"), metal:t("哑光钢", "Matte steel"),
+    glass:t("磨砂玻璃", "Frosted glass"), enamel:t("馆藏绿漆", "Library enamel"),
+  };
+  const depthLabel = t("每组层数", "Shelves per group"), materialLabel = t("层板材质", "Shelf material");
+  const backboardLabel = t("实木背板", "Wood backing");
+  return <section className="st-group"><h2>{t("书架显示", "Bookshelf display")}</h2>
+    <div className="st-box">
+      <div className="st-row"><div className="st-item-text"><strong>{depthLabel}</strong>
+        <small>{t("适用于层板和纯封面视图。", "Applies to the shelf and cover views.")}</small></div>
+        <Choice hideLabel label={depthLabel} value={depth} onChange={setDepth} options={shelfDepths.map(value=>({
+          value, label:value==="continuous" ? t("连续展示", "Continuous") : t(value+" 层", value+(value==="1" ? " shelf" : " shelves")),
+        }))}/>
+      </div>
+      <div className="st-row"><strong>{materialLabel}</strong>
+        <Choice hideLabel label={materialLabel} value={material} onChange={setMaterial}
+          options={materials.map(value=>({value, label:materialLabels[value]}))}/>
+      </div>
+      <div className="st-row"><div className="st-item-text"><strong>{backboardLabel}</strong>
+        <small>{t("在层板视图的封面后显示木纹。", "Show wood grain behind covers in the shelf view.")}</small></div>
+        <Choice hideLabel label={backboardLabel} value={backboard} onChange={setBackboard}
+          options={[{value:"off", label:t("关闭", "Off")}, {value:"on", label:t("开启", "On")}]}/>
+      </div>
+    </div>
+  </section>;
+}
+
 function General({ api, user, lang, t, navigate, refreshUser, status, appearance, setAppearance, setLang, signOut, offline, cardHeading }) {
   const eink = useEink();
   const savedZone = user.tz || "UTC";
@@ -105,6 +138,7 @@ function General({ api, user, lang, t, navigate, refreshUser, status, appearance
       </div>
       <Feedback error={action.error} notice={action.notice} t={t}/>
     </section>
+    <ShelfAppearance t={t}/>
     <NoteCardSettings user={user} t={t} headingRef={cardHeading}/>
     <section className="st-group"><h2>{t("账号", "Account")}</h2>
       <div className="st-box"><div className="st-row st-account">

@@ -6,6 +6,8 @@ import walnut from "../assets/shelf-walnut.png";
 import metal from "../assets/shelf-metal.png";
 import glass from "../assets/shelf-glass.png";
 import enamel from "../assets/shelf-enamel.png";
+import oakBack from "../assets/shelf-back-oak.jpg";
+import walnutBack from "../assets/shelf-back-walnut.jpg";
 import { columns, isCloudBook, lastReadAt, layouts, materials, shelfDepths, type Book, type CloudBook, type Material, type ShelfBook } from "./model";
 import * as s from "./service";
 import { tr } from "./strings";
@@ -234,6 +236,11 @@ export function BookShelf(p:ShelfProps) {
       contentStyle={{paddingLeft:inset(),paddingRight:inset(),paddingBottom:24,rowGap:12}}>
       {row=><View style={{width:p.width}}>
         <View style={{width:p.width,height:jacket()/ratio+(s.layout()==="gallery"?8:phone()?17:24)}}>
+          <If when={s.layout()==="grid" && s.shelfBackboard() && !eink()}>
+            <Image testID="shelf-backboard" accessible={false} src={s.material()==="walnut"?walnutBack:oakBack}
+              style={{position:"absolute",left:0,top:0,width:p.width,height:jacket()/ratio+(phone()?17:24),
+                objectFit:"cover",opacity:.78,borderRadius:6,pointerEvents:"none"}}/>
+          </If>
           <If when={s.layout()==="grid"}><ShelfBoard width={p.width}/></If>
           <View class="flex-row items-end" style={{position:"absolute",left:edge(),bottom:s.layout()==="gallery"?0:eink()?1:phone()?4:6,gap:gap()}}>
             <Each of={row()} key={b=>b.id}>{book=>
