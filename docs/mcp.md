@@ -1,6 +1,6 @@
 # 用 MCP 连接灯豆书库
 
-在灯豆账号菜单的「MCP 访问令牌」中创建令牌，把书库地址和密钥交给你选定的 MCP 客户端。该客户端可以读取这个账号的藏书、目录、搜索片段、笔记和阅读统计。每个客户端可以使用单独的密钥，随后在账号菜单撤销。
+打开灯豆的「设置 → MCP」，为客户端创建访问令牌，把书库地址和密钥交给你选定的 MCP 客户端。该客户端可以读取这个账号的藏书、目录、搜索片段、笔记和阅读统计。每个客户端可以使用单独的密钥，随后在同一设置页撤销。
 
 以 Codex 为例，在启动 Codex 的环境里将密钥存入 `LAMPBEAN_MCP_TOKEN`，并将以下配置中的域名替换为你的书库域名。远程部署使用 HTTPS，本机实例可以使用启动时显示的回环地址和端口。
 
@@ -23,7 +23,7 @@ bearer_token_env_var = "LAMPBEAN_MCP_TOKEN"
 
 ## Connect an MCP client
 
-Open **MCP access tokens** in the account menu and create a token. Configure a Streamable HTTP client with the library’s `/mcp` URL and the key in its `Authorization: Bearer` header. The Codex configuration above reads the secret from the environment. Use HTTPS for a remote library or the launcher’s loopback origin for a local library. The client receives private reading data from this account. Issue a separate key per client so you can revoke its access independently.
+Open **Settings → MCP** and create a token. Configure a Streamable HTTP client with the library’s `/mcp` URL and the key in its `Authorization: Bearer` header. The Codex configuration above reads the secret from the environment. Use HTTPS for a remote library or the launcher’s loopback origin for a local library. The client receives private reading data from this account. Issue a separate key per client so you can revoke its access independently.
 
 Try “Find the passages about tides in my library” or “Show me my notes for this book.” Use `list_books` to find book IDs, `get_book` for metadata and progress, `get_contents` for chapters, `search_library` for matching passages, `list_notes` for personal annotations, and `reading_stats` for the latest 31 recorded days and seconds read. Page and section indexes are zero-based.
 

@@ -101,6 +101,7 @@ try {
   await page.getByRole('button',{name:'Add a note'}).click();
   await page.getByRole('textbox').fill('Return to this passage.');
   await page.getByRole('button',{name:'Save',exact:true}).click();
+  await page.locator('#dialog').waitFor({state:'hidden'});
   await page.locator('mark.has-note').first().waitFor();
   // Deliver the real sync response while the hover card is waiting to dismiss.
   await page.evaluate(path=>{
@@ -124,11 +125,14 @@ try {
   },book.id);
   const mark=page.locator('mark.has-note[tabindex="0"]').first();
   const card=page.locator('#note-preview');
+  await mark.scrollIntoViewIfNeeded();
   const line=await mark.evaluate(node=>{
-    node.scrollIntoView({block:'nearest'});
-    const first=node.getClientRects()[0];
-    return {x:first.left+first.width/2,y:first.top+first.height/2};
+    for(const rect of node.getClientRects()){
+      const x=rect.left+rect.width/2,y=rect.top+rect.height/2;
+      if(node.contains(document.elementFromPoint(x,y)))return {x,y};
+    }
   });
+  assert(line,'A marked line is visible and can receive the pointer');
   await page.mouse.move(line.x,line.y);
   await card.getByText('Return to this passage.').waitFor();
   await card.hover();
@@ -146,6 +150,13 @@ try {
   await page.keyboard.press('Enter');
   await card.getByRole('button',{name:'Edit note'}).click();
   await page.getByRole('textbox').fill('Look again on the next walk.');
+  const readableSave=await page.locator('.mark-editor button[type=submit]').evaluate(button=>{
+    const probe=document.createElement('span');
+    probe.style.color='var(--on-accent)';button.append(probe);
+    const actual=getComputedStyle(button).color,expected=getComputedStyle(probe).color;
+    probe.remove();return actual===expected;
+  });
+  assert(readableSave,'The annotation submit label uses the reader theme’s on-accent color.');
   await page.getByRole('button',{name:'Save',exact:true}).click();
   await page.locator('#dialog').waitFor({state:'hidden'});
   assert(await mark.evaluate(node=>node===document.activeElement),'Editing returns to the newly painted passage.');

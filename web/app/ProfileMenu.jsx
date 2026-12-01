@@ -1,4 +1,3 @@
-import ProfileMcpKeys from './ProfileMcpKeys.jsx';
 import React, { useRef, useState } from 'react';
 import { Button } from '@cloudflare/kumo/components/button';
 import { Dialog } from '@cloudflare/kumo/components/dialog';
@@ -114,7 +113,6 @@ function ProfileFields({ user, status, t, offline, api, refreshUser }) {
         <Button type="submit" variant="secondary" disabled={locked}>{t('更新密码','Update password')}</Button>
       </form>
     </details>}
-    <ProfileMcpKeys api={api} offline={offline} t={t}/>
   </>;
 }
 

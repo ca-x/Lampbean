@@ -160,7 +160,10 @@ export function Settings() {
     const panel=connectionPanel();
     if (panel) {panel.focus();panel.reveal({vertical:"start",animated:false});s.connectionRequested.set(false);}
   });
-  return <Pane><Heading>{tr("settings")}</Heading>
+  return <Pane><View class="flex-row items-center justify-between gap-3">
+      <Heading>{tr("settings")}</Heading>
+      <Action id="settings-mcp" label={tr("mcp")} disabled={s.offline()} onPress={()=>void s.openPage("/settings#mcp",tr("mcp"))}/>
+    </View>
     <Scroll horizontal scrollbar={false} contentClass="flex-row items-center gap-1" style={{height:46}}>
       <View class="flex-row items-center gap-1" role="tablist" accessibilityLabel={tr("settings")}>
         <Each of={tabs()}>{k=><Button role="tab" selected={current()===k()} testID={"settings-"+k()}

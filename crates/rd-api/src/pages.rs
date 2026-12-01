@@ -195,6 +195,7 @@ fn valid_bridge_path(path: &str) -> bool {
         Some("/settings") => matches!(
             path,
             "/settings#account"
+                | "/settings#mcp"
                 | "/settings#note-cards"
                 | "/settings#plugins"
                 | "/settings#download-history"
@@ -267,6 +268,7 @@ mod tests {
             "/notes?card=%E6%B5%B7%26%E5%B1%B1&lang=zh-CN",
             "/settings#note-cards",
             "/settings#account",
+            "/settings#mcp",
             "/settings#plugins",
             "/settings#download-history",
             "/reader?id=book&lang=en",
@@ -288,6 +290,7 @@ mod tests {
             "/settings?next=x#note-cards",
             "/settings#note-cards-extra",
             "/settings#plugins?next=x",
+            "/settings#mcp?next=x",
             "//example.org/settings#note-cards",
         ] {
             assert!(!valid_bridge_path(path), "{path}");

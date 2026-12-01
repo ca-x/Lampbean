@@ -3,6 +3,7 @@ import { addTranslations, t } from "nsh/i18n";
 
 const words = {
   plugins: ["Plugins", "插件"],
+  mcp: ["MCP", "MCP"],
   remoteShelves: ["Remote bookshelves", "远程书架"],
   emptyRemoteShelves: ["No cloud books yet", "暂无云端书籍"],
   manageSources: ["Manage sources", "管理来源"],

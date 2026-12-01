@@ -208,6 +208,29 @@
     padding-bottom: env(safe-area-inset-bottom);
   }
 }
+/* Floating controls have a lit rim; keep the larger settings surface denser for text. */
+@media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) and (forced-colors: none) {
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    :root:not([data-eink],[data-contrast=more]) :is(.bottom,#selection,#dialog) {
+      --glass-rim: inset 0 1px 0 rgb(255 255 255 / .24);
+      box-shadow: var(--glass-rim), 0 2px 5px rgb(20 24 22 / .12), 0 8px 24px rgb(20 24 22 / .13);
+    }
+    :root:not([data-eink],[data-contrast=more]) #dialog {
+      background: color-mix(in srgb,var(--surface) 93%,transparent);
+    }
+    :root:not([data-eink],[data-contrast=more]) #dismiss svg {
+      box-sizing: content-box; width: 16px; height: 16px; padding: 6px; border-radius: 50%;
+      stroke-width: 2; background: color-mix(in srgb,var(--ink) 8%,var(--surface));
+      box-shadow: var(--glass-rim), 0 1px 2px rgb(20 24 22 / .12);
+    }
+    @media (min-width: 360px) and (max-width: 649px) {
+      :root:not([data-eink],[data-contrast=more]) #dialog {
+        inset: auto max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));
+        width: auto; border-radius: 20px; padding-bottom: 0;
+      }
+    }
+  }
+}
 @media (max-width: 359px) {
   #progress { width: 44px; }
   .book-id span { display: none; }

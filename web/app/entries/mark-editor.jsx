@@ -19,7 +19,7 @@ function MarkEditor({note,lang,t,penOnly,stored,save,remove,redraw}) {
     {!penOnly && <Textarea label={t('note')} rows={4} maxLength={16000} autoFocus value={text} onChange={e=>setText(e.target.value)}/>}
     {note.type!=='bookmark' && <MarkOptions lang={lang} style={style} color={color} onStyle={setStyle} onColor={setColor} legacy={note.style==='highlight' || !note.style}/>}
     {redraw && <Button type="button" variant="secondary" disabled={busy} onClick={()=>redraw({color,style,note:text})}>{t('redraw-shape')}</Button>}
-    <div className="actions"><Button type="submit" className="primary" disabled={busy}>{t(penOnly&&!stored?'apply-pen':'save')}</Button>
+    <div className="actions"><button type="submit" className="primary" disabled={busy}>{t(penOnly&&!stored?'apply-pen':'save')}</button>
       {remove && <Button variant="ghost" type="button" disabled={busy} onClick={()=>submit(remove)}>{t('delete')}</Button>}
     </div>
   </form>;

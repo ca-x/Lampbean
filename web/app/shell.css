@@ -118,7 +118,19 @@ html:lang(en) .access-form h1 { letter-spacing: -.03em; }
   .library-nav > a:is([aria-current=page], [data-parent-current]) { background: transparent; color: var(--brand); font-weight: 650; }
   .library-nav > a:is([aria-current=page], [data-parent-current])::before { content: ''; position: absolute; inset: -4px auto auto; width: 24px; height: 3px; border-radius: 0 0 3px 3px; background: var(--brand); }
   @supports (backdrop-filter: blur(12px)) {
-    @media (prefers-reduced-transparency: no-preference) { .library-nav { background: color-mix(in srgb,var(--panel) 93%,transparent); backdrop-filter: blur(12px); } }
+    @media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) and (forced-colors: none) {
+      :root:not([data-eink]) .library-nav {
+        background: color-mix(in srgb,var(--panel) 88%,transparent);
+        backdrop-filter: saturate(115%) blur(14px);
+        box-shadow: inset 0 1px 0 rgb(255 255 255 / .22), 0 -2px 12px rgb(20 24 22 / .06);
+      }
+      :root:not([data-eink]) .library-nav > a:is([aria-current=page],[data-parent-current])::before {
+        inset: 1px auto auto; width: 46px; height: 27px; border-radius: 14px;
+        background: color-mix(in srgb,var(--brand) 12%,var(--panel));
+        box-shadow: inset 0 1px 0 rgb(255 255 255 / .22);
+      }
+      :root:not([data-eink]) .library-nav img { position: relative; }
+    }
   }
   .library-nav img { width: 23px; height: 23px; }
   .library-nav .admin-link, .connection-link { display: none; }
@@ -177,14 +189,3 @@ html:lang(en) .access-form h1 { letter-spacing: -.03em; }
   .profile-trigger-name { display: none; }
   .library-content { padding-top: 16px; }
 }
-
-.profile-mcp, .profile-token, .profile-revoke { display:grid; gap:12px; }
-.profile-mcp .profile-key-field { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:8px; }
-.profile-key-field > * { min-width:0; }
-.profile-mcp p { margin:0; }
-.profile-mcp ul { list-style:none; padding:0; margin:0; }
-.profile-mcp li { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; border-top:1px solid var(--line); padding-block:6px; }
-.profile-mcp li strong { overflow-wrap:anywhere; }
-.profile-revoke { width:100%; }
-.profile-token { padding:12px; background:var(--rail); border:1px solid var(--line); border-radius:8px; }
-.profile-token input { font-family:ui-monospace,monospace; }

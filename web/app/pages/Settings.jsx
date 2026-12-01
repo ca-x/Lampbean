@@ -9,6 +9,7 @@ import SettingsConnection from "./SettingsConnection.jsx";
 import SettingsFonts from "./SettingsFonts.jsx";
 import SettingsLibrary from "./SettingsLibrary.jsx";
 import SettingsAbout from "./SettingsAbout.jsx";
+import SettingsMcp from "./SettingsMcp.jsx";
 import SettingsPlugins from "./SettingsPlugins.jsx";
 import SettingsTimeZone from "./SettingsTimeZone.jsx";
 import { watchLibrary } from "../libraryEvents.js";
@@ -124,17 +125,24 @@ function General({ api, user, lang, t, navigate, refreshUser, status, appearance
 const tabs = [
   ["general", "通用", "General"], ["fonts", "字体管理", "Fonts"], ["library", "书库整理", "Library"],
   ["plugins", "插件", "Plugins"], ["connection", "连接与设备", "Connections"],
-  ["ocr", "文字识别", "OCR"], ["about", "关于", "About"],
+  ["mcp", "MCP", "MCP"], ["ocr", "文字识别", "OCR"], ["about", "关于", "About"],
 ];
 
 function SettingsPage(props) {
   const { t, navigate, offline, status } = props;
   const location = useLocation(), connection = useRef(null), fonts = useRef(null), plugins = useRef(null);
-  const downloadHistory = useRef(null), cardHeading = useRef(null);
+  const downloadHistory = useRef(null), cardHeading = useRef(null), tabList = useRef(null);
   const hash = location.hash.slice(1), active = hash === "download-history" ? "plugins" : tabs.some(([key]) => key === hash) ? hash : "general";
   const query = new URLSearchParams(location.search);
   const book = query.get("book");
   const disconnected = offline && status.mode === "server";
+  useEffect(() => {
+    const list = tabList.current, tab = list?.querySelector('[aria-selected="true"]');
+    if (!tab || list.scrollWidth <= list.clientWidth) return;
+    const bounds = list.getBoundingClientRect(), item = tab.getBoundingClientRect();
+    if (item.left < bounds.left) list.scrollLeft += item.left - bounds.left;
+    else if (item.right > bounds.right) list.scrollLeft += item.right - bounds.right;
+  }, [active, props.lang]);
   useEffect(() => {
     if (location.state?.settingsTab) return;
     const targets = {connection, fonts, plugins, "download-history":downloadHistory, "note-cards":cardHeading};
@@ -155,7 +163,7 @@ function SettingsPage(props) {
   return <section className="lb-page st-page" aria-labelledby="settings-title">
     <header className="lb-header"><h1 id="settings-title">{t("设置", "Settings")}</h1></header>
     <Tabs.Root value={active} onValueChange={chooseTab} className="st-tabs-root">
-      <Tabs.List className="st-tabs" aria-label={t("设置分类", "Settings sections")}>
+      <Tabs.List ref={tabList} className="st-tabs" aria-label={t("设置分类", "Settings sections")}>
         {tabs.map(([id, zh, en]) => <Tabs.Tab key={id} value={id}>{t(zh, en)}</Tabs.Tab>)}
       </Tabs.List>
       <Tabs.Panel value="general" className="st-panel"><General {...props} cardHeading={cardHeading}/></Tabs.Panel>
@@ -167,6 +175,7 @@ function SettingsPage(props) {
       <Tabs.Panel value="connection" className="st-panel">
         <SettingsConnection {...props} headingRef={connection}/>
       </Tabs.Panel>
+      <Tabs.Panel value="mcp" className="st-panel">{active === "mcp" && <SettingsMcp {...props}/>}</Tabs.Panel>
       <Tabs.Panel value="ocr" className="st-panel">{disconnected ?
         <p className="st-hint">{t("联网后可识别文字和管理任务。", "Connect to recognize text and manage tasks.")}</p> : <Recognition {...props}/>}
       </Tabs.Panel>

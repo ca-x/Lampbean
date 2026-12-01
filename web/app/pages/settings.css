@@ -170,3 +170,13 @@
 @media (pointer: coarse) {
   .st-zone-popup [role=option] { min-height: 44px; }
 }
+
+.st-mcp { max-width: 44rem; }
+.st-mcp .st-row > :first-child { min-width: 0; flex: 1; }
+.st-mcp .st-row:has(input) { align-items: end; }
+.st-mcp button { min-height: 44px; }
+.st-mcp-entry, .st-mcp-secret { overflow-wrap: anywhere; }
+.st-mcp-secret, .st-mcp-confirm { display: grid; gap: 12px; padding-block: 14px; }
+.st-mcp-confirm { padding-top: 0; }
+.st-mcp-secret input { font-family: ui-monospace, monospace; }
+.st-mcp > [role=status]:empty { display: none; }

@@ -95,9 +95,11 @@ test("cloud books choose a folder and remain readable after the source is remove
   await app.waitUntil(()=>app.openedUrls().length===3);
 
   await app.press("id:nav-settings");
+  await app.press("id:settings-mcp");
+  await app.waitUntil(()=>app.openedUrls().length===4);
   await app.press("id:settings-manage");
   await app.press("id:remote-shelves-settings");
-  await app.waitUntil(()=>app.openedUrls().length===4);
+  await app.waitUntil(()=>app.openedUrls().length===5);
   sourceEnabled=false;
   await app.press("id:settings-connection");
   await app.press("label:Refresh library");
@@ -105,8 +107,8 @@ test("cloud books choose a folder and remain readable after the source is remove
   await app.press("id:nav-shelf");
   await app.waitFor("id:cloud-status-moon");
   await app.press("id:book-moon");
-  await app.waitUntil(()=>app.openedUrls().length===5);
-  expect(paths).toEqual(["/reader?id=moon&lang=en","/reader?id=moon&lang=en","/settings#download-history","/settings#plugins","/reader?id=moon&lang=en"]);
+  await app.waitUntil(()=>app.openedUrls().length===6);
+  expect(paths).toEqual(["/reader?id=moon&lang=en","/reader?id=moon&lang=en","/settings#download-history","/settings#mcp","/settings#plugins","/reader?id=moon&lang=en"]);
   expect(attempts).toBe(3);
   expect(requestIds[0]).toMatch(/^[\da-f-]{36}$/);
   expect(requestIds[1]).toBe(requestIds[0]);
@@ -127,6 +129,7 @@ test("remote-only metadata is not saved with the native offline bookshelf",async
   expect(offline.shows("id:book-remote:cloud")).toBe(false);
   expect(offline.shows("id:cloud-status-moon")).toBe(true);
   await offline.press("id:nav-settings");
+  expect(offline.accessibility("id:settings-mcp")?.disabled).toBe(true);
   await offline.press("id:settings-manage");
   await offline.waitFor("id:remote-shelves-settings");
   expect(offline.accessibility("id:remote-shelves-settings")?.disabled).toBe(true);
@@ -181,4 +184,25 @@ test("a pending native download cannot appear or open after an account switch",a
   expect(app.shows("id:book-moon")).toBe(false);
   expect(app.requests().some(req=>req.url.endsWith("/bridge"))).toBe(false);
   expect(JSON.stringify(app.storage()).includes("Moon atlas")).toBe(false);
+});
+
+test("MCP settings opens in an authenticated WebView and returns to Settings",async()=>{
+  let destination="";
+  const app=await open("./App.tsx",{...options,modules:{nsh:{"WebView.available":true}},network:{...fixtures,
+    [api+"/docs"]:{body:[book]},[api+"/remote/books"]:{body:[]},
+    ["POST "+api+"/bridge"]:req=>{
+      expect(req.headers.authorization).toBe("Bearer Lin-token");
+      destination=JSON.parse(req.body!).path;
+      return {body:{url:"/bridge/mcp-session"}};
+    }
+  }});
+  await signIn(app,"Lin");
+  await app.waitFor("id:nav-settings");
+  await app.press("id:nav-settings");
+  await app.press("id:settings-mcp");
+  await app.waitFor("label:Back to shelf");
+  expect(destination).toBe("/settings#mcp");
+  expect(app.openedUrls().length).toBe(0);
+  await app.press("label:Back to shelf");
+  await app.waitFor("id:settings-mcp");
 });
