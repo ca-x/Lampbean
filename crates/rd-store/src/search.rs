@@ -233,3 +233,35 @@ impl Store {
         Ok(hits)
     }
 }
+
+impl Store {
+    /// Retrieve only the current owner's indexed book text for the opt-in reading assistant.
+    pub async fn assistant_excerpts(
+        &self,
+        owner: &str,
+        doc: &str,
+        query: &str,
+    ) -> Result<Vec<(u32, String)>> {
+        let mut terms: Vec<_> = words(query)
+            .filter(|word| word.len() <= 96)
+            .take(24)
+            .collect();
+        terms.sort_unstable();
+        terms.dedup();
+        let rules = terms
+            .into_iter()
+            .map(expression)
+            .collect::<Result<Vec<_>>>()?;
+        let expression = rules.into_iter().flatten().collect::<Vec<_>>().join(" OR ");
+        if expression.is_empty() {
+            return Ok(vec![]);
+        }
+        Ok(sqlx::query_as(
+            "SELECT CAST(e.entry_id AS INTEGER), snippet(store_fts,0,'','','…',85)
+             FROM store_fts JOIN search_entries e ON e.rowid=store_fts.rowid
+             JOIN documents d ON d.id=e.doc_id AND d.user_id=e.user_id
+             WHERE store_fts MATCH ? AND e.user_id=? AND e.doc_id=? AND e.source='part' AND d.deleted_at IS NULL
+             ORDER BY bm25(store_fts),e.rowid LIMIT 12")
+            .bind(expression).bind(owner).bind(doc).fetch_all(self.pool()).await?)
+    }
+}

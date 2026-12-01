@@ -182,6 +182,13 @@ fn client(policy: Destinations) -> Result<reqwest::Client, Error> {
         .map_err(|_| Error::Transport)
 }
 
+/// Builds a credentialed client bound to the same destination rules as remote shelves.
+pub fn credentialed_http_client(url: &Url, allow_private: bool) -> Result<reqwest::Client, Error> {
+    let policy = policy_for_url(url, allow_private, true)?;
+    policy.check(url)?;
+    client(policy)
+}
+
 impl Transport {
     pub(crate) fn new(
         allow_private: bool,

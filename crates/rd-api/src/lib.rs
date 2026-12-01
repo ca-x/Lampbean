@@ -1,6 +1,9 @@
 //! Shared HTTP service for the standalone clients and multi-user server.
+mod ai_provider;
+mod assistant;
 mod catalog;
 mod coding;
+mod dictionary;
 mod documents;
 mod entity;
 mod files;
@@ -172,9 +175,11 @@ pub async fn application(store: Store, cache_bytes: u64) -> Result<Router> {
         .merge(fonts::router())
         .layer(axum::middleware::from_fn(http_cache::documents))
         .merge(transfer::router())
+        .merge(dictionary::router())
         .merge(uploads::router())
         .merge(lan::router())
         .merge(remote::router(store.root()))
+        .merge(assistant::router(store.root()))
         .merge(jobs::router())
         .route("/admin/metrics", get(metrics::admin))
         .route("/events", get(events))

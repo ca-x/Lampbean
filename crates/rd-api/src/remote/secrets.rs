@@ -12,10 +12,10 @@ use std::{
 };
 use tempfile::NamedTempFile;
 
-pub(super) struct Key(aead::LessSafeKey);
+pub(crate) struct Key(aead::LessSafeKey);
 
 impl Key {
-    pub(super) fn load(root: &Path) -> io::Result<Self> {
+    pub(crate) fn load(root: &Path) -> io::Result<Self> {
         let path = root.join("remote-storage.key");
         let bytes = match fs::read(&path) {
             Ok(bytes) => bytes,
@@ -46,7 +46,7 @@ impl Key {
             .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "invalid remote-storage.key"))
     }
 
-    pub(super) fn seal(&self, context: &[u8], value: &impl Serialize) -> Result<Vec<u8>, ApiError> {
+    pub(crate) fn seal(&self, context: &[u8], value: &impl Serialize) -> Result<Vec<u8>, ApiError> {
         let mut nonce = [0; aead::NONCE_LEN];
         SystemRandom::new()
             .fill(&mut nonce)
@@ -64,7 +64,7 @@ impl Key {
         Ok(blob)
     }
 
-    pub(super) fn unseal<T: DeserializeOwned>(
+    pub(crate) fn unseal<T: DeserializeOwned>(
         &self,
         context: &[u8],
         bytes: &[u8],

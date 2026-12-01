@@ -2,7 +2,7 @@ import { rememberSession, shelfSession, signOut } from '../assets/offline.js';
 import { apiCache } from '../assets/api-cache.js';
 
 // The server uses an HttpOnly session cookie. The browser never persists a bearer token.
-export async function api(path, options = {}) {
+export async function api(path, {raw, ...options} = {}) {
   const headers = new Headers(options.headers);
   let body = options.body;
   if (body && (Object.getPrototypeOf(body) === Object.prototype || Array.isArray(body))) {
@@ -22,6 +22,7 @@ export async function api(path, options = {}) {
     }
     throw error;
   }
+  if (raw) return response;
   if (response.status === 204 || response.headers.get('content-length') === '0') return undefined;
   return response.json();
 }

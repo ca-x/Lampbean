@@ -40,3 +40,8 @@ CREATE TABLE IF NOT EXISTS reader_account_uploads (
  UNIQUE(owner,name,size,sha256)
 );
 CREATE INDEX IF NOT EXISTS account_upload_expiry ON reader_account_uploads(expires);
+CREATE TABLE IF NOT EXISTS reader_assistant (
+ user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+ enabled INTEGER NOT NULL DEFAULT 0, revision INTEGER NOT NULL DEFAULT 0,
+ text_config BLOB, speech_config BLOB
+);

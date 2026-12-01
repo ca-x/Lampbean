@@ -180,3 +180,61 @@
 .st-mcp-confirm { padding-top: 0; }
 .st-mcp-secret input { font-family: ui-monospace, monospace; }
 .st-mcp > [role=status]:empty { display: none; }
+
+.st-dictionaries { list-style: none; margin: 0; }
+.st-dictionary-empty { display: flex; align-items: center; gap: 12px; padding: 16px; color: var(--muted); }
+.st-box.st-dictionary-empty > p { margin: 0; border: 0; }
+.st-dictionary-plugin .st-hint, .st-dictionary-import .st-hint { margin: 4px 0 0; }
+.st-dictionary-import { padding-block: 16px; }
+.st-dictionary-import button { flex-shrink: 0; }
+.st-dictionary-progress:empty { position: absolute; }
+.st-dictionaries .st-row-actions { flex-shrink: 0; }
+@media (max-width: 560px) {
+  .st-dictionary-import { flex-wrap: wrap; }
+  .st-dictionary-import .st-item-text { flex-basis: 100%; }
+}
+
+.st-assistant-section { max-width: 46rem; }
+.st-assistant-state {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  padding: 4px 10px;
+  font-size: 13px;
+}
+.st-assistant-state[data-tested=true] {
+  color: var(--brand);
+  border-color: currentColor;
+}
+.st-box.st-assistant-form {
+  display: grid;
+  gap: 17px;
+  padding-block: var(--st-inset);
+}
+.st-assistant-form > :not(:first-child) { border-top: 0; }
+.st-assistant-fields {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  align-items: end;
+  gap: 14px;
+}
+.st-assistant-fields > :first-child { grid-column: 1 / -1; }
+.st-assistant-help { color: var(--muted); }
+.st-assistant-help summary {
+  width: fit-content;
+  cursor: pointer;
+  padding-block: 8px;
+  color: var(--ink);
+}
+.st-assistant-help > :not(summary) { margin-block-start: 8px; }
+.st-assistant-help ol { padding-inline-start: 1.25rem; }
+.st-assistant-help li + li { margin-block-start: 10px; }
+.st-assistant-help a { color: var(--brand); text-decoration: underline; }
+.st-assistant-edge { display:flex; flex-wrap:wrap; align-items:end; gap:10px; }
+.st-assistant-edge > :first-child { flex:1 1 13rem; min-width:min(100%,13rem); }
+.st-assistant-voice { display:grid; gap:10px; }
+.st-assistant-submit { display: flex; gap: 8px; flex-wrap: wrap; }
+.st-assistant-form audio { display: block; width: min(100%,24rem); }
+@media (max-width: 480px) {
+  .st-assistant-fields { grid-template-columns: 1fr; }
+}

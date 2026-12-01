@@ -113,6 +113,7 @@ jobs:
           node web/tests/browser.mjs target/debug
           node web/tests/reader-interactions.mjs target/debug/rd-local
           node web/tests/reader-discovery.mjs target/debug/rd-local
+          node web/tests/reader-assistant.mjs target/debug/rd-local
           node web/tests/reflow-drawing.mjs
           node web/tests/reflow-mark-editor.mjs target/debug/rd-local
           node web/tests/transfer-resume.mjs target/debug/rd-server

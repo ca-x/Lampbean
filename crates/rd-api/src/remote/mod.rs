@@ -1,6 +1,6 @@
 mod catalog;
 mod onedrive;
-mod secrets;
+pub(crate) mod secrets;
 
 use crate::{Services, documents, files::Upload, now};
 use axum::{

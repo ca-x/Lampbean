@@ -739,6 +739,34 @@ export interface Schemas {
     name: string;
     minutes: number;
   };
+  AssistantTextSettings: {
+    protocol: "open_ai_responses" | "open_ai_chat" | "claude" | "gemini";
+    endpoint: string;
+    model: string;
+    has_key: boolean;
+  };
+  AssistantSpeechSettings: {
+    protocol: "open_ai" | "cloudflare_edge";
+    endpoint: string;
+    model: string;
+    has_key: boolean;
+    voice: string;
+  };
+  ReadingAssistantSettings: {
+    enabled: boolean;
+    revision: number;
+    text: Schemas["AssistantTextSettings"] | null;
+    speech: Schemas["AssistantSpeechSettings"] | null;
+  };
+  AssistantVoice: {
+    id: string;
+    name: string;
+    locale: string;
+  };
+  AssistantExcerpt: {
+    part: number;
+    quote: string;
+  };
 }
 
 export interface Operations {
@@ -2814,6 +2842,233 @@ export interface Operations {
       "409": Schemas["ApiError"] | string;
     };
   };
+  getReadingAssistant: {
+    header?: {
+      "X-Lampbean-Owner"?: string;
+    };
+    responses: {
+      "200": Schemas["ReadingAssistantSettings"];
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "500": Schemas["ApiError"] | string;
+    };
+  };
+  toggleReadingAssistant: {
+    header?: {
+      "X-Lampbean-Owner"?: string;
+    };
+    body: {
+      revision: number;
+      enabled: boolean;
+    };
+    responses: {
+      "200": Schemas["ReadingAssistantSettings"];
+      "400": Schemas["ApiError"] | string;
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "409": Schemas["ApiError"] | string;
+      "413": Schemas["ApiError"] | string;
+      "415": Schemas["ApiError"] | string;
+      "422": Schemas["ApiError"] | string;
+      "500": Schemas["ApiError"] | string;
+    };
+  };
+  testAssistantText: {
+    header?: {
+      "X-Lampbean-Owner"?: string;
+    };
+    body: {
+      protocol: "open_ai_responses" | "open_ai_chat" | "claude" | "gemini";
+      revision: number;
+      endpoint?: string;
+      key?: string;
+      model: string;
+    };
+    responses: {
+      "200": Schemas["ReadingAssistantSettings"];
+      "400": Schemas["ApiError"] | string;
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "409": Schemas["ApiError"] | string;
+      "413": Schemas["ApiError"] | string;
+      "415": Schemas["ApiError"] | string;
+      "422": Schemas["ApiError"] | string;
+      "500": Schemas["ApiError"] | string;
+    };
+  };
+  removeAssistantText: {
+    header?: {
+      "X-Lampbean-Owner"?: string;
+    };
+    body: {
+      revision: number;
+    };
+    responses: {
+      "200": Schemas["ReadingAssistantSettings"];
+      "400": Schemas["ApiError"] | string;
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "409": Schemas["ApiError"] | string;
+      "413": Schemas["ApiError"] | string;
+      "415": Schemas["ApiError"] | string;
+      "422": Schemas["ApiError"] | string;
+      "500": Schemas["ApiError"] | string;
+    };
+  };
+  testAssistantSpeech: {
+    header?: {
+      "X-Lampbean-Owner"?: string;
+    };
+    body: {
+      protocol: "open_ai" | "cloudflare_edge";
+      voice: string;
+      locale?: "en" | "zh-CN";
+      revision: number;
+      endpoint?: string;
+      key?: string;
+      model?: string;
+    };
+    responses: {
+      "200": (Schemas["ReadingAssistantSettings"]) & ({
+        preview: string;
+      });
+      "400": Schemas["ApiError"] | string;
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "409": Schemas["ApiError"] | string;
+      "413": Schemas["ApiError"] | string;
+      "415": Schemas["ApiError"] | string;
+      "422": Schemas["ApiError"] | string;
+      "500": Schemas["ApiError"] | string;
+    };
+  };
+  removeAssistantSpeech: {
+    header?: {
+      "X-Lampbean-Owner"?: string;
+    };
+    body: {
+      revision: number;
+    };
+    responses: {
+      "200": Schemas["ReadingAssistantSettings"];
+      "400": Schemas["ApiError"] | string;
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "409": Schemas["ApiError"] | string;
+      "413": Schemas["ApiError"] | string;
+      "415": Schemas["ApiError"] | string;
+      "422": Schemas["ApiError"] | string;
+      "500": Schemas["ApiError"] | string;
+    };
+  };
+  listAssistantEdgeVoices: {
+    header?: {
+      "X-Lampbean-Owner"?: string;
+    };
+    body: {
+      revision: number;
+      endpoint: string;
+      key?: string;
+    };
+    responses: {
+      "200": Array<Schemas["AssistantVoice"]>;
+      "400": Schemas["ApiError"] | string;
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "409": Schemas["ApiError"] | string;
+      "413": Schemas["ApiError"] | string;
+      "415": Schemas["ApiError"] | string;
+      "422": Schemas["ApiError"] | string;
+      "500": Schemas["ApiError"] | string;
+    };
+  };
+  askReadingAssistant: {
+    path: {
+      id: string;
+    };
+    header?: {
+      "X-Lampbean-Owner"?: string;
+    };
+    body: {
+      revision: number;
+      question: string;
+      locale?: "en" | "zh-CN";
+      scope: "chapter";
+      start: number;
+      end: number;
+    } | {
+      revision: number;
+      question: string;
+      locale?: "en" | "zh-CN";
+      scope: "book";
+    } | {
+      revision: number;
+      question: string;
+      locale?: "en" | "zh-CN";
+      scope: "keywords";
+    };
+    responses: {
+      "200": {
+        answer: string;
+        sources: Array<Schemas["AssistantExcerpt"]>;
+      } | {
+        keywords: Array<string>;
+        sources: Array<Schemas["AssistantExcerpt"]>;
+      };
+      "400": Schemas["ApiError"] | string;
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "404": Schemas["ApiError"] | string;
+      "409": Schemas["ApiError"] | string;
+      "413": Schemas["ApiError"] | string;
+      "415": Schemas["ApiError"] | string;
+      "422": Schemas["ApiError"] | string;
+      "500": Schemas["ApiError"] | string;
+    };
+  };
+  narrateBookPart: {
+    path: {
+      id: string;
+    };
+    header?: {
+      "X-Lampbean-Owner"?: string;
+    };
+    body: {
+      revision: number;
+      part: number;
+      offset?: number;
+    };
+    responses: {
+      "200": Uint8Array;
+      "400": Schemas["ApiError"] | string;
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "404": Schemas["ApiError"] | string;
+      "409": Schemas["ApiError"] | string;
+      "413": Schemas["ApiError"] | string;
+      "415": Schemas["ApiError"] | string;
+      "422": Schemas["ApiError"] | string;
+      "500": Schemas["ApiError"] | string;
+    };
+  };
+  convertReaderDictionary: {
+    header?: {
+      "X-Lampbean-Owner"?: string;
+    };
+    body: {
+      files: Array<Uint8Array>;
+    };
+    responses: {
+      "200": string;
+      "400": Schemas["ApiError"] | string;
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "408": void;
+      "413": Schemas["ApiError"] | string;
+      "500": Schemas["ApiError"] | string;
+      "503": Schemas["ApiError"] | string;
+    };
+  };
 }
 
 export interface Paths {
@@ -3223,6 +3478,30 @@ export interface Paths {
   "/api/v1/reading-plan": {
     put: Operations["saveReadingPlan"];
   };
+  "/api/v1/plugins/assistant": {
+    get: Operations["getReadingAssistant"];
+    put: Operations["toggleReadingAssistant"];
+  };
+  "/api/v1/plugins/assistant/text": {
+    post: Operations["testAssistantText"];
+    delete: Operations["removeAssistantText"];
+  };
+  "/api/v1/plugins/assistant/speech": {
+    post: Operations["testAssistantSpeech"];
+    delete: Operations["removeAssistantSpeech"];
+  };
+  "/api/v1/plugins/assistant/voices": {
+    post: Operations["listAssistantEdgeVoices"];
+  };
+  "/api/v1/docs/{id}/assistant/ask": {
+    post: Operations["askReadingAssistant"];
+  };
+  "/api/v1/docs/{id}/assistant/speak": {
+    post: Operations["narrateBookPart"];
+  };
+  "/api/v1/dictionary/convert": {
+    post: Operations["convertReaderDictionary"];
+  };
 }
 
 export type EndpointPath = keyof Paths;
@@ -3549,4 +3828,24 @@ export const endpoints = {
   toggleReadingPlanPlugin: { method: "PUT", path: "/api/v1/plugins/reading-plan", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
   /** Create or update the enabled daily reading plan */
   saveReadingPlan: { method: "PUT", path: "/api/v1/reading-plan", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
+  /** Read current owner’s plugin and tested configurations */
+  getReadingAssistant: { method: "GET", path: "/api/v1/plugins/assistant", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
+  /** Enable or disable the reading assistant */
+  toggleReadingAssistant: { method: "PUT", path: "/api/v1/plugins/assistant", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
+  /** Test the text provider and save on success */
+  testAssistantText: { method: "POST", path: "/api/v1/plugins/assistant/text", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
+  /** Remove the text provider */
+  removeAssistantText: { method: "DELETE", path: "/api/v1/plugins/assistant/text", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
+  /** Test the speech provider, save and return a preview on success */
+  testAssistantSpeech: { method: "POST", path: "/api/v1/plugins/assistant/speech", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
+  /** Remove the speech provider */
+  removeAssistantSpeech: { method: "DELETE", path: "/api/v1/plugins/assistant/speech", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
+  /** Fetch selectable voices from a Cloudflare Edge TTS Worker */
+  listAssistantEdgeVoices: { method: "POST", path: "/api/v1/plugins/assistant/voices", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
+  /** Ask about one owned book or find passages with generated keywords */
+  askReadingAssistant: { method: "POST", path: "/api/v1/docs/{id}/assistant/ask", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
+  /** Synthesize a bounded clip of owned book text */
+  narrateBookPart: { method: "POST", path: "/api/v1/docs/{id}/assistant/speak", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
+  /** Convert a text-only MDict or StarDict import for offline lookup */
+  convertReaderDictionary: { method: "POST", path: "/api/v1/dictionary/convert", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
 } as const;

@@ -6,8 +6,12 @@ import { Avatar } from "../ProfileMenu.jsx";
 import { Choice, Feedback, jsonRequest, useAction, useResources } from "./PageParts.jsx";
 import { NoteCardSettings } from "./NoteCardPictures.jsx";
 import SettingsConnection from "./SettingsConnection.jsx";
+import SettingsDictionary from "./SettingsDictionary.jsx";
+import { dictionaryState, watchDictionary } from "../../assets/reader-dictionary.js";
+import { shelfSession } from "../../assets/offline.js";
 import SettingsFonts from "./SettingsFonts.jsx";
 import SettingsLibrary from "./SettingsLibrary.jsx";
+import SettingsAssistant, { useAssistantSettings } from "./SettingsAssistant.jsx";
 import SettingsAbout from "./SettingsAbout.jsx";
 import SettingsMcp from "./SettingsMcp.jsx";
 import SettingsPlugins from "./SettingsPlugins.jsx";
@@ -157,8 +161,8 @@ function General({ api, user, lang, t, navigate, refreshUser, status, appearance
 }
 
 const tabs = [
-  ["general", "通用", "General"], ["fonts", "字体管理", "Fonts"], ["library", "书库整理", "Library"],
-  ["plugins", "插件", "Plugins"], ["connection", "连接与设备", "Connections"],
+  ["general", "通用", "General"], ["fonts", "字体管理", "Fonts"], ["dictionary", "词典", "Dictionaries"], ["library", "书库整理", "Library"],
+  ["plugins", "插件", "Plugins"], ["assistant", "阅读助手", "Reading assistant"], ["connection", "连接与设备", "Connections"],
   ["mcp", "MCP", "MCP"], ["ocr", "文字识别", "OCR"], ["about", "关于", "About"],
 ];
 
@@ -166,10 +170,46 @@ function SettingsPage(props) {
   const { t, navigate, offline, status } = props;
   const location = useLocation(), connection = useRef(null), fonts = useRef(null), plugins = useRef(null);
   const readingPlan = useRef(null), downloadHistory = useRef(null), cardHeading = useRef(null), tabList = useRef(null);
-  const hash = location.hash.slice(1), active = ["download-history", "reading-plan"].includes(hash) ? "plugins" : tabs.some(([key]) => key === hash) ? hash : "general";
+  const assistant = useAssistantSettings(props.api, offline, props.user.id);
+  const [dictionary, setDictionary] = useState(null), [dictionaryError, setDictionaryError] = useState(false);
+  const hash = location.hash.slice(1);
+  const dictionaryEnabled = dictionary?.enabled === true;
+  const assistantEnabled = assistant.value?.enabled === true;
+  const visibleTabs = tabs.filter(([key]) =>
+    (key !== "dictionary" || dictionaryEnabled) && (key !== "assistant" || assistantEnabled));
+  const active = ["download-history", "reading-plan"].includes(hash) || (hash === "dictionary" && !dictionaryEnabled)
+    || (hash === "assistant" && !assistantEnabled)
+    ? "plugins" : visibleTabs.some(([key]) => key === hash) ? hash : "general";
   const query = new URLSearchParams(location.search);
   const book = query.get("book");
   const disconnected = offline && status.mode === "server";
+  useEffect(() => {
+    let revision = 0;
+    async function refresh(sessionChanged) {
+      const pending = ++revision;
+      if (sessionChanged) setDictionary(null);
+      try {
+        const scope = await shelfSession();
+        if (scope.owner !== props.user.id) throw Error('Dictionary session changed');
+        const state = await dictionaryState(scope);
+        if (revision === pending) {setDictionary({...state, scope}); setDictionaryError(false);}
+      } catch {
+        if (revision === pending) {setDictionary(null); setDictionaryError(true);}
+      }
+    }
+    const stopWatching = watchDictionary(refresh);
+    const restored = event => {if (event.persisted) void refresh(true);};
+    window.addEventListener('pageshow', restored);
+    void refresh();
+    return () => {++revision; stopWatching(); window.removeEventListener('pageshow', restored);};
+  }, [props.user.id]);
+  useEffect(() => {
+    if (hash !== "dictionary" || dictionary?.enabled !== false) return;
+    if (document.activeElement === document.body) {
+      tabList.current?.querySelector('[aria-selected="true"]')?.focus({preventScroll:true});
+    }
+    navigate(location.pathname + location.search + "#plugins", {replace:true, preventScrollReset:true, state:{settingsTab:true}});
+  }, [hash, dictionary, location.pathname, location.search, navigate]);
   useEffect(() => {
     const list = tabList.current, tab = list?.querySelector('[aria-selected="true"]');
     if (!tab || list.scrollWidth <= list.clientWidth) return;
@@ -198,14 +238,18 @@ function SettingsPage(props) {
     <header className="lb-header"><h1 id="settings-title">{t("设置", "Settings")}</h1></header>
     <Tabs.Root value={active} onValueChange={chooseTab} className="st-tabs-root">
       <Tabs.List ref={tabList} className="st-tabs" aria-label={t("设置分类", "Settings sections")}>
-        {tabs.map(([id, zh, en]) => <Tabs.Tab key={id} value={id}>{t(zh, en)}</Tabs.Tab>)}
+        {visibleTabs.map(([id, zh, en]) => <Tabs.Tab key={id} value={id}>{t(zh, en)}</Tabs.Tab>)}
       </Tabs.List>
       <Tabs.Panel value="general" className="st-panel"><General {...props} cardHeading={cardHeading}/></Tabs.Panel>
       <Tabs.Panel value="fonts" className="st-panel"><SettingsFonts {...props} book={book} headingRef={fonts}/></Tabs.Panel>
+      {dictionaryEnabled && <Tabs.Panel value="dictionary" className="st-panel"><SettingsDictionary {...props} dictionary={dictionary}/></Tabs.Panel>}
       <Tabs.Panel value="library" className="st-panel"><SettingsLibrary {...props}/></Tabs.Panel>
       <Tabs.Panel value="plugins" className="st-panel">
-        <SettingsPlugins {...props} headingRef={plugins} historyHeadingRef={downloadHistory} planHeadingRef={readingPlan} showHistoryFirst={hash === "download-history"}/>
+        <SettingsPlugins {...props} assistant={assistant} dictionary={dictionary} dictionaryError={dictionaryError} headingRef={plugins} historyHeadingRef={downloadHistory} planHeadingRef={readingPlan} showHistoryFirst={hash === "download-history"}/>
       </Tabs.Panel>
+      {assistant.value?.enabled && <Tabs.Panel value="assistant" className="st-panel">
+        {active === "assistant" && <SettingsAssistant assistant={assistant} api={props.api} lang={props.lang} t={t}/>}
+      </Tabs.Panel>}
       <Tabs.Panel value="connection" className="st-panel">
         <SettingsConnection {...props} headingRef={connection}/>
       </Tabs.Panel>

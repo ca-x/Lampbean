@@ -3,9 +3,10 @@ import { Button, LinkButton } from "@cloudflare/kumo/components/button";
 import { Input } from "@cloudflare/kumo/components/input";
 import { Switch } from "@cloudflare/kumo/components/switch";
 import { Feedback, Modal, dateTime, jsonRequest, useAction, useResources } from "./PageParts.jsx";
+import { setDictionaryPlugin } from "../../assets/reader-dictionary.js";
 
 import SettingsReadingPlan from "./SettingsReadingPlan.jsx";
-import SettingsDictionary from "./SettingsDictionary.jsx";
+import { AssistantPlugin } from "./SettingsAssistant.jsx";
 
 const paths = ["/remote/plugins", "/remote/sources"];
 const historyPaths = ["/remote/history"];
@@ -334,14 +335,43 @@ function DownloadHistory({ api, lang, t, headingRef }) {
   </section>;
 }
 
-export default function SettingsPlugins({ api, lang, offline, user, t, headingRef, historyHeadingRef, planHeadingRef, showHistoryFirst }) {
+function DictionaryPlugin({dictionary, dictionaryError, lang, t}) {
+  const action = useAction();
+  const label = t("阅读器词典", "Reader dictionary");
+  const description = t("在此设备的阅读器中查词。关闭后，已添加的词典会保留。", "Look up words on this device. Your dictionaries stay installed when you turn this off.");
+  return <section className="st-group" aria-labelledby="dictionary-plugin-heading">
+    <h2 id="dictionary-plugin-heading">{t("离线词典", "Offline dictionaries")}</h2>
+    <div className="st-box">
+      <div className="st-row st-dictionary-plugin">
+        <div className="st-item-text">
+          <strong id="dictionary-plugin-label">{label}</strong>
+          <p className="st-hint" id="dictionary-plugin-help">{description}</p>
+        </div>
+        <Switch checked={dictionary?.enabled ?? false} disabled={!dictionary || action.busy}
+          aria-labelledby="dictionary-plugin-label" aria-describedby="dictionary-plugin-help"
+          onCheckedChange={enabled => void action.run(() => setDictionaryPlugin(dictionary.scope, enabled))}/>
+      </div>
+      {dictionary?.enabled && <div className="st-row">
+        <LinkButton variant="secondary" href={"/settings?lang="+encodeURIComponent(lang)+"#dictionary"}>
+          {t("管理词典", "Manage dictionaries")}
+        </LinkButton>
+      </div>}
+    </div>
+    <Feedback error={(dictionaryError || action.error) && t("无法访问此设备的词典设置。", "Could not access dictionary settings on this device.")} t={t}/>
+  </section>;
+}
+
+export default function SettingsPlugins({ api, lang, offline, t, navigate, assistant, dictionary, dictionaryError, headingRef, historyHeadingRef, planHeadingRef, showHistoryFirst }) {
   const plugins = <section key="plugins" className="st-group">
       <h2 ref={headingRef} id="plugins" className="st-deep-target" tabIndex={-1}>{t("远程书架插件", "Remote shelf plugins")}</h2>
       {offline ? <p className="st-hint">{t("联网后可管理远程书架。", "Connect to manage your remote shelves.")}</p>
         : <RemoteShelves {...{api, lang, t}}/>}
     </section>;
   const history = !offline && <DownloadHistory key="history" {...{api, lang, t}} headingRef={historyHeadingRef}/>;
-  const dictionary = <SettingsDictionary key="dictionary" {...{user, t}}/>;
+  const dictionaries = <DictionaryPlugin key="dictionary" {...{dictionary, dictionaryError, lang, t}}/>;
   const plan = <SettingsReadingPlan key="reading-plan" headingRef={planHeadingRef} {...{api, t, offline}}/>;
-  return <div className="st-stack">{showHistoryFirst ? [history, plugins, plan, dictionary] : [plan, plugins, dictionary, history]}</div>;
+  const readingAssistant = <AssistantPlugin key="assistant" {...{assistant, api, t, navigate}}/>;
+  return <div className="st-stack">{showHistoryFirst
+    ? [history, plugins, readingAssistant, plan, dictionaries]
+    : [readingAssistant, plan, dictionaries, plugins, history]}</div>;
 }

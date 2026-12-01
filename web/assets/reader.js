@@ -6,7 +6,8 @@ import { readTapZones, tapZone } from './reader-taps.js';
 import { readingClock } from './reader-clock.js';
 import { skimPanel, pageThumbnail } from './reader-journey.js';
 import { readerOutline } from './reader-outline.js';
-import {dictionaryInfo, lookupDictionary} from './reader-dictionary.js';
+import {readingAssistant} from './reader-assistant.js';
+import {dictionaryState, lookupDictionary, watchDictionary} from './reader-dictionary.js';
 import {passageHit, searchSavedBook} from './reader-find.js';
 import {drawingBounds, drawingTools, graphical} from './reader-drawing.js';
 import {reflowSurface,currentReflowSurface,reflowShapeLocator,resolveReflowShape} from './reflow-drawing.js';
@@ -949,20 +950,61 @@ function findPanel(selected) {
   else if(input.value)schedule();
   unmountPanel=()=>{findState.scroll=root.scrollTop;clearTimeout(timer);controller?.abort();};
 }
+let dictionaryRevision=0;
 async function lookupSelection(){
+  if($('lookup-word').hidden)return;
   const word=savedRange?.toString().trim();
   if(!word)return;
-  const root=modal('dictionary-title'),title=el('strong',word.slice(0,128)),meaning=el('p');
-  meaning.style.whiteSpace='pre-wrap';meaning.style.overflowWrap='anywhere';title.style.overflowWrap='anywhere';meaning.setAttribute('role','status');root.append(title,meaning);
+  const revision=dictionaryRevision;
+  const anchor=[...savedRange.getClientRects()].find(rect=>rect.width&&rect.height&&rect.bottom>0&&rect.top<innerHeight);
+  const root=modal('dictionary-title'),title=el('h3',word.slice(0,128),'lookup-word');
+  const feedback=el('p',t('dictionary-loading'),'subtle');
+  feedback.setAttribute('role','status');root.append(title,feedback);
+  if(anchor&&!narrow.matches){
+    const width=dialog.offsetWidth, left=Math.max(12,Math.min(innerWidth-width-12,anchor.left));
+    dialog.style.setProperty('--lookup-left',left+'px');
+    if(innerHeight-anchor.bottom>=200){
+      dialog.style.setProperty('--lookup-top',Math.max(12,anchor.bottom+8)+'px');
+      dialog.style.removeProperty('--lookup-bottom');
+    }else{
+      dialog.style.setProperty('--lookup-bottom',Math.max(12,innerHeight-anchor.top+8)+'px');
+      dialog.style.removeProperty('--lookup-top');
+    }
+  }
   try{
     const hit=await lookupDictionary(session,word);
-    meaning.textContent=hit.tooLong?t('dictionary-too-long'):!hit.name?t('dictionary-unavailable'):hit.definition||t('dictionary-no-match');
-    if(hit.name && meaning.isConnected)root.append(el('small',hit.name,'subtle'));
-  }catch(error){meaning.textContent=errorText(error);}
+    if(revision!==dictionaryRevision||!dialog.open||!title.isConnected)return;
+    if(!hit.available){feedback.textContent=t('dictionary-unavailable');void syncDictionary();return;}
+    if(!hit.matches.length){
+      feedback.textContent=t(hit.tooLong?'dictionary-too-long':'dictionary-no-match');
+      return;
+    }
+    feedback.remove();
+    for(const [index,entry] of hit.matches.entries()){
+      const source=el('details',null,'lookup-source');
+      source.open=index===0;
+      source.append(el('summary',entry.name),el('p',entry.definition,'lookup-definition'));
+      root.append(source);
+    }
+  }catch(error){
+    if(error.name==='AbortError'){void syncDictionary(true);return;}
+    if(revision===dictionaryRevision&&feedback.isConnected)feedback.textContent=errorText(error);
+  }
 }
-async function syncDictionary(){
-  try{$('lookup-word').hidden=!(await dictionaryInfo(session))?.enabled;}
-  catch{$('lookup-word').hidden=true;}
+function dismissDictionary(){
+  if(!dialog.open||dialog.dataset.panel!=='dictionary-title')return;
+  sheetMotion?.cancel();
+  dialog.close();
+  panel.replaceChildren();
+}
+async function syncDictionary(invalidate=false){
+  const revision=++dictionaryRevision;
+  const trigger=$('lookup-word');
+  if(invalidate){trigger.hidden=true;dismissDictionary();}
+  const state=await dictionaryState(session).catch(()=>null);
+  if(revision!==dictionaryRevision)return;
+  trigger.hidden=!(state?.enabled&&state.rows.some(entry=>entry.enabled));
+  if(trigger.hidden)dismissDictionary();
   if(!$('selection').hidden)placeSelection();
 }
 async function downloadOffline(signal, progress) {
@@ -1262,8 +1304,17 @@ function wire(){
     if(!noteCards.restoreFocus(sheetOpener))target.focus({preventScroll:true});
     placeSelection();
   });
+  readingAssistant({owner,path:resource,book:doc,modal,jump:openPosition,describe:locationText,notice,
+    mount: cleanup => { unmountPanel = cleanup; },
+    location: () => {
+      const chapter = chapterAt(position), start = chapter?.index ?? position;
+      const next = chapter && toc.reduce((end, entry) =>
+        entry.index > start && entry.level <= chapter.level ? Math.min(end, entry.index) : end, doc.pages);
+      return {part:position,start,end:next || position + 1,chapter:chapter?.title};
+    }});
   void syncDictionary();
-  window.addEventListener('storage',event=>{if(event.key==='lampbean.dictionary-change')void syncDictionary();});
+  watchDictionary(()=>void syncDictionary(true));
+  window.addEventListener('pageshow',event=>{if(event.persisted)void syncDictionary(true);});
   $('lookup-word').onclick=lookupSelection;
   $('find-selection').onclick=()=>findPanel((savedRange?.toString()||'').trim().slice(0,128));
   $('find').onclick=findPanel;$('tools').onclick=toolsPanel;$('review').onclick=notesPanel;

@@ -14,6 +14,8 @@
     <button class="ico" id="find" data-icon="find" data-label="find"></button>
     <button class="ico" id="review" data-icon="notes" data-label="notebook"></button>
     <button class="ico" id="bookmark" data-icon="bookmark" data-label="bookmark" aria-pressed="false"></button>
+    <button class="ico" id="assistant" data-icon="assistant" data-label="assistant-title" aria-haspopup="dialog" aria-controls="dialog" hidden></button>
+    <button class="ico" id="listen" data-icon="listen" data-label="speech-start" aria-pressed="false" aria-controls="speech-player" hidden></button>
     <button class="ico" id="tools" data-icon="more" data-label="layout-tools"></button>
   </nav>
 </header>
@@ -32,10 +34,14 @@
 <button id="cancel-drawing" class="action" data-msg="cancel-drawing" hidden></button>
 <div id="notice" role="status" hidden></div>
 <div id="selection" class="actions" role="group" data-label="quote" hidden>
-  <button id="highlight" data-msg="highlight"></button><button id="mark-style" data-msg="pen-tool" data-label="pen-options" aria-haspopup="dialog"></button><button id="note" data-msg="note"></button><button id="copy" data-msg="copy"></button><button id="find-selection" data-msg="selection-search" data-label="find"></button><button id="lookup-word" data-msg="selection-lookup" hidden></button><button id="remove-mark" data-msg="delete" hidden></button>
+  <button id="highlight" data-msg="highlight"></button><button id="mark-style" data-msg="pen-tool" data-label="pen-options" aria-haspopup="dialog"></button><button id="note" data-msg="note"></button><button id="copy" data-msg="copy"></button><button id="find-selection" data-msg="selection-search" data-label="find"></button><button id="lookup-word" data-msg="selection-lookup" aria-haspopup="dialog" aria-controls="dialog" hidden></button><button id="remove-mark" data-msg="delete" hidden></button>
 </div>
 <small id="folio" hidden></small>
 <button id="pause-turns" data-msg="pause-turns" hidden></button>
+<aside id="speech-player" data-label="speech-start" hidden>
+  <p id="speech-status" role="status"></p>
+  <div><audio id="speech-audio" controls data-label="speech-start" hidden></audio><button id="speech-stop" class="ico" data-icon="close" data-label="speech-stop"></button></div>
+</aside>
 <footer class="bar bottom"></footer>
 <nav id="reader-rail" data-label="quick-reading-controls">
   <button class="ico" id="rail-type" data-icon="type" data-label="appearance" aria-haspopup="dialog" aria-controls="dialog"></button>
