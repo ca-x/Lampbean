@@ -1,21 +1,46 @@
 // Reading timers belong to the open reader, so a background tab cannot turn pages.
 import {button, el} from './common.js';
 
-export function readingClock({t, choice, turn, canTurn, notice, close, indicator}){
-  let turnTimer, alarmTimer, seconds=30, minutes=15, deadline;
+export function readingClock({t, choice, turn, canTurn, notice, close, indicator, focusReading}){
+  let turnTimer, alarmTimer, seconds=30, minutes=15, deadline, turnAt;
+  const pace=indicator.querySelector('progress'),remaining=indicator.querySelector('.turn-remaining');
   function pause(){
-    clearTimeout(turnTimer);turnTimer=undefined;indicator.hidden=true;
+    clearTimeout(turnTimer);turnAt=undefined;indicator.hidden=true;
   }
-  function advance(){
-    if(!canTurn()){pause();return;}
-    turn();
-    turnTimer=setTimeout(advance,seconds*1000);
+  function tick(){
+    clearTimeout(turnTimer);
+    if(turnAt===undefined)return;
+    let delay=turnAt-performance.now();
+    if(delay<=0){
+      if(!canTurn()){pause();return;}
+      turn();
+      turnAt=performance.now()+seconds*1000;
+      delay=seconds*1000;
+    }
+    const eink=window.lampbeanDisplay.enabled;
+    const left=Math.ceil(delay/1000);
+    if(!eink){
+      const label=t('turn-seconds-left',{count:left});
+      if(remaining.textContent!==label)remaining.textContent=label;
+      if(pace.max!==seconds)pace.max=seconds;
+      if(pace.value!==seconds-left)pace.value=seconds-left;
+    }
+    // A stepped update leaves the page still between seconds. Low-refresh
+    // displays use only the static pause button and wake for the turn itself.
+    turnTimer=setTimeout(tick,Math.max(1,eink?delay:delay-(left-1)*1000));
+  }
+  function restart(){
+    if(turnAt===undefined)return;
+    turnAt=performance.now()+seconds*1000;
+    tick();
   }
   function start(){
-    pause();close();
-    indicator.hidden=false;turnTimer=setTimeout(advance,seconds*1000);
+    close();
+    indicator.hidden=false;turnAt=performance.now()+seconds*1000;
+    tick();
   }
-  indicator.onclick=pause;
+  indicator.onclick=()=>{pause();focusReading();};
+  window.addEventListener('lampbean-display',tick);
   function stopAlarm(){clearTimeout(alarmTimer);deadline=undefined;}
   function elapsed(){
     stopAlarm();pause();notice(t('timer-elapsed'));
@@ -43,5 +68,5 @@ export function readingClock({t, choice, turn, canTurn, notice, close, indicator
     if(deadline)list.append(button(t('stop-timer'),()=>{stopAlarm();close();}));
     return ()=>cleanup.forEach(unmount=>unmount());
   }
-  return {pause,panel};
+  return {pause,panel,restart};
 }

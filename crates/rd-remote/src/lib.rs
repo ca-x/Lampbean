@@ -34,7 +34,7 @@ use std::{
 pub use catalog::{Field, Provider, providers, register_provider};
 use catalog::{REGISTRY, Registration};
 pub use opds::publication_key as opds_publication_key;
-pub use transport::credentialed_http_client;
+pub use transport::{credentialed_destination, credentialed_http_client};
 
 /// Persisted OpenDAL configuration. Values can contain owner credentials.
 pub type Options = BTreeMap<String, String>;

@@ -6,6 +6,7 @@ license = "Apache-2.0"
 description = "Owner-scoped persistence and HTTP API for Lampbean"
 
 [dependencies]
+rd-plugins = { path = "../rd-plugins" }
 argon2 = "0.5"
 axum = "0.8"
 blake3 = "1"

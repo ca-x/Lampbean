@@ -37,7 +37,7 @@ export async function offlineBookFonts(context, page, origin, tmp) {
   await context.setOffline(true);
   try {
     const prose=page.locator('#article p').first();
-    const sample=await page.locator('#article pre').evaluate(node=>{
+    const sample=await page.locator('#article pre').first().evaluate(node=>{
       const style=getComputedStyle(node);
       return {family:getComputedStyle(node.firstElementChild).fontFamily, text:node.textContent,
         whitespace:style.whiteSpace, width:node.clientWidth, contentWidth:node.scrollWidth};
@@ -75,6 +75,13 @@ export async function offlineBookFonts(context, page, origin, tmp) {
     await page.locator('#next').click();
     await page.getByRole('heading',{name:'Shore'}).waitFor();
     assert.deepEqual(await paintedFaces('#article p'),['HelixMono-Italic','HelixMono-Regular']);
+    const paintedColors = async selector => page.locator(selector).evaluateAll(nodes =>
+      nodes.map(node => getComputedStyle(node).color));
+    assert.equal(new Set(await paintedColors('#article pre .kd, #article pre .nf')).size, 2);
+    const plainListing = page.locator('#rd-plain-listing');
+    assert.equal(await plainListing.textContent(), 'let level = 42; // reading level');
+    const codeColors = await paintedColors('#rd-plain-listing :is(.rd-code-keyword,.rd-code-number,.rd-code-comment)');
+    assert.equal(new Set(codeColors).size, 3);
   } finally {
     await context.setOffline(false);
     await cdp.detach();

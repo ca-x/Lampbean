@@ -63,15 +63,22 @@
   display: inline-block; min-inline-size: 1.25em; border-radius: .25em; padding-inline: .15em;
   background: var(--accent); color: var(--on-accent); font-size: .8em; text-align: center; text-decoration: none;
 }
-/* EPUBs exported with Pygments retain their token classes after sanitization. */
-:root:not([data-eink],[data-contrast=more]) #article pre code:is(.k, .kd, .kn, .kp, .kr, .kt) {
-  color: light-dark(#214f72, #a8cde8);
+/* Publisher token classes survive EPUB sanitization. Keep the palette in the
+   reader so paper and night rendering can use the same token meanings. */
+:root:not([data-eink],[data-contrast=more]) #article pre {
+  --syntax-keyword: light-dark(#194f81, #a7cfff);
+  --syntax-type: light-dark(#006052, #8fdfc4);
+  --syntax-name: light-dark(#523a80, #d7baf8);
+  --syntax-string: light-dark(#8b3c20, #f4ba9c);
+  --syntax-number: light-dark(#80531a, #f2cc8b);
 }
-:root:not([data-eink],[data-contrast=more]) #article pre code:is(.c, .c1, .cm, .ch, .cs) {
-  color: var(--muted);
-}
-:root:not([data-eink],[data-contrast=more]) #article pre code:is(.s, .s1, .s2, .sa, .sb, .sc, .se, .sh, .sr) {
-  color: light-dark(#5d4b20, #e9cd90);
+#article pre :is(code, span):is(.rd-code-keyword,.k,.kd,.kn,.kp,.kr,.kc,.ow,.hljs-keyword,.token.keyword) { color: var(--syntax-keyword, inherit); }
+#article pre :is(code, span):is(.rd-code-type,.kt,.nc,.ne,.nt,.hljs-type,.hljs-built_in,.token.class-name,.token.builtin) { color: var(--syntax-type, inherit); }
+#article pre :is(code, span):is(.rd-code-name,.na,.no,.nn,.nf,.py,.nd,.hljs-title,.hljs-attr,.token.function,.token.property) { color: var(--syntax-name, inherit); }
+#article pre :is(code, span):is(.rd-code-string,.s,.s1,.s2,.sa,.sb,.sc,.se,.sh,.sr,.hljs-string,.token.string) { color: var(--syntax-string, inherit); }
+#article pre :is(code, span):is(.rd-code-number,.m,.mi,.mf,.mh,.mo,.il,.hljs-number,.token.number) { color: var(--syntax-number, inherit); }
+:root:not([data-eink],[data-contrast=more]) #article pre :is(code, span):is(.rd-code-comment,.c,.c1,.cm,.ch,.cs,.hljs-comment,.token.comment) {
+  color: var(--muted); font-style: italic;
 }
 #article[data-book-fonts=off] .rd-book :is(code, kbd, samp, pre, pre *) { font-family: var(--reading-code) !important; }
 :root[data-eink] #article:not(.fixed) pre { background: var(--page); }
@@ -246,6 +253,11 @@
 .toggle { border: 1px solid var(--line); }
 .details-settings { border-top: 1px solid var(--line); }
 .details-settings > summary { padding-block: 12px; min-height: 44px; cursor: pointer; }
+.saved-layouts .form { gap: 8px; min-width: 0; padding-block-end: 8px; }
+.saved-layout-form { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; }
+.saved-layout-form > :first-child { flex: 1 1 11rem; min-width: 0; }
+#dialog .saved-layouts :is(input,button) { min-height: 44px; }
+#dialog .saved-layout-form input { width: 100%; min-width: 0; font-size: 1rem; }
 .tap-settings > summary { margin-bottom: 0; }
 .tap-map { display: grid; margin: 12px 0 16px; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; color: var(--accent); }
 .tap-map span { display: grid; height: 42px; place-items: center; background: var(--quiet); }
@@ -430,7 +442,19 @@
 .journey-link { display:block; width:100%; margin-block-start:8px; text-align:start; }
 #folio { display:none; }
 .immersive #folio { display:block; position:fixed; inset:auto 0 0; text-align:center; padding:2px 12px max(2px,env(safe-area-inset-bottom)); color:var(--ink); background:var(--page); white-space:nowrap; text-overflow:ellipsis; overflow:hidden; pointer-events:none; }
-#pause-turns { position:fixed; z-index:2; inset:auto max(8px,env(safe-area-inset-right)) max(70px,env(safe-area-inset-bottom)) auto; background:var(--surface); border:1px solid var(--line); border-radius:8px; }
+#pause-turns {
+  position:fixed; z-index:2; inset:auto max(8px,env(safe-area-inset-right)) max(70px,calc(env(safe-area-inset-bottom) + 56px)) auto;
+  display:inline-flex; align-items:center; gap:8px; min-height:44px;
+  padding:7px 10px; background:var(--surface); border:1px solid var(--line); border-radius:8px;
+  font:500 .875rem/1.35 system-ui,sans-serif;
+}
+.turn-remaining { color:var(--muted); font-variant-numeric:tabular-nums; min-width:3ch; text-align:end; }
+.turn-pace { appearance:none; position:absolute; inset:auto 7px 3px; inline-size:calc(100% - 14px); block-size:2px; border:0; overflow:clip; background:var(--line); }
+.turn-pace::-webkit-progress-bar { background:transparent; }
+.turn-pace::-webkit-progress-value { background:var(--accent); }
+.turn-pace::-moz-progress-bar { background:var(--accent); }
+:root[data-eink] #pause-turns :is(.turn-pace,.turn-remaining) { display:none; }
+@media (prefers-reduced-motion:reduce) { .turn-pace { display:none; } }
 
 /* Positioned over a measured paragraph fragment, outside the publication DOM. */
 #article > .reflow-shape-surface {

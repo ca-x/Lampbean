@@ -238,6 +238,30 @@ function profileKey(){return owner+'/layout-defaults/'+doc.kind;}
 function storedSettings(storageKey){
   try{return JSON.parse(localStorage.getItem(storageKey))||{};}catch{return {};}
 }
+function namedLayouts(){
+  // PDF-specific zoom and layout modes do not carry over to comics or scans.
+  const family=doc.format==='pdf'?'pdf':doc.kind;
+  const storageKey=owner+'/named-layouts/'+family,limit=12;
+  function read(){
+    const stored=storedSettings(storageKey);
+    return Array.isArray(stored)?stored.filter(row=>
+      typeof row?.name==='string' && row.name.length && row.name.length<=40 &&
+      row.values && typeof row.values==='object').slice(0,limit):[];
+  }
+  function write(next){
+    localStorage.setItem(storageKey,JSON.stringify(next));return next;
+  }
+  return {
+    saved:read(),limit,
+    get:name=>{const row=read().find(item=>item.name===name);return row&&profileValues(row.values);},
+    save(name){
+      const saved=read();
+      if(saved.length>=limit||saved.some(item=>item.name===name))throw Error('Layout already exists or storage limit reached');
+      return write([...saved,{name,values:profileValues(prefs)}]);
+    },
+    remove:name=>write(read().filter(row=>row.name!==name)),
+  };
+}
 function layoutDefaults(){
   const builtIn={...defaults,rotation:0};
   if(doc.kind==='fixed' && doc.format!=='pdf')builtIn.mode='paged';
@@ -278,7 +302,7 @@ function prefsPanel(opener) {
   dialog.classList.toggle('rail-settings',trigger===$('rail-type'));
   const root=modal('appearance',trigger);
   const fontSettingsURL='/settings?'+new URLSearchParams({book:id,lang})+'#fonts';
-  unmountPanel=controls.appearance(root,{t,prefs:doc.format==='pdf'?{...prefs,pdfModes:narrow.matches?['scroll','paged']:['scroll','paged','spread']}:prefs,presets:typePresets,reflow:doc.kind==='reflow',fonts,narrow:narrow.matches,fontSettingsURL,tapZones,
+  unmountPanel=controls.appearance(root,{t,prefs:doc.format==='pdf'?{...prefs,pdfModes:narrow.matches?['scroll','paged']:['scroll','paged','spread']}:prefs,presets:typePresets,reflow:doc.kind==='reflow',fonts,narrow:narrow.matches,fontSettingsURL,tapZones,layouts:namedLayouts(),
     saveDefaults(){localStorage.setItem(profileKey(),JSON.stringify(profileValues(prefs)));},
     resetDefaults:layoutDefaults,
     changeTapZones(next){tapZones=readTapZones(next);localStorage.setItem(owner+'/tap-zones',JSON.stringify(tapZones));},
@@ -692,8 +716,9 @@ function failed(err){
   article.replaceChildren(box);
   setImmersive(false);
 }
-function go(step) {
+function go(step, automatic = false) {
   if(!doc||dialog.open||!ready)return;
+  if(!automatic)clock?.restart();
   const now=performance.now(), animate=now-lastTurn>=200 && canAnimate();lastTurn=now;turnMotion?.cancel();
   if(requestedPosition===position){
     if(doc.kind==='fixed'&&prefs.view==='columns'&&column+step>=0&&column+step<columns.length){
@@ -1175,8 +1200,9 @@ function wire(){
     draft:style=>({id:uid(),author_id:owner,type:style==='sticky'?'note':'highlight',color:prefs.penColor||'blue',note:'',quote:'',tags:[],style}),
     edit:(note,opener)=>edit(note,false,opener),
   });
-  clock=readingClock({t,choice:controls.choice,turn:()=>go(1),notice,close:closePanel,indicator:$('pause-turns'),
-    canTurn:()=>ready&&!document.hidden&&!dialog.open&&!selection()&&!document.getElementById('note-preview')&&
+  clock=readingClock({t,choice:controls.choice,turn:()=>go(1,true),notice,close:closePanel,indicator:$('pause-turns'),
+    focusReading:()=>viewport.focus({preventScroll:true}),
+    canTurn:()=>ready&&!document.hidden&&!dialog.open&&!$('reader-outline')?.matches(':modal')&&!lastTouch&&!selection()&&!document.getElementById('note-preview')&&
       (position<doc.pages-1 || doc.kind==='reflow'&&flowOffset()<flowLimit()-2 || prefs.view==='columns'&&column<columns.length-1)});
   document.addEventListener('selectionchange',()=>{if(selection())clock.pause();});
   let clickGesture, textClick, drag;
@@ -1192,6 +1218,7 @@ function wire(){
     if(!e.isPrimary){lastTouch=null;clickGesture=null;}
   },true);
   viewport.addEventListener('pointerdown',e=>{
+    clock.restart();
     dismissTapHint();activity=Date.now();clickGesture=null;
     if(e.defaultPrevented||!e.isPrimary||e.button!==0){lastTouch=null;return;}
     lastTouch={id:e.pointerId,x:e.clientX,y:e.clientY,travelX:0,travelY:0,at:performance.now(),top:viewport.scrollTop,left:viewport.scrollLeft,selected:!!selection()};
@@ -1201,9 +1228,10 @@ function wire(){
     lastTouch.travelX=Math.max(lastTouch.travelX,Math.abs(e.clientX-lastTouch.x));
     lastTouch.travelY=Math.max(lastTouch.travelY,Math.abs(e.clientY-lastTouch.y));
   });
-  viewport.addEventListener('pointercancel',()=>{lastTouch=null;clickGesture=null;});
+  viewport.addEventListener('pointercancel',()=>{clock.restart();lastTouch=null;clickGesture=null;});
   viewport.addEventListener('contextmenu',()=>{if(lastTouch)lastTouch.selected=true;clearTimeout(textClick);});
   viewport.addEventListener('pointerup',e=>{
+    clock.restart();
     const g=lastTouch;lastTouch=null;
     if(!g||g.id!==e.pointerId||g.selected||selection()||performance.now()-g.at>420||dialog.open)return;
     const dx=e.clientX-g.x,dy=e.clientY-g.y;
@@ -1212,6 +1240,9 @@ function wire(){
       go((dx<0?1:-1)*(viewport.dir==='rtl'?-1:1));return;
     }
     if(Math.max(Math.abs(dx),Math.abs(dy),g.travelX,g.travelY)<=8)clickGesture={type:e.pointerType,at:performance.now()};
+  });
+  document.addEventListener('pointerup',e=>{
+    if(lastTouch?.id===e.pointerId){lastTouch=null;clock.restart();}
   });
   viewport.addEventListener('click',async e=>{
     const link=e.target.closest('a[href]'),img=e.target.closest('img'),marked=e.target.closest('mark[data-mark-id]');
@@ -1269,6 +1300,7 @@ function wire(){
   });
   let lastPagedWheel=-Infinity;
   viewport.addEventListener('wheel',e=>{
+    clock.restart();
     if(!e.ctrlKey&&!e.metaKey){
       if(doc.kind==='reflow'&&prefs.mode==='paged'&&!e.shiftKey&&Math.abs(e.deltaY)>Math.abs(e.deltaX)){
         e.preventDefault();

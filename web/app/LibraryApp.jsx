@@ -8,12 +8,8 @@ import { WifiSlashIcon } from '@phosphor-icons/react/WifiSlash';
 import { api, applicationPaths, loadSession, preferredLanguage, returnPath } from './api.js';
 import Access, { Brand } from './Access.jsx';
 import ProfileMenu from './ProfileMenu.jsx';
-import shelfIcon from '../../client/web/assets/shelf.png';
-import notesIcon from '../../client/web/assets/notes.png';
-import statsIcon from '../../client/web/assets/stats.png';
-import settingsIcon from '../../client/web/assets/settings.png';
-import transferIcon from '../../client/web/assets/transfer.png';
-import adminIcon from './art/admin.svg';
+import { navigationIcons } from '../../client/web/src/navigationIcons.ts';
+import { useEink } from './useEink.js';
 import { signOut as clearOffline, rememberSession, shelfSession } from '../assets/offline.js';
 import '@cloudflare/kumo/styles/standalone';
 import './shell.css';
@@ -25,21 +21,24 @@ const Settings = lazy(() => import('./pages/Settings.jsx'));
 const Admin = lazy(() => import('./pages/Admin.jsx'));
 const Transfer = lazy(() => import('./pages/Transfer.jsx'));
 const navigation = [
-  ['/', '书架', 'Bookshelf', shelfIcon],
-  ['/notes', '笔记', 'Notebook', notesIcon],
-  ['/stats', '阅读统计', 'Reading stats', statsIcon],
-  ['/send-books', '传书', 'Transfer', transferIcon],
-  ['/settings', '设置', 'Settings', settingsIcon],
+  ['/', '书架', 'Bookshelf', 'shelf'],
+  ['/notes', '笔记', 'Notebook', 'notes'],
+  ['/stats', '阅读统计', 'Reading stats', 'stats'],
+  ['/send-books', '传书', 'Transfer', 'transfer'],
+  ['/settings', '设置', 'Settings', 'settings'],
 ];
 
 function LibraryApp({ initialSession, Shelf = LazyShelf }) {
   const location = useLocation(), route = useNavigate();
   const [lang, setLanguage] = useState(preferredLanguage);
   const [appearance, setAppearanceValue] = useState(() => localStorage.getItem('lampbean.appearance') || 'system');
+  const [systemDark, setSystemDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches);
+  const dark = appearance === 'dark' || (appearance === 'system' && systemDark);
+  const icons = navigationIcons[useEink() ? 'eink' : dark ? 'dark' : 'light'];
   const [session, setSession] = useState(initialSession);
   const owner = session?.user?.id;
   const scopedApi = useCallback((path, options = {}) => {
-    const ownerScoped = path.startsWith('/remote/') || path.startsWith('/plugins/assistant') || path === '/plugins/reading-plan' || path === '/reading-plan' || (path === '/stats/goal' && options.method === 'PUT');
+    const ownerScoped = path.startsWith('/remote/') || path.startsWith('/plugins/assistant') || path.startsWith('/plugins/device-send') || path.startsWith('/fonts?') || /^(?:\/docs\/[^/]+\/send\/)/.test(path) || path === '/plugins/reading-plan' || path === '/reading-plan' || (path === '/stats/goal' && options.method === 'PUT');
     if (!owner || !ownerScoped) return api(path, options);
     const headers = new Headers(options.headers);
     headers.set('X-Lampbean-Owner', owner);
@@ -72,10 +71,14 @@ function LibraryApp({ initialSession, Shelf = LazyShelf }) {
   }, [lang, t, location.pathname]);
   useEffect(() => {
     const media = matchMedia('(prefers-color-scheme: dark)');
-    const update = () => { document.documentElement.dataset.mode = appearance === 'system' ? media.matches ? 'dark' : 'light' : appearance; };
-    update(); media.addEventListener('change', update);
+    const update = () => setSystemDark(media.matches);
+    media.addEventListener('change', update);
+    update();
     return () => media.removeEventListener('change', update);
-  }, [appearance]);
+  }, []);
+  useLayoutEffect(() => {
+    document.documentElement.dataset.mode = dark ? 'dark' : 'light';
+  }, [dark]);
   useEffect(() => {
     const online = () => { setOffline(false); setRevision(n => n + 1); };
     const disconnected = () => setOffline(true);
@@ -90,6 +93,7 @@ function LibraryApp({ initialSession, Shelf = LazyShelf }) {
     };
     const storage = event => {
       if (event.key === 'lampbean.session-event') setRevision(n => n + 1);
+      if (event.key === 'lampbean.appearance') setAppearanceValue(event.newValue || 'system');
       if (event.key === 'lampbean.language') setLanguage(preferredLanguage());
     };
     window.addEventListener('online', online); window.addEventListener('offline', disconnected);
@@ -184,11 +188,11 @@ function LibraryApp({ initialSession, Shelf = LazyShelf }) {
       <Link className="brand-home" to="/"><Brand t={t}/></Link>
       <nav className="library-nav" aria-label={t('书库导航','Library navigation')}>
         {navigation.map(([href, zh, en, icon]) => {
-          const children = <><img src={icon} alt="" /><span>{t(zh,en)}</span></>;
+          const children = <><img src={icons[icon]} alt="" /><span>{t(zh,en)}</span></>;
           return <NavLink key={href} end to={href}
             data-parent-current={href === '/settings' && path === '/admin' || undefined}>{children}</NavLink>;
         })}
-        {admin && <NavLink className="admin-link" to="/admin"><img src={adminIcon} alt=""/><span>{t('管理','Administration')}</span></NavLink>}
+        {admin && <NavLink className="admin-link" to="/admin"><img src={icons.admin} alt=""/><span>{t('管理','Administration')}</span></NavLink>}
       </nav>
       {status.mode === 'local' && <Link className="connection-link" to="/settings#connection"><HardDrivesIcon size={22} aria-hidden="true"/><span>
         <strong>{t('本机书库','Device library')}</strong><small>{offline ? t('离线','Offline') : t('已连接','Connected')}</small>
@@ -203,7 +207,7 @@ function LibraryApp({ initialSession, Shelf = LazyShelf }) {
         <Route path="/stats" element={<Statistics {...props}/>}/>
         <Route path="/send-books" element={<Transfer {...props}/>}/>
         <Route path="/settings" element={<Settings key={user.id} {...props} adminLink={admin &&
-          <Link className="settings-admin-link" to="/admin"><img src={adminIcon} alt=""/>{t('管理成员','Manage members')}</Link>}/>}/>
+          <Link className="settings-admin-link" to="/admin"><img src={icons.admin} alt=""/>{t('管理成员','Manage members')}</Link>}/>}/>
         <Route path="/admin" element={admin ? <Admin {...props}/> : <Navigate replace to="/"/>}/>
         <Route path="*" element={<Navigate replace to="/"/>}/>
       </Routes></Suspense>

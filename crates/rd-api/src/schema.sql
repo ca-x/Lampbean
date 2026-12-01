@@ -45,3 +45,11 @@ CREATE TABLE IF NOT EXISTS reader_assistant (
  enabled INTEGER NOT NULL DEFAULT 0, revision INTEGER NOT NULL DEFAULT 0,
  text_config BLOB, speech_config BLOB
 );
+CREATE TABLE IF NOT EXISTS reader_device_send (
+ owner TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ kind TEXT NOT NULL,
+ enabled INTEGER NOT NULL DEFAULT 0,
+ revision INTEGER NOT NULL DEFAULT 0,
+ config BLOB,
+ PRIMARY KEY(owner,kind)
+);

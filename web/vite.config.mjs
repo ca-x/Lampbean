@@ -10,6 +10,9 @@ export default defineConfig({
     outDir: 'assets/app',
     emptyOutDir: true,
     cssCodeSplit: false,
+    // Load only the visible navigation palette on first paint. The asset
+    // manifest also includes the other two palettes for offline theme changes.
+    assetsInlineLimit: file => /[/\\]assets[/\\]navigation[/\\]/.test(file) ? false : undefined,
     rollupOptions: {
       input: {
         library: 'app/startup.js',

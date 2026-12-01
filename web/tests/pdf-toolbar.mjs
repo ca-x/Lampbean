@@ -113,6 +113,15 @@ export async function checkPdfToolbar(browser, session, origin, epubId, capture 
     assert.equal(await hand.getAttribute('aria-pressed'), 'true');
     await hand.press('Space');
     await tools.getByRole('button', {name: 'Hand tool', pressed: false}).waitFor();
+    await hand.press('Enter');
+    assert.equal(await hand.getAttribute('aria-pressed'), 'true');
+    await page.keyboard.down('Space');
+    assert.equal(await hand.getAttribute('aria-pressed'), 'true', 'Space activates on release.');
+    await input.focus();
+    await page.keyboard.up('Space');
+    assert.equal(await hand.getAttribute('aria-pressed'), 'true', 'Moving focus before release cancels Space activation.');
+    await hand.press('Enter');
+    assert.equal(await hand.getAttribute('aria-pressed'), 'false');
     await input.focus();
     assert.ok(await input.evaluate(node => node.getBoundingClientRect().left >= node.parentElement.getBoundingClientRect().left));
     await input.dispatchEvent('keydown',{key:'Enter',isComposing:true});

@@ -15,6 +15,7 @@ import SettingsAssistant, { useAssistantSettings } from "./SettingsAssistant.jsx
 import SettingsAbout from "./SettingsAbout.jsx";
 import SettingsMcp from "./SettingsMcp.jsx";
 import SettingsPlugins from "./SettingsPlugins.jsx";
+import { deviceHash, deviceKinds } from "../library/DeviceSend.jsx";
 import SettingsTimeZone from "./SettingsTimeZone.jsx";
 import { watchLibrary } from "../libraryEvents.js";
 import { useEink } from "../useEink.js";
@@ -170,14 +171,17 @@ function SettingsPage(props) {
   const { t, navigate, offline, status } = props;
   const location = useLocation(), connection = useRef(null), fonts = useRef(null), plugins = useRef(null);
   const readingPlan = useRef(null), downloadHistory = useRef(null), cardHeading = useRef(null), tabList = useRef(null);
+  const deviceHeading = useRef(null);
   const assistant = useAssistantSettings(props.api, offline, props.user.id);
   const [dictionary, setDictionary] = useState(null), [dictionaryError, setDictionaryError] = useState(false);
   const hash = location.hash.slice(1);
+  const deviceKind = deviceKinds.find(kind => deviceHash(kind) === hash);
+  const devicePanel = deviceKind || hash === "send-to-e-readers";
   const dictionaryEnabled = dictionary?.enabled === true;
   const assistantEnabled = assistant.value?.enabled === true;
   const visibleTabs = tabs.filter(([key]) =>
     (key !== "dictionary" || dictionaryEnabled) && (key !== "assistant" || assistantEnabled));
-  const active = ["download-history", "reading-plan"].includes(hash) || (hash === "dictionary" && !dictionaryEnabled)
+  const active = devicePanel || ["download-history", "reading-plan"].includes(hash) || (hash === "dictionary" && !dictionaryEnabled)
     || (hash === "assistant" && !assistantEnabled)
     ? "plugins" : visibleTabs.some(([key]) => key === hash) ? hash : "general";
   const query = new URLSearchParams(location.search);
@@ -220,12 +224,13 @@ function SettingsPage(props) {
   useEffect(() => {
     if (location.state?.settingsTab) return;
     const targets = {connection, fonts, plugins, "download-history":downloadHistory, "reading-plan":readingPlan, "note-cards":cardHeading};
-    const target = Object.hasOwn(targets, hash) ? targets[hash].current : null;
+    const target = devicePanel ? deviceHeading.current :
+      Object.hasOwn(targets, hash) ? targets[hash].current : null;
     if (target) {
       target.focus({ preventScroll: true });
       target.scrollIntoView({ block: "nearest" });
     }
-  }, [hash, location.key, location.state]);
+  }, [devicePanel, hash, location.key, location.state]);
   function chooseTab(next) {
     if (next === active) return;
     if (query.has("lang")) query.set("lang", props.lang);
@@ -245,7 +250,8 @@ function SettingsPage(props) {
       {dictionaryEnabled && <Tabs.Panel value="dictionary" className="st-panel"><SettingsDictionary {...props} dictionary={dictionary}/></Tabs.Panel>}
       <Tabs.Panel value="library" className="st-panel"><SettingsLibrary {...props}/></Tabs.Panel>
       <Tabs.Panel value="plugins" className="st-panel">
-        <SettingsPlugins {...props} assistant={assistant} dictionary={dictionary} dictionaryError={dictionaryError} headingRef={plugins} historyHeadingRef={downloadHistory} planHeadingRef={readingPlan} showHistoryFirst={hash === "download-history"}/>
+        <SettingsPlugins {...props} assistant={assistant} dictionary={dictionary} dictionaryError={dictionaryError} headingRef={plugins} historyHeadingRef={downloadHistory} planHeadingRef={readingPlan} showHistoryFirst={hash === "download-history"}
+          deviceKind={deviceKind} deviceBook={book} deviceHeadingRef={deviceHeading}/>
       </Tabs.Panel>
       {assistant.value?.enabled && <Tabs.Panel value="assistant" className="st-panel">
         {active === "assistant" && <SettingsAssistant assistant={assistant} api={props.api} lang={props.lang} t={t}/>}

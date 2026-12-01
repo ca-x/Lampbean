@@ -1,0 +1,21 @@
+.lb-device-send, .lb-device-confirm {
+  display: grid;
+  min-inline-size: 0;
+  gap: .65rem;
+}
+.lb-device-confirm {
+  padding: .85rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--rail, var(--panel));
+  overflow-wrap: anywhere;
+}
+.lb-device-confirm h3 { font-size: 1rem; }
+.lb-device-confirm bdi { font-variant-numeric: tabular-nums; }
+.lb-device-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+.lb-device-actions > :is(button, a) { min-block-size: 44px; }

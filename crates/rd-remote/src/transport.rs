@@ -107,6 +107,11 @@ impl Destinations {
     }
 }
 
+/// Applies the shared outbound destination policy to a concrete socket address.
+pub fn credentialed_destination(ip: IpAddr, allow_private: bool) -> bool {
+    Destinations::new(allow_private).permits(ip)
+}
+
 impl Resolve for Destinations {
     fn resolve(&self, name: Name) -> Resolving {
         let policy = *self;

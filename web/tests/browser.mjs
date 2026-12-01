@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { chromium } from 'playwright';
+import { navigationThemes } from './navigation-themes.mjs';
 import { readingPlan } from './reading-plan.mjs';
 import { profileTokens } from './profile-tokens.mjs';
 import { adminMetrics } from './admin-metrics.mjs';
@@ -72,6 +73,7 @@ try {
   assert.equal(await page.locator('.connection-link').count(), 0);
   assert.equal(await page.locator('.library-sidebar').innerText().then(text => text.includes(origin)), false);
   await page.getByRole('link', {name:'Settings',exact:true}).click();
+  await navigationThemes(page);
   await page.getByRole('tab', {name:'About',exact:true}).click();
   await page.getByRole('heading', {name:'Phones and tablets'}).waitFor();
   const version = (await page.locator('.st-about-product small').innerText()).match(/Version ([\d.]+) · Build \d+/)?.[1];

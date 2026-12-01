@@ -26,6 +26,7 @@ resvg = { version = "0.48", default-features = false }
 roxmltree = "0.21"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+syntect = { version = "=5.3.0", default-features = false, features = ["default-syntaxes", "regex-fancy"] }
 tempfile = "3"
 thiserror = "2"
 ttf-parser = "0.25"

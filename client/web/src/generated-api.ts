@@ -767,6 +767,61 @@ export interface Schemas {
     part: number;
     quote: string;
   };
+  KindleDeliveryConfig: {
+    recipient: string;
+    sender: string;
+    host: string;
+    port: 465 | 587;
+    username: string;
+    has_password: boolean;
+  };
+  KindleDeliveryState: {
+    available: boolean;
+    enabled: boolean;
+    revision: number;
+    config: Schemas["KindleDeliveryConfig"] | null;
+  };
+  BooxDeliveryConfig: {
+    network: string;
+    address: string | null;
+    to_library: boolean;
+  };
+  BooxDeliveryState: {
+    available: boolean;
+    enabled: boolean;
+    revision: number;
+    config: Schemas["BooxDeliveryConfig"] | null;
+  };
+  DeviceDelivery: {
+    kindle: Schemas["KindleDeliveryState"];
+    boox: Schemas["BooxDeliveryState"];
+  };
+  DeviceDeliveryRevision: {
+    revision: number;
+  };
+  ToggleDeviceDelivery: {
+    revision: number;
+    enabled: boolean;
+  };
+  KindleDeliveryDraft: {
+    recipient: string;
+    sender: string;
+    host: string;
+    port: 465 | 587;
+    username?: string;
+    revision: number;
+    password?: string;
+  };
+  BooxDeliveryDraft: {
+    network: string;
+    address: string | null;
+    to_library: boolean;
+    revision: number;
+  };
+  BooxDevice: {
+    address: string;
+    model: string;
+  };
 }
 
 export interface Operations {
@@ -3069,6 +3124,58 @@ export interface Operations {
       "503": Schemas["ApiError"] | string;
     };
   };
+  listPluginDescriptors: {
+    responses: {
+      "200": Array<{
+        id: string;
+        capability: string;
+        scope: string;
+        available: boolean;
+      }>;
+    };
+  };
+  getDeviceDelivery: {
+    responses: {
+      "200": Schemas["DeviceDelivery"];
+    };
+  };
+  toggleDeviceDelivery: {
+    path: {
+      kind: "kindle" | "boox";
+    };
+    body: Schemas["ToggleDeviceDelivery"];
+    responses: {
+      "200": Schemas["DeviceDelivery"];
+    };
+  };
+  saveKindleDelivery: {
+    body: Schemas["KindleDeliveryDraft"];
+    responses: {
+      "200": Schemas["DeviceDelivery"];
+    };
+  };
+  saveBooxDelivery: {
+    body: Schemas["BooxDeliveryDraft"];
+    responses: {
+      "200": Schemas["DeviceDelivery"];
+    };
+  };
+  discoverBooxDevices: {
+    body: Schemas["DeviceDeliveryRevision"];
+    responses: {
+      "200": Array<Schemas["BooxDevice"]>;
+    };
+  };
+  deliverBook: {
+    path: {
+      id: string;
+      kind: "kindle" | "boox";
+    };
+    body: Schemas["DeviceDeliveryRevision"];
+    responses: {
+      "204": void;
+    };
+  };
 }
 
 export interface Paths {
@@ -3502,6 +3609,27 @@ export interface Paths {
   "/api/v1/dictionary/convert": {
     post: Operations["convertReaderDictionary"];
   };
+  "/api/v1/plugins": {
+    get: Operations["listPluginDescriptors"];
+  };
+  "/api/v1/plugins/device-send": {
+    get: Operations["getDeviceDelivery"];
+  };
+  "/api/v1/plugins/device-send/{kind}/enabled": {
+    put: Operations["toggleDeviceDelivery"];
+  };
+  "/api/v1/plugins/device-send/kindle/settings": {
+    put: Operations["saveKindleDelivery"];
+  };
+  "/api/v1/plugins/device-send/boox/settings": {
+    put: Operations["saveBooxDelivery"];
+  };
+  "/api/v1/plugins/device-send/boox/discover": {
+    post: Operations["discoverBooxDevices"];
+  };
+  "/api/v1/docs/{id}/send/{kind}": {
+    post: Operations["deliverBook"];
+  };
 }
 
 export type EndpointPath = keyof Paths;
@@ -3848,4 +3976,18 @@ export const endpoints = {
   narrateBookPart: { method: "POST", path: "/api/v1/docs/{id}/assistant/speak", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
   /** Convert a text-only MDict or StarDict import for offline lookup */
   convertReaderDictionary: { method: "POST", path: "/api/v1/dictionary/convert", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
+  /** Enumerate built-in and storage plugin scopes and access */
+  listPluginDescriptors: { method: "GET", path: "/api/v1/plugins", servers: ["/"], security: [] },
+  /** Read the current account’s device delivery settings */
+  getDeviceDelivery: { method: "GET", path: "/api/v1/plugins/device-send", servers: ["/"], security: [] },
+  /** Enable or disable a delivery plugin */
+  toggleDeviceDelivery: { method: "PUT", path: "/api/v1/plugins/device-send/{kind}/enabled", servers: ["/"], security: [] },
+  /** Test SMTP and save Kindle delivery settings */
+  saveKindleDelivery: { method: "PUT", path: "/api/v1/plugins/device-send/kindle/settings", servers: ["/"], security: [] },
+  /** Save a BooxDrop subnet and default destination */
+  saveBooxDelivery: { method: "PUT", path: "/api/v1/plugins/device-send/boox/settings", servers: ["/"], security: [] },
+  /** Discover BooxDrop receivers within the saved subnet */
+  discoverBooxDevices: { method: "POST", path: "/api/v1/plugins/device-send/boox/discover", servers: ["/"], security: [] },
+  /** Send an owned book using the chosen device delivery plugin */
+  deliverBook: { method: "POST", path: "/api/v1/docs/{id}/send/{kind}", servers: ["/"], security: [] },
 } as const;

@@ -3,7 +3,7 @@
   "packages": [
     {
       "name": "lampbean-native",
-      "version": "0.6.4",
+      "version": "0.6.5",
       "path": "ext/lampbean-native",
       "module": "lampbean-native"
     },

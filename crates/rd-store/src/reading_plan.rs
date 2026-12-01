@@ -1,4 +1,5 @@
 use axum::{Json, extract::State, http::StatusCode};
+use rd_plugins::{Activation, ActivationError};
 use serde::{Deserialize, Serialize};
 use sqlx::SqliteConnection;
 
@@ -144,9 +145,12 @@ pub(super) async fn save(
     if input.revision != revision {
         return Err(stale());
     }
-    if !enabled {
-        return Err(ApiError::forbidden());
-    }
+    Activation { enabled, revision }
+        .require(input.revision)
+        .map_err(|error| match error {
+            ActivationError::Disabled => ApiError::forbidden(),
+            ActivationError::Stale => stale(),
+        })?;
     sqlx::query("UPDATE reading_plan SET name=?,minutes=?,revision=revision+1 WHERE user_id=?")
         .bind(name)
         .bind(input.minutes)

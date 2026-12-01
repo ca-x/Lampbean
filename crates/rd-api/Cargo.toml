@@ -10,6 +10,7 @@ default = ["web-shell"]
 web-shell = []
 
 [dependencies]
+rd-plugins = { path = "../rd-plugins" }
 aimux-core = "=0.7.0"
 aimux-providers = { version = "=0.7.0", default-features = false }
 aimux-provider-utils = { version = "=0.7.0", default-features = false }
@@ -19,6 +20,8 @@ flate2 = "1"
 httpdate = "1"
 html5ever = "0.27"
 markup5ever_rcdom = "0.3"
+lettre = { version = "=0.11.24", default-features = false, features = ["builder", "smtp-transport", "tokio1-rustls-tls"] }
+futures-util = "0.3"
 mdictlib = { version = "=0.2.8", default-features = false }
 quireink-stardict = "=0.3.0"
 base64 = "0.22"
@@ -43,7 +46,7 @@ md-5 = "0.10"
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 rd-store = { path = "../rd-store" }
 rd-remote = { path = "../rd-remote" }
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots", "json"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots", "json", "multipart", "stream"] }
 rd-format = { path = "../rd-format" }
 rust-embed = { version = "8", features = ["debug-embed", "interpolate-folder-path"] }
 sea-orm = { version = "1.1", default-features = false, features = ["sqlx-sqlite", "runtime-tokio", "macros"] }

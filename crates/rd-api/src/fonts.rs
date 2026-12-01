@@ -10,7 +10,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::get,
 };
-use rd_store::{ApiError, Store, User};
+use rd_store::{ApiError, ScopedUser, Store, User};
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, Condition, EntityTrait, QueryFilter, QueryOrder, Set,
     TransactionTrait,
@@ -150,7 +150,7 @@ fn metadata(bytes: &[u8]) -> Result<(Vec<FaceInfo>, &'static str), ApiError> {
     Ok((result, mime))
 }
 async fn upload(
-    user: User,
+    ScopedUser(user): ScopedUser,
     State(store): State<Store>,
     Query(q): Query<Filename>,
     req: Request,

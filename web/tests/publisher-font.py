@@ -29,8 +29,9 @@ with ZipFile(sys.argv[1], "w", ZIP_DEFLATED) as book:
         book.write(fonts / f"HelixMono-{face}.woff2", name)
         rules.append(f'@font-face {{ font-family: FieldPress; font-style: {style}; src: url("{name}"); }}')
     book.writestr("type.css", "\n".join(rules) + "\np, em { font-family: FieldPress; }")
-    code = ('<pre><code>fn find() {\n    let code = "' + "long_identifier_" * 24
+    code = ('<pre><code><span class="kd">fn</span> <span class="nf">find</span>() {\n    let code = "' + "long_identifier_" * 24
             + '";\n    // 中文注释 </code><a class="co" href="#explanation"><img alt="1" src="callout.png"/></a><code>\n}</code></pre>'
             + '<p id="explanation">The listing has one callout.</p>')
     for chapter in ["Leaves", "Shore"]:
-        book.writestr(chapter.lower() + ".xhtml", f'<html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><link href="type.css" rel="stylesheet"/></head><body><h1>{chapter}</h1><p>Wind turns the leaves. <em>Along the shore.</em></p><p lang="zh-CN">一盏灯，一页书。</p>{code}</body></html>')
+        plain = '<pre id="plain-listing"><code class="language-rust">let level = 42; // reading level</code></pre>' if chapter == "Shore" else ""
+        book.writestr(chapter.lower() + ".xhtml", f'<html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><link href="type.css" rel="stylesheet"/></head><body><h1>{chapter}</h1><p>Wind turns the leaves. <em>Along the shore.</em></p><p lang="zh-CN">一盏灯，一页书。</p>{code}{plain}</body></html>')

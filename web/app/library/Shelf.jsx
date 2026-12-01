@@ -7,7 +7,7 @@ import { Select } from '@cloudflare/kumo/components/select';
 import { Toggle } from '@cloudflare/kumo/primitives/toggle';
 import { ToggleGroup } from '@cloudflare/kumo/primitives/toggle-group';
 import { I18nProvider } from 'react-aria-components/I18nProvider';
-import { BooksIcon, CaretRightIcon, CheckIcon, CheckSquareOffsetIcon, CloudIcon, FunnelIcon, ListIcon, MagnifyingGlassIcon, PlusIcon, SquaresFourIcon } from '@phosphor-icons/react';
+import { BooksIcon, CaretRightIcon, CheckIcon, CheckSquareOffsetIcon, CloudIcon, FunnelIcon, ListIcon, MagnifyingGlassIcon, PlusIcon, SquaresFourIcon, XIcon } from '@phosphor-icons/react';
 import { materials, matchesReadingState, readerPath, shelfDepths, shelfBackboards, resolveShelfBackboard, sortedBooks } from '../../../client/web/src/model.ts';
 import BookDisplay, { BookCover, finishes, progressLabel } from './BookDisplay.jsx';
 import CatalogDialogs from './CatalogDialogs.jsx';
@@ -70,6 +70,18 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
   const [recent, setRecent] = useState(() => {
     try { return JSON.parse(localStorage.getItem(recentKey)) || {}; } catch { return {}; }
   });
+  const resumeKey = 'lampbean.resume.hidden.' + user.id;
+  const [dismissed, setDismissed] = useState(() => {
+    try {
+      const ids = JSON.parse(sessionStorage.getItem(resumeKey) || '[]');
+      return new Set(Array.isArray(ids) ? ids : []);
+    } catch { return new Set(); }
+  });
+  function dismissResume(id) {
+    const next = new Set(dismissed).add(id);
+    setDismissed(next);
+    try { sessionStorage.setItem(resumeKey, JSON.stringify([...next])); } catch {}
+  }
   function remember(id) {
     const updated = { ...recent, [id]:Date.now() };
     setRecent(updated);
@@ -298,10 +310,6 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
       : library.data && (!!books.length || !!categories.length || !!folders.length) && <ShelfIndex {...{ t, folders, categories, placement, create, children, folderCards, contents }}
         hasBooks={shown.length > 0} total={books.length} folder={currentFolder} category={currentCategory} chooseCategory={setCategory} chooseFolder={setFolder}/>}
     {activeFolder && <FolderExit folder={activeFolder} {...{folders, t, placement, choosing}} chooseFolder={setFolder}/>}
-    {lead && !searchInside && <a className="lb-resume" href={readerPath(lead.id, lang)} onClick={() => remember(lead.id)}>
-      <BookCover book={lead}/>
-      <span className="lb-resume-copy"><span>{t('继续阅读', 'Continue reading')}</span><strong>{lead.title}</strong>
-        <span>{progressLabel(lead, recent[lead.id], t)}</span></span><CaretRightIcon size={18} aria-hidden="true"/></a>}
     {offline && (filters || fullText) && <p className="lb-muted" role="status">{t('离线时可搜索已缓存的书名和作者。', 'Offline search covers cached titles and authors.')}</p>}
     {!choosing && !searchInside && term && (!currentCategory || !!members.data) && <SearchScope {...{scope, t}} hiddenCount={titles.length - shown.length} clear={clearScope}/>}
     {library.data && (searchInside ? <ShelfSearch key={JSON.stringify([term, revision])} query={term} titleBooks={titles}
@@ -317,6 +325,22 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
         : t('这里暂时没有书', 'No books here')}
         contents={(!term || !scope.length) && <Button onClick={clearFilters}>{t('查看全部书籍', 'Show all books')}</Button>}/>)}
     {folderCards && <ShelfFolders {...{children, contents, layout, placement, t}} chooseFolder={setFolder}/>}
+    {lead && !shownPanel && !dragged && !dismissed.has(lead.id) && <aside className="lb-resume"
+      aria-label={t('继续阅读', 'Continue reading')} onKeyDown={event => {
+        if (event.key === 'Escape') { event.stopPropagation(); dismissResume(lead.id); search.current?.focus({preventScroll:true}); }
+      }}>
+      <a className="lb-resume-link" href={readerPath(lead.id, lang)} onClick={() => { remember(lead.id); dismissResume(lead.id); }}>
+        <BookCover book={lead}/>
+        <span className="lb-resume-copy"><span>{t('继续阅读', 'Continue reading')}</span><strong>{lead.title}</strong>
+          <span>{progressLabel(lead, recent[lead.id], t)}</span></span>
+        <CaretRightIcon size={16} aria-hidden="true"/>
+      </a>
+      <Button variant="ghost" shape="square" className="lb-resume-close"
+        aria-label={t('关闭继续阅读提示', 'Dismiss continue reading')} onClick={() => {
+          dismissResume(lead.id);
+          search.current?.focus({preventScroll:true});
+        }}><XIcon size={18} aria-hidden="true"/></Button>
+    </aside>}
     <CatalogDialogs panel={shownPanel} {...{ close, api, lang, t, folders, categories, currentFolder, mutate, revision, remember, offline, grouped }}
       deletedEmpty={deleted => { if (currentFolder === deleted.id) setFolder(deleted.parent_id || 'root'); close(); reload(); }}
       organizeBook={id => organize([id])}

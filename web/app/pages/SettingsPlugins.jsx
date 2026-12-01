@@ -6,6 +6,7 @@ import { Feedback, Modal, dateTime, jsonRequest, useAction, useResources } from 
 import { setDictionaryPlugin } from "../../assets/reader-dictionary.js";
 
 import SettingsReadingPlan from "./SettingsReadingPlan.jsx";
+import SettingsDeviceSend from "./SettingsDeviceSend.jsx";
 import { AssistantPlugin } from "./SettingsAssistant.jsx";
 
 const paths = ["/remote/plugins", "/remote/sources"];
@@ -361,7 +362,10 @@ function DictionaryPlugin({dictionary, dictionaryError, lang, t}) {
   </section>;
 }
 
-export default function SettingsPlugins({ api, lang, offline, t, navigate, assistant, dictionary, dictionaryError, headingRef, historyHeadingRef, planHeadingRef, showHistoryFirst }) {
+export default function SettingsPlugins({ api, lang, offline, t, navigate, assistant, dictionary, dictionaryError, headingRef, historyHeadingRef, planHeadingRef, showHistoryFirst, deviceKind, deviceBook, deviceHeadingRef }) {
+  const deviceSend = <SettingsDeviceSend key={deviceKind || "device-send"} {...{api, offline, t}}
+    active={deviceKind} book={deviceBook} headingRef={deviceHeadingRef}/>;
+  if (deviceKind) return deviceSend;
   const plugins = <section key="plugins" className="st-group">
       <h2 ref={headingRef} id="plugins" className="st-deep-target" tabIndex={-1}>{t("远程书架插件", "Remote shelf plugins")}</h2>
       {offline ? <p className="st-hint">{t("联网后可管理远程书架。", "Connect to manage your remote shelves.")}</p>
@@ -372,6 +376,6 @@ export default function SettingsPlugins({ api, lang, offline, t, navigate, assis
   const plan = <SettingsReadingPlan key="reading-plan" headingRef={planHeadingRef} {...{api, t, offline}}/>;
   const readingAssistant = <AssistantPlugin key="assistant" {...{assistant, api, t, navigate}}/>;
   return <div className="st-stack">{showHistoryFirst
-    ? [history, plugins, readingAssistant, plan, dictionaries]
-    : [readingAssistant, plan, dictionaries, plugins, history]}</div>;
+    ? [history, plugins, readingAssistant, plan, dictionaries, deviceSend]
+    : [readingAssistant, plan, dictionaries, deviceSend, plugins, history]}</div>;
 }

@@ -3,6 +3,7 @@ mod ai_provider;
 mod assistant;
 mod catalog;
 mod coding;
+mod device_send;
 mod dictionary;
 mod documents;
 mod entity;
@@ -14,6 +15,7 @@ mod lan;
 mod mcp;
 mod metrics;
 mod pages;
+mod plugins;
 mod remote;
 mod render_cache;
 mod shelf_assets;
@@ -180,6 +182,8 @@ pub async fn application(store: Store, cache_bytes: u64) -> Result<Router> {
         .merge(lan::router())
         .merge(remote::router(store.root()))
         .merge(assistant::router(store.root()))
+        .merge(device_send::router(store.root())?)
+        .merge(plugins::router())
         .merge(jobs::router())
         .route("/admin/metrics", get(metrics::admin))
         .route("/events", get(events))

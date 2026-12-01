@@ -9,6 +9,7 @@ import { readerPath } from '../../../client/web/src/model.ts';
 import { BookCover, FolderPreview } from './BookDisplay.jsx';
 import { folderChoices, useResource } from './catalog.js';
 import './chapter-contents.css';
+import { DeviceSendBook, useDeviceSend } from './DeviceSend.jsx';
 
 function FolderEditor({ folders, categories, kind, t, initialParent, apply, busy, creating, close }) {
   const [id, setId] = useState('new'), [name, setName] = useState('');
@@ -129,13 +130,15 @@ function Membership({ api, t, book, categories, apply, busy, revision }) {
   </details>;
 }
 
-function Record({ book, api, t, lang, categories, apply, busy, revision, remember, organizeBook, close, detailsMode }) {
+function Record({ book, api, t, lang, categories, apply, busy, revision, remember, organizeBook, close, detailsMode, offline, onSendingChange }) {
   const [tab, setTab] = useState(detailsMode), [name, setName] = useState(book.title), [author, setAuthor] = useState(book.authors);
+  const deviceSend = useDeviceSend(api, offline);
   return <>
     <div className="lb-record-id"><BookCover book={book}/><div>
       <h3>{book.title}</h3>{book.authors && <p>{book.authors}</p>}
       <small>{book.format.toUpperCase()} · {book.kind === 'fixed' ? t(book.pages + ' 页', book.pages + ' pages') : t(book.pages + ' 节', book.pages + ' sections')}</small>
     </div></div>
+    <DeviceSendBook state={deviceSend} {...{api, book, offline, t}} disabled={busy} onBusyChange={onSendingChange}/>
     <Tabs variant="underline" value={tab} onValueChange={setTab}
       tabs={[{ value:'contents', label:t('目录', 'Contents') }, { value:'record', label:t('书籍信息', 'Book information') }]} />
     {tab === 'contents' ? <Contents {...{ api, book, t, lang, remember }}/> : <>
@@ -201,11 +204,12 @@ function EmptyFolder({ folder, t, busy, apply, close, deletedEmpty }) {
 export default function CatalogDialogs({ panel, close, complete, mutate, ...props }) {
   const { t } = props;
   const [busy, setBusy] = useState(false), [feedback, setFeedback] = useState(null);
+  const [sending, setSending] = useState(false);
   const busyRef = React.useRef(false);
   const mode = panel?.mode;
-  const closeDialog = () => { if (!busyRef.current) { setFeedback(null); close(); } };
+  const closeDialog = () => { if (!busyRef.current && !sending) { setFeedback(null); close(); } };
   async function apply(path, method, body) {
-    if (busyRef.current) return false;
+    if (busyRef.current || sending) return false;
     busyRef.current = true; setBusy(true); setFeedback(null);
     try {
       const result = await mutate(path, method, body);
@@ -224,17 +228,17 @@ export default function CatalogDialogs({ panel, close, complete, mutate, ...prop
     create:panel?.kind === 'folder' ? t('新建文件夹', 'New folder') : t('新建分类', 'New category'),
     manage:t('管理文件夹与分类', 'Manage folders and categories'), detail:t('书籍详情', 'Book details'), delete:t('移除书籍', 'Remove books')
   };
-  const shared = { ...props, apply, busy:busy || props.offline, close:closeDialog };
+  const shared = { ...props, apply, busy:busy || sending || props.offline, close:closeDialog };
   return <Dialog.Root role={mode === 'delete' ? 'alertdialog' : 'dialog'} open={!!panel} onOpenChange={open => { if (!open) closeDialog(); }}>
     <Dialog size="lg" className="lb-shelf-dialog">
       <div className="lb-dialog-title"><Dialog.Title>{heading[mode]}</Dialog.Title>
-        {mode !== 'delete' && <Button shape="square" variant="ghost" disabled={busy} aria-label={t('关闭', 'Close')} icon={<XIcon size={18}/>} onClick={closeDialog}/>}
+        {mode !== 'delete' && <Button shape="square" variant="ghost" disabled={busy || sending} aria-label={t('关闭', 'Close')} icon={<XIcon size={18}/>} onClick={closeDialog}/>}
       </div>
       {mode === 'manage' && <ManageIndex {...shared}/>}
       {mode === 'group' && <GroupBooks {...shared} panel={panel}/>}
       {mode === 'emptyFolder' && <EmptyFolder {...shared} folder={panel.folder}/>}
       {mode === 'create' && <FolderEditor {...shared} key={panel.kind} kind={panel.kind} creating initialParent={props.currentFolder === 'all' ? 'root' : props.currentFolder}/>}
-      {mode === 'detail' && <Record key={panel.book.id} {...shared} book={panel.book} detailsMode={panel.detailsMode || 'contents'}/>}
+      {mode === 'detail' && <Record key={panel.book.id} {...shared} book={panel.book} detailsMode={panel.detailsMode || 'contents'} onSendingChange={setSending}/>}
       {mode === 'delete' && <RemoveBooks {...shared} ids={panel.ids} complete={() => { setFeedback(null); complete(); }}/>}
       {feedback && <p className={feedback.error ? 'lb-shelf-error' : 'lb-saved'} role={feedback.error ? 'alert' : 'status'}>
         {!feedback.error && <CheckIcon size={16}/>} {feedback.text}</p>}

@@ -480,6 +480,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2af50177e190e07a26ab74f8b1efbfe2ef87da2116221318cb1c2e82baf7de06"
 
 [[package]]
+name = "bincode"
+version = "1.3.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b1f45e9417d87227c7a56d22e471c6206462cba514c7590c09aff4cf6d1ddcad"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "bit-set"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1230,6 +1239,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "email-encoding"
+version = "0.4.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9f690ae2169f2ceb3f45b28b6fcd8fa16839f2f5c8818546774b9425f5f71004"
+dependencies = [
+ "base64 0.23.1",
+ "memchr",
+]
+
+[[package]]
 name = "email_address"
 version = "0.2.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1320,6 +1339,17 @@ dependencies = [
 
 [[package]]
 name = "fancy-regex"
+version = "0.16.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "998b056554fbe42e03ae0e152895cd1a7e1002aec800fdc6635d20270260c46f"
+dependencies = [
+ "bit-set",
+ "regex-automata",
+ "regex-syntax",
+]
+
+[[package]]
+name = "fancy-regex"
 version = "0.19.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d301f5bf187b3c295fce6468d3875037a0bccc5f6b151c63cac2f85babf21912"
@@ -1394,6 +1424,12 @@ dependencies = [
  "futures-sink",
  "spin 0.9.9",
 ]
+
+[[package]]
+name = "fnv"
+version = "1.0.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3f9eec918d3f24069decb9af1554cad7c880e2da24a9afd88aca000531ab82c1"
 
 [[package]]
 name = "foldhash"
@@ -2341,7 +2377,7 @@ dependencies = [
  "bytecount",
  "data-encoding",
  "email_address",
- "fancy-regex",
+ "fancy-regex 0.19.2",
  "fraction",
  "getrandom 0.3.4",
  "idna",
@@ -2397,7 +2433,7 @@ dependencies = [
 
 [[package]]
 name = "lampbean-native"
-version = "0.6.4"
+version = "0.6.5"
 dependencies = [
  "anyhow",
  "image",
@@ -2419,6 +2455,33 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 dependencies = [
  "spin 0.9.9",
+]
+
+[[package]]
+name = "lettre"
+version = "0.11.24"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f294f3d7cdb313e578acef7d7727d4e8d897e0fcd0d6d58c19959cec95073f19"
+dependencies = [
+ "async-trait",
+ "base64 0.23.1",
+ "email-encoding",
+ "email_address",
+ "fastrand",
+ "futures-io",
+ "futures-util",
+ "httpdate",
+ "idna",
+ "mime",
+ "nom 8.0.0",
+ "percent-encoding",
+ "quoted_printable",
+ "rustls",
+ "socket2",
+ "tokio",
+ "tokio-rustls",
+ "url",
+ "webpki-roots",
 ]
 
 [[package]]
@@ -3720,6 +3783,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "quoted_printable"
+version = "0.5.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "478e0585659a122aa407eb7e3c0e1fa51b1d8a870038bd29f0cf4a8551eea972"
+
+[[package]]
 name = "r-efi"
 version = "5.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3852,7 +3921,7 @@ dependencies = [
 
 [[package]]
 name = "rd-api"
-version = "0.6.4"
+version = "0.6.5"
 dependencies = [
  "aimux-core",
  "aimux-provider-utils",
@@ -3867,6 +3936,7 @@ dependencies = [
  "directories",
  "flate2",
  "fs2",
+ "futures-util",
  "html5ever",
  "http-range-header",
  "httpdate",
@@ -3874,6 +3944,7 @@ dependencies = [
  "hyper-util",
  "if-addrs",
  "image",
+ "lettre",
  "markup5ever_rcdom",
  "md-5 0.10.6",
  "mdictlib",
@@ -3883,6 +3954,7 @@ dependencies = [
  "quireink-stardict",
  "rcgen",
  "rd-format",
+ "rd-plugins",
  "rd-remote",
  "rd-store",
  "reqwest",
@@ -3910,7 +3982,7 @@ dependencies = [
 
 [[package]]
 name = "rd-format"
-version = "0.6.4"
+version = "0.6.5"
 dependencies = [
  "base64 0.22.1",
  "blake3",
@@ -3929,6 +4001,7 @@ dependencies = [
  "roxmltree",
  "serde",
  "serde_json",
+ "syntect",
  "tempfile",
  "thiserror",
  "ttf-parser",
@@ -3936,8 +4009,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "rd-plugins"
+version = "0.6.5"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "rd-remote"
-version = "0.6.4"
+version = "0.6.5"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -3946,6 +4026,7 @@ dependencies = [
  "futures-util",
  "http",
  "opendal",
+ "rd-plugins",
  "reqsign-aws-v4",
  "reqsign-core",
  "reqwest",
@@ -3960,7 +4041,7 @@ dependencies = [
 
 [[package]]
 name = "rd-store"
-version = "0.6.4"
+version = "0.6.5"
 dependencies = [
  "argon2",
  "axum",
@@ -3971,6 +4052,7 @@ dependencies = [
  "hex",
  "icu_segmenter",
  "image",
+ "rd-plugins",
  "sea-orm",
  "serde",
  "serde_json",
@@ -4162,6 +4244,7 @@ dependencies = [
  "hyper-util",
  "js-sys",
  "log",
+ "mime_guess",
  "percent-encoding",
  "pin-project-lite",
  "quinn",
@@ -4399,6 +4482,7 @@ version = "0.23.46"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "48e13bd8c0e9365c43cfa5c9e8f9ad49d3c8444926c9aac819e0e4dc503c8fdf"
 dependencies = [
+ "log",
  "once_cell",
  "ring",
  "rustls-pki-types",
@@ -5303,6 +5387,24 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "syntect"
+version = "5.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "656b45c05d95a5704399aeef6bd0ddec7b2b3531b7c9e900abbf7c4d2190c925"
+dependencies = [
+ "bincode",
+ "fancy-regex 0.16.2",
+ "flate2",
+ "fnv",
+ "once_cell",
+ "regex-syntax",
+ "serde",
+ "serde_derive",
+ "thiserror",
+ "walkdir",
 ]
 
 [[package]]

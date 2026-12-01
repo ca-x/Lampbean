@@ -11,6 +11,7 @@ use axum::{
     routing::{get, post},
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
+use rd_plugins::{Activation, ActivationError};
 use rd_store::{ApiError, Document, Mode, ScopedUser, Store, User};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -97,13 +98,15 @@ impl Row {
     }
 
     fn check(&self, revision: i64) -> Result<(), ApiError> {
-        if !self.enabled {
-            return Err(ApiError::forbidden());
+        Activation {
+            enabled: self.enabled,
+            revision: self.revision,
         }
-        if self.revision != revision {
-            return Err(changed());
-        }
-        Ok(())
+        .require(revision)
+        .map_err(|error| match error {
+            ActivationError::Disabled => ApiError::forbidden(),
+            ActivationError::Stale => changed(),
+        })
     }
 
     async fn text(

@@ -21,6 +21,16 @@ pub struct Provider {
     pub fields: Vec<Field>,
 }
 
+impl rd_plugins::Plugin for Provider {
+    fn descriptor(&self) -> rd_plugins::Descriptor<'_> {
+        rd_plugins::Descriptor {
+            id: &self.id,
+            capability: rd_plugins::Capability::RemoteStorage,
+            scope: rd_plugins::Scope::LibraryAccount,
+        }
+    }
+}
+
 /// An OpenDAL configuration option that this plugin accepts from its owner.
 #[derive(Clone, Debug, Serialize)]
 pub struct Field {

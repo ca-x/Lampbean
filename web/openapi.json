@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Lampbean reader API",
-    "version": "0.6.4",
+    "version": "0.6.5",
     "license": {
       "name": "Apache License 2.0",
       "identifier": "Apache-2.0"
@@ -10395,6 +10395,237 @@
           }
         }
       }
+    },
+    "/api/v1/plugins": {
+      "get": {
+        "operationId": "listPluginDescriptors",
+        "summary": "Enumerate built-in and storage plugin scopes and access",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "capability": {
+                        "type": "string"
+                      },
+                      "scope": {
+                        "type": "string"
+                      },
+                      "available": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "capability",
+                      "scope",
+                      "available"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plugins/device-send": {
+      "get": {
+        "operationId": "getDeviceDelivery",
+        "summary": "Read the current account’s device delivery settings",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceDelivery"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plugins/device-send/{kind}/enabled": {
+      "put": {
+        "operationId": "toggleDeviceDelivery",
+        "summary": "Enable or disable a delivery plugin",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceDelivery"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToggleDeviceDelivery"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "kindle",
+                "boox"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/plugins/device-send/kindle/settings": {
+      "put": {
+        "operationId": "saveKindleDelivery",
+        "summary": "Test SMTP and save Kindle delivery settings",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceDelivery"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KindleDeliveryDraft"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plugins/device-send/boox/settings": {
+      "put": {
+        "operationId": "saveBooxDelivery",
+        "summary": "Save a BooxDrop subnet and default destination",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceDelivery"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BooxDeliveryDraft"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plugins/device-send/boox/discover": {
+      "post": {
+        "operationId": "discoverBooxDevices",
+        "summary": "Discover BooxDrop receivers within the saved subnet",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BooxDevice"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceDeliveryRevision"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/docs/{id}/send/{kind}": {
+      "post": {
+        "operationId": "deliverBook",
+        "summary": "Send an owned book using the chosen device delivery plugin",
+        "responses": {
+          "204": {
+            "description": "Delivery accepted"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceDeliveryRevision"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "kindle",
+                "boox"
+              ]
+            }
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -14280,6 +14511,257 @@
             "type": "string"
           }
         }
+      },
+      "KindleDeliveryConfig": {
+        "type": "object",
+        "properties": {
+          "recipient": {
+            "type": "string"
+          },
+          "sender": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer",
+            "enum": [
+              465,
+              587
+            ]
+          },
+          "username": {
+            "type": "string"
+          },
+          "has_password": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "recipient",
+          "sender",
+          "host",
+          "port",
+          "username",
+          "has_password"
+        ]
+      },
+      "KindleDeliveryState": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "config": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KindleDeliveryConfig"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "available",
+          "enabled",
+          "revision",
+          "config"
+        ]
+      },
+      "BooxDeliveryConfig": {
+        "type": "object",
+        "properties": {
+          "network": {
+            "type": "string"
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "to_library": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "network",
+          "address",
+          "to_library"
+        ]
+      },
+      "BooxDeliveryState": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "config": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BooxDeliveryConfig"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "available",
+          "enabled",
+          "revision",
+          "config"
+        ]
+      },
+      "DeviceDelivery": {
+        "type": "object",
+        "properties": {
+          "kindle": {
+            "$ref": "#/components/schemas/KindleDeliveryState"
+          },
+          "boox": {
+            "$ref": "#/components/schemas/BooxDeliveryState"
+          }
+        },
+        "required": [
+          "kindle",
+          "boox"
+        ]
+      },
+      "DeviceDeliveryRevision": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "revision"
+        ]
+      },
+      "ToggleDeviceDelivery": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "revision",
+          "enabled"
+        ]
+      },
+      "KindleDeliveryDraft": {
+        "type": "object",
+        "properties": {
+          "recipient": {
+            "type": "string"
+          },
+          "sender": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer",
+            "enum": [
+              465,
+              587
+            ]
+          },
+          "username": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "password": {
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "recipient",
+          "sender",
+          "host",
+          "port",
+          "revision"
+        ]
+      },
+      "BooxDeliveryDraft": {
+        "type": "object",
+        "properties": {
+          "network": {
+            "type": "string"
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "to_library": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "network",
+          "address",
+          "to_library",
+          "revision"
+        ]
+      },
+      "BooxDevice": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "model"
+        ]
       }
     },
     "responses": {

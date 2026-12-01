@@ -11,10 +11,12 @@ import { SearchScope, ShelfSearch } from "./ShelfSearch";
 import { BookContents } from "./BookContents";
 import { BookShelf, Cover, LayoutChoice, readingProgress } from "./BookShelf";
 import { collection } from "./Tools";
+import { eink } from "./display";
 import { countBooks, language, tr } from "./strings";
 import { Action, Choice, Empty, Field, Heading, inset, Muted, Row, shortPhone, touchLayout } from "./ui";
 
 const sorts:Sort[]=["recent","added","title","progress"];
+const dismissedResumes = new Set<string>();
 type Panel="books"|"folders"|"categories"|"move"|"addCategory";
 export function Library() {
   const q=signal(""), fullText=signal(false);
@@ -71,6 +73,17 @@ export function Library() {
   effect(()=>{groupScope(); groupStart.set(0);});
   const searchInside=()=>fullText() && !s.offline() && !cloudView() && !choosing() && !!q().trim();
   const lead=computed(()=>sortedBooks(source().filter(b=>matchesReadingState(b,"inProgress",s.recent()[b.id])),"","recent",s.recent(),language())[0]);
+  const dismissed=signal(0);
+  function resumeKey(id:string) {
+    const conn=s.connection();
+    return JSON.stringify([conn?.origin,conn?.user.id,id]);
+  }
+  const resumeBook=computed(()=>{
+    dismissed();
+    const book=lead();
+    if (book && !dismissedResumes.has(resumeKey(book.id))) return book;
+  });
+  function dismissResume(book:ShelfBook) {dismissedResumes.add(resumeKey(book.id));dismissed.update(n=>n+1);}
   let input:InputRef|undefined;
   effect(()=>{if(s.searchFocus())input?.focus();});
   function inspect(b:Book) {details.set(b);}
@@ -159,13 +172,6 @@ export function Library() {
       <If when={shortPhone()}><ShelfControls/></If>
       <If when={q().trim() && !choosing() && !members.loading()}><SearchScope scope={scope()} hidden={titles().length-result().length} clearScope={clearScope}/></If>
       <If when={showFolders()}><FolderNavigation browser={folders} drag={drag} preview={folderCards()}/></If>
-      <If when={!cloudView()&&!choosing()&&!q()&&!s.offline()?lead():undefined}>{get=>
-        <Button accessibilityLabel={tr("resume")+" · "+get().title} onPress={()=>s.openBook(get().id,get().title)}
-          class="flex-row items-center gap-2 border-b border-border pb-2 mb-1 focus-visible:ring-2 focus-visible:ring-ring" style={{minHeight:touchLayout()?44:undefined}}>
-          <Text class="text-xs font-semibold text-muted-foreground">{tr("resume")}</Text>
-          <Text class="flex-1 text-sm font-medium text-foreground" style={{numberOfLines:1}}>{get().title}</Text>
-          <Text class="text-xs text-muted-foreground">{readingProgress(get())}  ›</Text>
-        </Button>}</If>
     </View>;
   }
   return <View class="flex-1" onLayout={e=>width.set(e.bounds.size.width)}>
@@ -192,6 +198,24 @@ export function Library() {
       }>
         <ShelfSearch query={q()} titles={titles()} visible={visible()} scope={scope()} clearScope={clearScope} scopeLoading={members.loading()} open={openResult}
           header={<If when={shortPhone()}><ShelfControls/></If>}/>
+      </If>
+      <If when={!cloudView()&&!choosing()&&!q()&&!s.offline()&&!drag.source()?resumeBook():undefined}>{get=>
+        <View class="absolute flex-row items-center gap-1 p-1.5 rounded-xl border border-floating-edge bg-floating" classList={{"shadow-md":!eink()}}
+          style={{right:12,bottom:12,width:Math.min(360,width()-24)}}>
+          <Button accessibilityLabel={tr("resume")+" · "+get().title} onPress={()=>{
+            const book=get();dismissResume(book);void s.openShelfBook(book);
+          }} class="flex-1 flex-row items-center gap-2 p-2 rounded-lg focus-visible:ring-2 focus-visible:ring-ring" style={{minWidth:0,minHeight:60}}>
+            <If when={!isCloudBook(get())}><Cover book={get()} width={34}/></If>
+            <View class="flex-1 gap-0.5" style={{minWidth:0}}><Text class="text-xs text-muted-foreground">{tr("resume")}</Text>
+              <Text class="text-sm font-medium text-foreground" style={{numberOfLines:1}}>{get().title}</Text>
+              <Text class="text-xs text-muted-foreground">{readingProgress(get())}</Text></View>
+            <Text class="text-muted-foreground" accessible={false}>›</Text>
+          </Button>
+          <Button accessibilityLabel={tr("dismissResume")} onPress={()=>dismissResume(get())}
+            class="items-center justify-center rounded-lg hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring" style={{width:44,height:44}}>
+            <Text class="text-lg text-muted-foreground" accessible={false}>×</Text>
+          </Button>
+        </View>}
       </If>
       <If when={drag.source() && folders.current()}><ParentDropZone drag={drag} label={ft("moveUp",folders.name(folders.current()?.parent_id ?? "root"))}/></If>
       <If when={choosing() && !drag.source()}><View testID="book-selection" class="flex-row flex-wrap items-center justify-between gap-2 rounded-xl border border-floating-edge bg-floating backdrop-blur-lg mx-3 mb-2 px-3 py-2 shadow-md">
@@ -220,6 +244,16 @@ function ParentDropZone(p:{drag:ShelfDrag;label:string}) {
 }
 function Details(p:{book:Book;shelf:string;folders:ReturnType<typeof createFolderBrowser>;close:()=>void}) {
   const title=signal(p.book.title), authors=signal(p.book.authors), contents=signal(false);
+  const delivery=signal<s.GetResult<"/plugins/device-send">|null>(null);
+  let request=0;
+  effect(()=>{
+    const conn=s.connection(), run=++request;
+    delivery.set(null);
+    if (!conn || s.offline()) return;
+    void s.get("/plugins/device-send",conn).then(value=>{
+      if (request===run && s.connection()===conn) delivery.set(value);
+    }).catch(()=>{});
+  });
   async function apply(remove:boolean) {
     await s.action(async()=>{
       await s.api("/docs/"+encodeURIComponent(p.book.id),remove?"DELETE":"PATCH",remove?undefined:{title:title(),authors:authors()});
@@ -237,6 +271,12 @@ function Details(p:{book:Book;shelf:string;folders:ReturnType<typeof createFolde
     <Row><Action primary label={tr("save")} onPress={()=>void apply(false)} disabled={!title().trim()||s.working()||s.offline()}/>
       <Action label={tr("cancel")} onPress={p.close}/><Action quiet label={tr("remove")} onPress={()=>void apply(true)} disabled={s.working()}/></Row>
     <If when={!s.offline()}>
+      <If when={delivery()?.kindle.enabled || delivery()?.boox.enabled}><Row>
+        <If when={delivery()?.kindle.enabled}><Action label={tr("sendToKindle")} onPress={()=>void s.openPage(
+          "/settings?book="+encodeURIComponent(p.book.id)+"&lang="+language()+"#send-to-kindle",tr("sendToKindle"))}/></If>
+        <If when={delivery()?.boox.enabled}><Action label={tr("sendToBoox")} onPress={()=>void s.openPage(
+          "/settings?book="+encodeURIComponent(p.book.id)+"&lang="+language()+"#send-to-boox",tr("sendToBoox"))}/></If>
+      </Row></If>
       <Membership bookId={p.book.id} shelf={p.shelf}/>
       <If when={p.folders.supported()}><MoveBooks browser={p.folders} bookIds={[p.book.id]} onMoved={p.close}/></If>
     </If>

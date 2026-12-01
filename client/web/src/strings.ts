@@ -132,6 +132,8 @@ const words = {
   importing: ["Importing %{name}…", "正在导入《%{name}》…"], imported: ["Imported %{n}", "已导入 %{n} 本"],
   emptyShelf: ["Your shelf is ready", "书架已就绪"],
   emptyHint: ["Import your first book to start reading.", "导入你的第一本书，即可开始阅读。"],
+  sendToKindle: ["Send to Kindle", "发送到 Kindle"], sendToBoox: ["Send to BOOX", "发送到文石"],
+  dismissResume: ["Dismiss continue reading", "关闭继续阅读提示"],
   resume: ["Continue reading", "继续阅读"], openBook: ["Read", "阅读"], page: ["Page %{n}", "第 %{n} 页"], section: ["Section %{n}", "第 %{n} 节"],
   record: ["Book details", "书籍详情"], author: ["Author", "作者"], unknownAuthor: ["Unknown author", "作者未知"],
   save: ["Save", "保存"], cancel: ["Cancel", "取消"], saved: ["Saved", "已保存"], trash: ["Trash", "回收站"],

@@ -15,6 +15,21 @@ export function pdfTools({total,jump,zoom,fit,mode,pan,rotate,mountChoices}) {
   document.body.append(popup);
   const updateChoices=mountChoices(choices,{t,fit,mode,popup});
   const hand=control('','hand-tool',()=>{const active=hand.getAttribute('aria-pressed')!=='true';hand.setAttribute('aria-pressed',active);pan(active);});
+  // Chromium can omit the native Space click when a touch just activated this button.
+  let spaceHeld=false;
+  hand.addEventListener('keydown',event=>{
+    if(event.key!==' '||event.defaultPrevented||event.isComposing||event.altKey||event.ctrlKey||event.metaKey)return;
+    event.preventDefault();
+    if(!event.repeat)spaceHeld=true;
+  });
+  hand.addEventListener('keyup',event=>{
+    if(event.key!==' '||!spaceHeld)return;
+    spaceHeld=false;
+    if(event.defaultPrevented||event.isComposing)return;
+    event.preventDefault();
+    hand.click();
+  });
+  hand.addEventListener('blur',()=>{spaceHeld=false;});
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),path=document.createElementNS(svg.namespaceURI,'path');
   svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
   path.setAttribute('d','M7 13V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-6a1.5 1.5 0 0 1 3 0v6-4a1.5 1.5 0 0 1 3 0v8c0 4-2 6-6 6-3 0-4-1-6-4l-3-4c-1-2 1-3 2-2z');

@@ -1,0 +1,54 @@
+.st-send-settings { max-inline-size: 46rem; }
+.st-send-settings .st-heading-actions { gap: 4px 14px; }
+.st-box.st-send-editor {
+  display: grid;
+  container-type: inline-size;
+  gap: 14px;
+  padding-block: var(--st-inset);
+}
+.st-box.st-send-editor > :not(:first-child) { border-block-start: 0; }
+.st-send-fields { display: grid; gap: 14px; min-inline-size: 0; }
+.st-send-fields > *, .st-send-host > *, .st-send-smtp { min-inline-size: 0; }
+.st-send-smtp {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.st-send-smtp legend { padding: 0; margin-block-end: 10px; font-weight: 600; }
+.st-send-host { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.st-send-host > :first-child { flex: 1 1 12rem; }
+.st-send-port, .st-send-results { display: grid; gap: 6px; }
+.st-send-port > div { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.st-send-port label { display: inline-flex; align-items: center; gap: 6px; min-block-size: 44px; }
+.st-send-port input { accent-color: var(--brand); }
+.st-box.st-send-editor > .st-send-mode { border-block-start: 1px solid var(--st-rule); }
+.st-send-results ul {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+}
+.st-send-results button { white-space: normal; max-inline-size: 100%; }
+.st-send-device button { justify-self: start; }
+.st-send-editor .st-row-actions { justify-content: start; }
+.st-send-settings .lb-feedback { padding: .55rem .8rem; margin-block: 8px; }
+.st-send-plugin-row { flex-wrap: wrap; }
+.st-send-plugin-row .st-person { flex: 1 1 12rem; }
+.st-send-settings [role=switch] { flex-shrink: 0; }
+.st-send-settings [role=switch][aria-checked=true] {
+  background: var(--brand);
+  --tw-ring-color: var(--brand);
+}
+.st-send-settings [role=switch][aria-checked=true] > div { background: var(--panel); }
+.st-send-editor :is(button:not([role=switch]), input:not([type=radio])) { min-block-size: 44px; }
+@container (min-width: 32rem) {
+  .st-send-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .st-send-device { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+}
+@media (pointer: coarse) {
+  .st-send-editor input:not([type=radio]) { font-size: 16px; }
+}

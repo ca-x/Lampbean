@@ -8,6 +8,24 @@ import {createInterface} from 'node:readline';
 import {chromium} from 'playwright';
 import {verifyBrowserHandoff} from './reader-handoff.mjs';
 
+async function copyTransferLink(page, transfer) {
+  await page.bringToFront();
+  const previous=await page.evaluate(()=>navigator.clipboard.readText());
+  await transfer.getByRole('button',{name:'Copy link'}).click();
+  // The click completes before the browser finishes writing to the clipboard.
+  const link=await page.evaluate(async prior=>{
+    const deadline=performance.now()+5000;
+    do {
+      const text=await navigator.clipboard.readText();
+      if(text && text!==prior)return text;
+      await new Promise(resolve=>setTimeout(resolve,50));
+    } while(performance.now()<deadline);
+    return "";
+  },previous);
+  assert.ok(URL.canParse(link),'Copy link did not put a URL on the clipboard');
+  return new URL(link);
+}
+
 const dir=await mkdtemp(join(tmpdir(),'lampbean-transfer-'));
 const server=spawn(resolve(process.argv[2]||'../target/debug/rd-server'),['--data-dir',dir,'--listen','127.0.0.1:0'],{stdio:['ignore','pipe','inherit']});
 let browser;
@@ -48,8 +66,7 @@ try{
   await library.setViewportSize({width:1280,height:760});
   await panel.getByRole('button',{name:'Copy link'}).waitFor();
   if(process.env.TRANSFER_SHOTS) await library.screenshot({path:join(process.env.TRANSFER_SHOTS,'transfer-desktop.png')});
-  await panel.getByRole('button',{name:'Copy link'}).click();
-  const embeddedLink=new URL(await library.evaluate(()=>navigator.clipboard.readText()));
+  const embeddedLink=await copyTransferLink(library,panel);
   assert.equal(embeddedLink.pathname,'/transfer');
   assert.equal(embeddedLink.searchParams.has('view'),false);
   await approval.goto(embeddedLink.href);
@@ -61,8 +78,7 @@ try{
   await panel.getByRole('button',{name:'Create transfer'}).waitFor();
   await library.close();
   await page.goto(origin+'/transfer?lang=en');
-  await page.getByRole('button',{name:'Copy link'}).click();
-  const link=new URL(await page.evaluate(()=>navigator.clipboard.readText()));
+  const link=await copyTransferLink(page,page);
   assert.equal(link.origin,origin);
   assert.deepEqual([...new URLSearchParams(link.hash.slice(1)).keys()],['id','code']);
   await approval.goto(link.href);

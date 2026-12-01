@@ -2,6 +2,7 @@
 
 mod annotations;
 mod archive;
+mod code;
 pub use annotations::{PdfMark, PdfMarkStyle, annotated_pdf};
 mod css;
 mod epub;

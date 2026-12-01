@@ -37,7 +37,10 @@
   <button id="highlight" data-msg="highlight"></button><button id="mark-style" data-msg="pen-tool" data-label="pen-options" aria-haspopup="dialog"></button><button id="note" data-msg="note"></button><button id="copy" data-msg="copy"></button><button id="find-selection" data-msg="selection-search" data-label="find"></button><button id="lookup-word" data-msg="selection-lookup" aria-haspopup="dialog" aria-controls="dialog" hidden></button><button id="remove-mark" data-msg="delete" hidden></button>
 </div>
 <small id="folio" hidden></small>
-<button id="pause-turns" data-msg="pause-turns" hidden></button>
+<button id="pause-turns" type="button" data-label="pause-turns" hidden>
+  <span data-msg="pause-turns"></span><span class="turn-remaining" aria-hidden="true"></span>
+  <progress class="turn-pace" value="0" max="1" aria-hidden="true"></progress>
+</button>
 <aside id="speech-player" data-label="speech-start" hidden>
   <p id="speech-status" role="status"></p>
   <div><audio id="speech-audio" controls data-label="speech-start" hidden></audio><button id="speech-stop" class="ico" data-icon="close" data-label="speech-stop"></button></div>

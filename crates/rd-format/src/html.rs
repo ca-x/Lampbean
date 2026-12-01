@@ -52,6 +52,7 @@ pub(super) struct Section {
     pub text: String,
     pub heading: Option<String>,
     pub images: Vec<String>,
+    pub(super) syntax_budget: usize,
 }
 
 pub(super) fn escape_into(s: &str, dst: &mut String) {
@@ -80,15 +81,25 @@ pub(super) fn compact(s: &str) -> String {
 
 pub(super) fn sanitize(markup: &str, base: &str, links: &Links) -> Result<Section> {
     let dom = parse_document(RcDom::default(), Default::default()).one(markup);
-    let mut out = Section::default();
+    let mut out = Section {
+        syntax_budget: 128 * 1024,
+        ..Section::default()
+    };
     out.html.push_str("<article class=\"rd-book\">");
-    walk(&dom.document, base, links, &mut out, 0)?;
+    walk(&dom.document, base, links, &mut out, 0, None)?;
     out.html.push_str("</article>");
     out.text = compact(&out.text);
     Ok(out)
 }
 
-fn walk(node: &Handle, base: &str, links: &Links, out: &mut Section, depth: usize) -> Result<()> {
+fn walk(
+    node: &Handle,
+    base: &str,
+    links: &Links,
+    out: &mut Section,
+    depth: usize,
+    parent_pre: Option<&str>,
+) -> Result<()> {
     if depth > 160 {
         return Err(FormatError::Limit("HTML nesting"));
     }
@@ -302,8 +313,23 @@ fn walk(node: &Handle, base: &str, links: &Links, out: &mut Section, depth: usiz
                 out.text.push('\n');
             }
             let start = out.text.len();
-            for child in node.children.borrow().iter() {
-                walk(child, base, links, out, depth + 1)?;
+            let children = node.children.borrow();
+            let language = if tag == "pre" || (tag == "code" && parent_pre.is_some()) {
+                get("data-code-language")
+                    .or_else(|| get("class").and_then(language_class))
+                    .or(parent_pre)
+                    .filter(|name| !name.is_empty())
+            } else {
+                None
+            };
+            if !language.is_some_and(|name| highlight(&children, name, out)) {
+                // Only a single code wrapper inherits the block language. Walk it
+                // normally so publisher classes, anchors and whitespace survive.
+                let child_pre = (tag == "pre" && single_code_wrapper(&children))
+                    .then_some(language.unwrap_or_default());
+                for child in children.iter() {
+                    walk(child, base, links, out, depth + 1, child_pre)?;
+                }
             }
             if out.heading.is_none() && matches!(tag, "h1" | "h2" | "h3" | "h4" | "h5" | "h6") {
                 let label = compact(&out.text[start..]);
@@ -324,7 +350,86 @@ fn walk(node: &Handle, base: &str, links: &Links, out: &mut Section, depth: usiz
         _ => return Ok(()),
     }
     for child in node.children.borrow().iter() {
-        walk(child, base, links, out, depth + 1)?;
+        walk(child, base, links, out, depth + 1, None)?;
     }
     Ok(())
+}
+
+fn language_class(classes: &str) -> Option<&str> {
+    classes.split_ascii_whitespace().find_map(|class| {
+        class
+            .strip_prefix("language-")
+            .or_else(|| class.strip_prefix("lang-"))
+    })
+}
+
+fn single_code_wrapper(children: &[Handle]) -> bool {
+    let mut elements = children.iter().filter(|node| {
+        !matches!(&node.data, NodeData::Text {contents} if contents.borrow().trim().is_empty())
+    });
+    matches!(elements.next().map(|node| &node.data), Some(NodeData::Element {name, ..}) if name.local.as_ref() == "code")
+        && elements.next().is_none()
+}
+
+// Never replace publisher token spans, links or callouts.
+fn highlight(children: &[Handle], language: &str, out: &mut Section) -> bool {
+    let mut text = String::new();
+    for child in children {
+        let NodeData::Text { contents } = &child.data else {
+            return false;
+        };
+        let contents = contents.borrow();
+        if text.len() + contents.len() > out.syntax_budget.min(crate::code::MAX_BLOCK) {
+            return false;
+        }
+        text.push_str(&contents);
+    }
+    out.syntax_budget -= text.len();
+    let Some(html) = crate::code::highlight(language, &text) else {
+        return false;
+    };
+    out.html.push_str(&html);
+    out.text.push_str(&text);
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn highlighted_code_keeps_the_publishers_wrapper_whitespace_and_anchor() {
+        let section = sanitize(
+            r##"<pre class="language-rust">
+  <code id="sample" class="listing language-rust">let x = 1;</code>
+</pre><a href="#sample">Example</a>"##,
+            "chapter.xhtml",
+            &Links::default(),
+        )
+        .unwrap();
+        assert!(
+            section
+                .html
+                .contains("  <code id=\"rd-sample\" class=\"listing language-rust\">")
+        );
+        assert!(section.html.contains("rd-code-number"));
+        assert!(section.html.contains("</code>\n</pre>"));
+        assert!(section.html.contains("href=\"#rd-sample\""));
+        assert_eq!(section.text, "let x = 1; Example");
+    }
+
+    #[test]
+    fn publisher_callouts_and_inline_code_keep_their_structure() {
+        let section = sanitize(
+            r##"<pre data-code-language="rust"><code><span class="k">let</span> x = 1; <a href="#note">1</a></code></pre><p id="note"><code class="language-rust">let y = 2;</code></p>"##,
+            "chapter.xhtml",
+            &Links::default(),
+        ).unwrap();
+        assert!(
+            section
+                .html
+                .contains("<span class=\"k\">let</span> x = 1; <a href=\"#rd-note\">")
+        );
+        assert!(!section.html.contains("rd-code-"));
+    }
 }

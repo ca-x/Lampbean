@@ -1,5 +1,6 @@
 import {useEink} from '../useEink.js';
-import React,{useState} from 'react';
+import React,{useId,useRef,useState} from 'react';
+import {Input} from '@cloudflare/kumo/components/input';
 import {Select} from '@cloudflare/kumo/components/select';
 import {ReaderChoice,mountReaderChoice} from './reader-choice.jsx';
 import {noteList, notePreview} from './note-preview.jsx';
@@ -67,7 +68,64 @@ function TapZones({t,initial,change}) {
   </details>;
 }
 
-function Appearance({t,prefs,presets,reflow,fonts,narrow,change,fontSettingsURL,tapZones,changeTapZones,saveDefaults,resetDefaults}) {
+function SavedLayouts({t,layouts,apply}) {
+  const heading=useId(), feedbackId=useId(), nameField=useRef(null);
+  const [saved,setSaved]=useState(layouts.saved), [selected,select]=useState('');
+  const [name,setName]=useState(''), [feedback,report]=useState(null);
+  const options=Object.fromEntries(saved.map(row=>[row.name,row.name]));
+  const duplicate=saved.some(row=>row.name===name.trim());
+  const limitReached=saved.length>=layouts.limit;
+  function save(event){
+    event.preventDefault();
+    const label=name.trim();
+    if(!label||duplicate){
+      report({error:true,key:duplicate?'layout-name-in-use':'layout-name-required'});
+      nameField.current?.focus();
+      return;
+    }
+    try{
+      setSaved(layouts.save(label));select(label);setName('');
+      report({key:'layout-saved',name:label});
+    }catch{report({error:true,key:'layout-storage-error'});}
+  }
+  function remove(){
+    try{
+      setSaved(layouts.remove(selected));select('');
+      report({key:'layout-removed',name:selected});
+      requestAnimationFrame(()=>nameField.current?.focus());
+    }catch{report({error:true,key:'layout-storage-error'});}
+  }
+  return <details className="details-settings saved-layouts">
+    <summary id={heading}>{t('saved-layouts')}</summary>
+    <div className="form">
+      {!!saved.length&&<>
+        <ReaderChoice label={t('saved-layout')} value={selected||null} placeholder={t('choose-layout')}
+          items={options} onValueChange={select}/>
+        <div className="actions">
+          <Action variant="secondary" disabled={!selected} onClick={()=>{
+            const values=layouts.get(selected);
+            if(!values)return;
+            apply(values);report({key:'layout-applied',name:selected});
+          }}>{t('apply-layout')}</Action>
+          <Action disabled={!selected} onClick={remove}>{t('remove-layout')}</Action>
+        </div>
+      </>}
+      {limitReached?<p className="subtle">{t('layout-limit',{count:layouts.limit})}</p>:
+        <form className="saved-layout-form" aria-labelledby={heading} onSubmit={save}>
+          <Input ref={nameField} name="name" required maxLength={40} autoComplete="off"
+            label={t('layout-name')} value={name} aria-invalid={feedback?.error && ['layout-name-in-use','layout-name-required'].includes(feedback.key) || undefined}
+            aria-describedby={feedback?.error?feedbackId:undefined}
+            onChange={event=>{setName(event.target.value);report(null);}}/>
+          <Action type="submit" variant="secondary">{t('save-current-layout')}</Action>
+        </form>}
+      <p id={feedbackId} role="status" className="subtle" hidden={!feedback}>
+        {feedback&&t(feedback.key,feedback.name?{name:feedback.name}:{})}
+      </p>
+    </div>
+  </details>;
+}
+
+function Appearance({t,prefs,presets,reflow,fonts,narrow,change,fontSettingsURL,tapZones,changeTapZones,saveDefaults,resetDefaults,layouts}) {
   const eink=useEink();
   const [feedback,setFeedback]=useState('');
   const [settings,setSettings]=useState({...prefs});
@@ -115,6 +173,7 @@ function Appearance({t,prefs,presets,reflow,fonts,narrow,change,fontSettingsURL,
     <div className="actions"><Action onClick={()=>{saveDefaults();setFeedback('new-defaults-saved');}}>{t('save-new-defaults')}</Action>
       <Action onClick={()=>{set(resetDefaults());setFeedback('book-defaults-restored');}}>{t('restore-book-defaults')}</Action></div>
     {feedback&&<p role="status" className="subtle">{t(feedback)}</p>}
+    <SavedLayouts t={t} layouts={layouts} apply={set}/>
     <TapZones t={t} initial={tapZones} change={changeTapZones}/>
   </div>;
 }

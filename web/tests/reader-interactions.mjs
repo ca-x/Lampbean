@@ -15,6 +15,8 @@ import {checkEpubOutline} from './reader-outline.mjs';
 import {checkPdfOutlineAndMarks} from './pdf-outline-marks.mjs';
 import {checkOfflinePdf} from './pdf-offline.mjs';
 import {checkReadingJourney} from './reader-journey.mjs';
+import {checkAutomaticTurns} from './reader-automatic-turns.mjs';
+import {checkSavedLayouts} from './reader-layout-profiles.mjs';
 import {seedBooks} from './book-fixtures.mjs';
 
 // Run from web/ after building rd-local, or pass the executable path.
@@ -206,6 +208,8 @@ try {
   await checkTapZones(browser,context,origin,longBook.id);
   await checkDrawingTools(context,origin);
   await checkReadingJourney(context,origin,books.find(item=>item.id!==book.id && item.pages>1));
+  await checkSavedLayouts(context,origin,books[0],books[1]);
+  await checkAutomaticTurns(context,origin);
   await checkPdfToolbar(browser,context,origin,book.id,capture);
   await checkPdfOutlineAndMarks(browser,context,origin);
   await checkOfflinePdf(browser,context,origin,data);

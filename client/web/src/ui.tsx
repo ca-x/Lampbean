@@ -1,23 +1,19 @@
 import { eink, staticDisplay } from "./display";
-import { Image, platform, Text, token, View, windowSize, type InputRef, type JSX, type ViewStyle, type ViewRef } from "nsh";
+import { colorScheme, Image, platform, Text, token, View, windowSize, type InputRef, type JSX, type ViewStyle, type ViewRef } from "nsh";
 import { Button, Input, Select } from "nsh/base";
 import type { Section } from "./model";
 import { shelfSize } from "./model";
+import { navigationIcons } from "./navigationIcons";
 import mark from "../assets/mark.png";
-import shelf from "../assets/shelf.png";
-import notes from "../assets/notes.png";
-import stats from "../assets/stats.png";
-import transfer from "../assets/transfer.png";
-import settings from "../assets/settings.png";
 
 export const form = () => shelfSize(windowSize().width, platform.idiom);
 export const phone = () => form() === "phone";
 export const touchLayout = () => form() !== "desktop";
 export const shortPhone = () => phone() && windowSize().height < 480 && windowSize().width > windowSize().height;
 export const inset = () => phone() ? 16 : form() === "pad" ? 22 : 34;
-const icons = { shelf, notes, stats, transfer, settings };
 export function Glyph(p: { name: Section; size?: number }) {
-  return <Image src={icons[p.name]} style={{width:p.size ?? 26,height:p.size ?? 26,objectFit:"contain"}} />;
+  return <Image src={navigationIcons[eink() ? "eink" : colorScheme()][p.name]}
+    style={{width:p.size ?? 26,height:p.size ?? 26,objectFit:"contain"}} />;
 }
 export function Mark(p: {size: number}) {
   return <Image src={mark} style={{width:p.size,height:p.size,objectFit:"contain"}} />;

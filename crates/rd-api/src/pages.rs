@@ -192,18 +192,35 @@ fn valid_bridge_path(path: &str) -> bool {
     }
     match path.split(['?', '#']).next() {
         Some("/reader" | "/import" | "/transfer") => true,
-        Some("/settings") => matches!(
-            path,
-            "/settings#account"
-                | "/settings#mcp"
-                | "/settings#note-cards"
-                | "/settings#plugins"
-                | "/settings#reading-plan"
-                | "/settings#download-history"
-        ),
+        Some("/settings") => {
+            matches!(
+                path,
+                "/settings#account"
+                    | "/settings#mcp"
+                    | "/settings#note-cards"
+                    | "/settings#plugins"
+                    | "/settings#reading-plan"
+                    | "/settings#download-history"
+                    | "/settings#send-to-kindle"
+                    | "/settings#send-to-boox"
+            ) || valid_device_send_path(path)
+        }
         Some("/notes") => valid_note_card_path(path),
         _ => false,
     }
+}
+
+fn valid_device_send_path(path: &str) -> bool {
+    let Some(book) = path.strip_prefix("/settings?book=") else {
+        return false;
+    };
+    let Some((id, options)) = book.split_once("&lang=") else {
+        return false;
+    };
+    matches!(
+        options,
+        "en#send-to-kindle" | "zh-CN#send-to-kindle" | "en#send-to-boox" | "zh-CN#send-to-boox"
+    ) && uuid::Uuid::parse_str(id).is_ok()
 }
 
 fn valid_note_card_path(path: &str) -> bool {
