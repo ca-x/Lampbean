@@ -198,6 +198,7 @@ fn valid_bridge_path(path: &str) -> bool {
                 | "/settings#mcp"
                 | "/settings#note-cards"
                 | "/settings#plugins"
+                | "/settings#reading-plan"
                 | "/settings#download-history"
         ),
         Some("/notes") => valid_note_card_path(path),
@@ -270,6 +271,7 @@ mod tests {
             "/settings#account",
             "/settings#mcp",
             "/settings#plugins",
+            "/settings#reading-plan",
             "/settings#download-history",
             "/reader?id=book&lang=en",
         ] {

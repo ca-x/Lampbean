@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { chromium } from 'playwright';
+import { readingPlan } from './reading-plan.mjs';
 import { profileTokens } from './profile-tokens.mjs';
 import { adminMetrics } from './admin-metrics.mjs';
 import { noteCards } from './note-cards.mjs';
@@ -61,6 +62,7 @@ try {
   await page.getByRole('link', {name:'Bookshelf',exact:true}).click();
   await page.getByText('Your bookshelf is empty', {exact:true}).waitFor();
   await profileTokens(browser, ctx, origin);
+  await readingPlan(browser, ctx, origin);
   await settingsTrash(page, origin);
   await seedBooks(ctx.request, origin + '/api/v1');
   await page.reload();

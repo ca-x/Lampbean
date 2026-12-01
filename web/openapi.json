@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Lampbean reader API",
-    "version": "0.6.1",
+    "version": "0.6.2",
     "license": {
       "name": "Apache License 2.0",
       "identifier": "Apache-2.0"
@@ -3334,7 +3334,12 @@
           "500": {
             "$ref": "#/components/responses/Internal"
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ExpectedRemoteOwner"
+          }
+        ]
       }
     },
     "/api/v1/stats": {
@@ -9238,6 +9243,169 @@
           }
         }
       }
+    },
+    "/api/v1/plugins/reading-plan": {
+      "get": {
+        "operationId": "getReadingPlanPlugin",
+        "tags": [
+          "Reading"
+        ],
+        "summary": "Read the account reading plan and today’s recorded time",
+        "security": [
+          {
+            "SessionBearer": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadingPlanPlugin"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ExpectedRemoteOwner"
+          }
+        ]
+      },
+      "put": {
+        "operationId": "toggleReadingPlanPlugin",
+        "tags": [
+          "Reading"
+        ],
+        "summary": "Enable or disable the account reading plan",
+        "security": [
+          {
+            "SessionBearer": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadingPlanToggle"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMedia"
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidData"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "204": {
+            "description": "Saved"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ExpectedRemoteOwner"
+          }
+        ]
+      }
+    },
+    "/api/v1/reading-plan": {
+      "put": {
+        "operationId": "saveReadingPlan",
+        "tags": [
+          "Reading"
+        ],
+        "summary": "Create or update the enabled daily reading plan",
+        "security": [
+          {
+            "SessionBearer": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadingPlanDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMedia"
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidData"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "204": {
+            "description": "Saved"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ExpectedRemoteOwner"
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -12886,6 +13054,107 @@
               "error"
             ]
           }
+        ]
+      },
+      "ReadingPlan": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "minutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1440
+          },
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "today_seconds": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "tracking_enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "minutes",
+          "day",
+          "today_seconds",
+          "tracking_enabled"
+        ]
+      },
+      "ReadingPlanPlugin": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "plan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReadingPlan"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "enabled",
+          "revision",
+          "plan"
+        ]
+      },
+      "ReadingPlanToggle": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "revision",
+          "enabled"
+        ]
+      },
+      "ReadingPlanDraft": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Trimmed plan name with no control characters."
+          },
+          "minutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1440
+          }
+        },
+        "required": [
+          "revision",
+          "name",
+          "minutes"
         ]
       }
     },

@@ -5,9 +5,11 @@ import { Switch } from "@cloudflare/kumo/components/switch";
 import { Table } from "@cloudflare/kumo/components/table";
 import { CaretLeftIcon } from "@phosphor-icons/react/CaretLeft";
 import { CaretRightIcon } from "@phosphor-icons/react/CaretRight";
+import ReadingPlanProgress from "./ReadingPlanProgress.jsx";
 import { Feedback, Modal, jsonRequest, readerURL, useAction, useResources } from "./PageParts.jsx";
 
 const sources = ["/stats/daily", "/stats/books", "/stats/goal"];
+const planSource = ["/plugins/reading-plan"];
 const dayLength = 86400000;
 
 function duration(seconds, t, precise = false) {
@@ -79,6 +81,7 @@ function DailyReading({ days, lang, t }) {
 
 function StatisticsPage({ api, t, lang }) {
   const rows = useResources(api, sources), action = useAction();
+  const planRows = useResources(api, planSource), plugin = planRows.data?.[0];
   const [period, setPeriod] = useState(7), [editing, setEditing] = useState(false);
   const [minutes, setMinutes] = useState("30"), [enabled, setEnabled] = useState(true);
   const [daily = [], books = [], goal] = rows.data || [];
@@ -89,7 +92,7 @@ function StatisticsPage({ api, t, lang }) {
     event.preventDefault();
     await action.run(async () => {
       await api("/stats/goal", jsonRequest("PUT", {minutes: Number(minutes), enabled}));
-      setEditing(false); rows.reload();
+      setEditing(false); rows.reload(); planRows.reload();
     }, t("阅读目标已保存", "Reading goal saved"));
   }
   return <section className="lb-page stats-page" aria-labelledby="stats-title">
@@ -119,6 +122,15 @@ function StatisticsPage({ api, t, lang }) {
           <span>{goal.achieved ? t("今日已达标","Goal met today") : t("还差 " + duration(target - goal.today_seconds,t,true), duration(target - goal.today_seconds,t,true) + " to go")}</span>
         </div>}
       </section>
+      {planRows.error && <Feedback error={t("无法读取读书计划。","Could not load your reading plan.")} retry={planRows.reload} t={t}/>}
+      {planRows.loading && !planRows.data && <p role="status">{t("正在读取计划…","Loading plan…")}</p>}
+      {plugin?.enabled && <section className="stats-goal" aria-labelledby="plan-title">
+        <div><h2 id="plan-title">{t("读书计划","Reading plan")}</h2>{plugin.plan && <p>{plugin.plan.name}</p>}</div>
+        <a href="/settings#reading-plan">{plugin.plan ? t("管理计划","Manage plan") : t("创建计划","Create plan")}</a>
+        {plugin.plan && <><ReadingPlanProgress plan={plugin.plan} t={t}/>
+          {!plugin.plan.tracking_enabled && <p>{t("阅读统计已暂停，新的阅读时长不会计入。","Reading activity is paused. New reading time will not be counted.")}</p>}
+        </>}
+      </section>}
       <section className="lb-section stats-books"><h2>{t("各书累计时长", "Time by book")}</h2>
         {books.length ? <div className="lb-table"><Table><Table.Header><Table.Row><Table.Head>{t("书名", "Book")}</Table.Head><Table.Head>{t("累计时长", "Total time")}</Table.Head></Table.Row></Table.Header>
           <Table.Body>{books.map(book => <Table.Row key={book.doc_id}><Table.Cell><a href={readerURL(book.doc_id, lang)}>{book.title}</a></Table.Cell><Table.Cell>{duration(book.seconds, t, true)}</Table.Cell></Table.Row>)}</Table.Body>

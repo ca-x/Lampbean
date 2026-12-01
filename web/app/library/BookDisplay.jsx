@@ -3,7 +3,7 @@ import { Button } from '@cloudflare/kumo/components/button';
 import { useDraggable } from '@dnd-kit/core';
 import { useDrag } from 'react-aria-components/useDrag';
 import { defaultRangeExtractor, useWindowVirtualizer } from '@tanstack/react-virtual';
-import { ArrowClockwiseIcon, CaretRightIcon, CheckIcon, CloudArrowDownIcon, CloudCheckIcon, DotsThreeIcon } from '@phosphor-icons/react';
+import { ArrowClockwiseIcon, ArrowUpIcon, CaretLeftIcon, CaretRightIcon, CheckIcon, CloudArrowDownIcon, CloudCheckIcon, DotsThreeIcon } from '@phosphor-icons/react';
 import { columns, lastReadAt, readerPath } from '../../../client/web/src/model.ts';
 import oak from '../../../client/web/assets/shelf-oak.png';
 import walnut from '../../../client/web/assets/shelf-walnut.png';
@@ -117,8 +117,10 @@ export function progressLabel(book, opened, t) {
   return lastReadAt(book, opened) ? t('刚开始', 'Just started') : '';
 }
 
-export default function BookDisplay({ books, layout, material, recent, onDetails, selection, ...actions }) {
+export default function BookDisplay({ books, layout, material, tiers = 0, recent, onDetails, selection, ...actions }) {
+  const [firstBook, setFirstBook] = useState(0);
   const shelf = useRef(null), pinnedRow = useRef(-1);
+  const previousSection = useRef(null), nextSection = useRef(null);
   const [size, setSize] = useState({ columns:3, width:0, top:0 });
   useLayoutEffect(() => {
     const el = shelf.current;
@@ -137,7 +139,18 @@ export default function BookDisplay({ books, layout, material, recent, onDetails
   }, []);
   const { t, lang, choosing, toggle, openRemote, remember } = actions;
   const list = layout === 'list', perRow = list ? 1 : size.columns;
-  const rowCount = Math.ceil(books.length / perRow), windowed = books.length > 80;
+  const rowCount = Math.ceil(books.length / perRow);
+  const paged = !list && tiers > 0;
+  const sectionCount = paged ? Math.max(1, Math.ceil(rowCount / tiers)) : 1;
+  const currentSection = paged ? Math.min(sectionCount - 1, Math.floor(firstBook / (tiers * perRow))) : 0;
+  const firstRow = paged ? currentSection * tiers : 0;
+  const visibleRows = paged ? Math.min(tiers, rowCount - firstRow) : rowCount;
+  const windowed = !paged && books.length > 80;
+  function stepSection(offset) {
+    const next = currentSection + offset;
+    if (next < 0 || next >= sectionCount) return;
+    setFirstBook(next * tiers * perRow);
+  }
   const rowKey = useCallback(index => layout + '-' + perRow + '-' + books[index * perRow].id, [layout, perRow, books]);
   // Keep a keyboard focus or drag source mounted when the window scrolls away from it.
   const rangeExtractor = useCallback(range => {
@@ -188,15 +201,14 @@ export default function BookDisplay({ books, layout, material, recent, onDetails
     const row = books.slice(start, start + perRow);
     return <div className="lb-shelf-row" key={rowKey(index)} {...props}>
       <div className="lb-shelf-plank">
-        <div className="lb-shelf-covers">{row.map(book => {
-          const progress = progressLabel(book, recent[book.id], t);
-          return bookAction(book, <><BookCover book={book}/>{progress && <span className="lb-progress-stamp">{progress}</span>}
-            {!choosing && <CloudStatus {...{book, t}}/>}</>);
-        })}</div>
+        <div className="lb-shelf-covers">{row.map(book => bookAction(book, <>
+          <BookCover book={book}/>{!choosing && <CloudStatus {...{book, t}}/>}
+        </>))}</div>
       </div>
       <div className="lb-shelf-labels">{row.map(book => book.remoteId
         ? <div key={book.id} className="lb-shelf-label lb-remote-caption"><div className="lb-book-caption">
           <strong>{book.title}</strong><span className="lb-author-line"><span>{authors(book)}</span></span>
+          {book.doc_id && <span className="lb-book-progress">{progressLabel(book, recent[book.doc_id], t)}</span>}
         </div>{book.doc_id && redownload(book)}</div>
         : <Button key={book.id} className="lb-shelf-label"
         variant="ghost" aria-pressed={choosing ? selection.includes(book.id) : undefined}
@@ -204,19 +216,36 @@ export default function BookDisplay({ books, layout, material, recent, onDetails
         onClick={() => choosing ? toggle(book.id) : onDetails(book)}>
         <span className="lb-book-caption"><strong>{book.title}</strong>
           <span className="lb-author-line"><span>{authors(book)}</span>{!choosing && <CaretRightIcon aria-hidden="true" size={13}/>}</span>
+          <span className="lb-book-progress">{progressLabel(book, recent[book.id], t)}</span>
         </span>
       </Button>)}</div>
     </div>;
   }
   const Container = list ? 'ul' : 'div';
-  return <div ref={shelf} className="lb-bookcase" data-finish={material}
+  return <div ref={shelf} className="lb-bookcase" data-finish={material} data-layout={layout}
     style={{ '--shelf-columns':size.columns, '--board-image':'url("' + finishes[material] + '")' }}>
+    {sectionCount > 1 && <nav className="lb-shelf-pagination" aria-label={t('书架分组', 'Shelf sections')}>
+      <Button ref={previousSection} variant="ghost" shape="square" aria-disabled={currentSection === 0}
+        aria-label={t('上一组', 'Previous shelf section')} onClick={() => stepSection(-1)}
+        icon={<CaretLeftIcon aria-hidden="true" size={18}/>}/>
+      <span aria-live="polite">{t('第 ' + (currentSection + 1) + ' 组，共 ' + sectionCount + ' 组',
+        'Section ' + (currentSection + 1) + ' of ' + sectionCount)}</span>
+      <Button ref={nextSection} variant="ghost" shape="square" aria-disabled={currentSection + 1 === sectionCount}
+        aria-label={t('下一组', 'Next shelf section')} onClick={() => stepSection(1)}
+        icon={<CaretRightIcon aria-hidden="true" size={18}/>}/>
+    </nav>}
     <Container className={list ? 'lb-book-list' : 'lb-grid-rows'} data-windowed={windowed || undefined}
       style={windowed ? {height:virtualizer.getTotalSize()} : undefined}
       onFocusCapture={windowed ? pinRow : undefined} onPointerDownCapture={windowed ? pinRow : undefined}>
       {windowed ? virtualizer.getVirtualItems().map(row => renderRow(row.index, {
         ref:virtualizer.measureElement, 'data-index':row.index, style:{transform:'translateY(' + (row.start - size.top) + 'px)'},
-      })) : Array.from({length:rowCount}, (_, index) => renderRow(index))}
+      })) : Array.from({length:visibleRows}, (_, index) => renderRow(firstRow + index))}
     </Container>
+    {sectionCount > 1 && <div className="lb-shelf-pagination">
+      <Button className="lb-pager-return" variant="ghost" icon={<ArrowUpIcon size={16} aria-hidden="true"/>}
+        onClick={() => (currentSection === 0 ? nextSection : previousSection).current?.focus()}>
+        {t('返回书架分组', 'Back to shelf sections')}
+      </Button>
+    </div>}
   </div>;
 }

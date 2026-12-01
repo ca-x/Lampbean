@@ -38,7 +38,8 @@ function LibraryApp({ initialSession, Shelf = LazyShelf }) {
   const [session, setSession] = useState(initialSession);
   const owner = session?.user?.id;
   const scopedApi = useCallback((path, options = {}) => {
-    if (!owner || !path.startsWith('/remote/')) return api(path, options);
+    const ownerScoped = path.startsWith('/remote/') || path === '/plugins/reading-plan' || path === '/reading-plan' || (path === '/stats/goal' && options.method === 'PUT');
+    if (!owner || !ownerScoped) return api(path, options);
     const headers = new Headers(options.headers);
     headers.set('X-Lampbean-Owner', owner);
     return api(path, { ...options, headers });

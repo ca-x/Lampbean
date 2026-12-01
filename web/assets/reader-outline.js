@@ -10,8 +10,14 @@ export function readerOutline({ entries, location, choose, contents, prefs, stor
     button.title = t(button.dataset.label);
     button.setAttribute('aria-label', button.title);
   }
+  const header = document.querySelector('.top');
+  const alignToHeader = () => document.body.style.setProperty('--reader-header-height', header.getBoundingClientRect().height + 'px');
+  alignToHeader();
+  new ResizeObserver(alignToHeader).observe(header);
   const drawer = matchMedia('(max-width: 760px)');
-  let tree, previousPage, drawerOpen = false;
+  const toolbarActions = header.querySelector('nav');
+  const readingSpace = document.getElementById('reading-space');
+  let tree, previousPage, previousPercent, drawerOpen = false;
 
   const resize = document.getElementById('outline-resize');
   function resizeTo(width) {
@@ -80,11 +86,23 @@ export function readerOutline({ entries, location, choose, contents, prefs, stor
     const rect = dialog.getBoundingClientRect();
     if (drawer.matches && event.target === dialog && (event.clientX < rect.left || event.clientX > rect.right)) setOpen(false);
   });
-  drawer.addEventListener('change', () => { drawerOpen = false; sync(); });
+  function placeToggle() {
+    (drawer.matches ? toolbarActions : readingSpace).prepend(toggle);
+  }
+  placeToggle();
+  drawer.addEventListener('change', () => {
+    const restoreFocus = dialog.contains(document.activeElement) || document.activeElement === toggle;
+    drawerOpen = false;
+    placeToggle();
+    sync(restoreFocus);
+    if (restoreFocus && !dialog.open && !toggle.hidden) toggle.focus({preventScroll:true});
+  });
   return { sync, open: () => setOpen(true), close() {
     if (!dialog.open) return false;
     setOpen(false); return true;
-  }, update(page) {
-    if (tree && page !== previousPage) { previousPage = page; tree.update(location()); }
+  }, update(page, percent) {
+    if (tree && (page !== previousPage || percent !== previousPercent)) {
+      previousPage = page; previousPercent = percent; tree.update(location());
+    }
   } };
 }

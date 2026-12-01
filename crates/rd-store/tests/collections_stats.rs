@@ -326,3 +326,137 @@ async fn goals_clear_and_replayed_offline_stats_respect_privacy_and_owner() {
     assert_eq!(api.get("/stats/goal", other).await["minutes"], 30);
     assert_eq!(api.get("/stats/books", other).await[0]["seconds"], 15);
 }
+
+#[tokio::test]
+async fn reading_plan_survives_disable_and_respects_account_privacy_and_revisions() {
+    let root = TempDir::new().unwrap();
+    let api = Api::new(Store::open(root.path(), Mode::Server).await.unwrap());
+    let second = Api::new(Store::open(root.path(), Mode::Server).await.unwrap());
+    let admin = api.register("Reader").await;
+    let owner = text(&admin["user"], "id");
+    let me = text(&admin, "token");
+    let second_session = second.post("/auth/login", "", credentials("Reader")).await;
+    let device = text(&second_session, "token");
+    let other = api.member(me, "Other reader").await;
+    let other_token = text(&other, "token");
+    // A second login replaced the browser cookie while the original stats form was open.
+    let pending = axum::http::Request::builder()
+        .method("PUT")
+        .uri("/api/v1/stats/goal")
+        .header("cookie", format!("lampbean_session={other_token}"))
+        .header("x-lampbean-owner", owner)
+        .header("content-type", "application/json")
+        .body(axum::body::Body::from(r#"{"enabled":false,"minutes":2}"#))
+        .unwrap();
+    let rejected = tower::ServiceExt::oneshot(api.app.clone(), pending)
+        .await
+        .unwrap();
+    assert_eq!(rejected.status(), S::FORBIDDEN);
+    for token in [me, other_token] {
+        let goal = api.get("/stats/goal", token).await;
+        assert_eq!(goal["minutes"], 30);
+        assert_eq!(goal["enabled"], true);
+    }
+    let path = "/plugins/reading-plan";
+    let draft = json!({"revision":1,"name":" Morning pages ","minutes":15});
+    let disabled = json!({"enabled":false,"revision":0,"plan":null});
+    assert_eq!(api.get(path, me).await, disabled);
+
+    api.call("GET", path, "", Value::Null)
+        .await
+        .expect(S::UNAUTHORIZED);
+    let key = api
+        .post("/keys", me, json!({"name":"Reader key","scope":"read"}))
+        .await;
+    api.call("GET", path, text(&key, "token"), Value::Null)
+        .await
+        .expect(S::FORBIDDEN);
+    api.call(
+        "PUT",
+        "/reading-plan",
+        me,
+        json!({"name":"Plan","minutes":15,"revision":0}),
+    )
+    .await
+    .expect(S::FORBIDDEN);
+    api.call("PUT", path, me, json!({"revision":0,"enabled":true}))
+        .await
+        .expect(S::NO_CONTENT);
+    api.call("PUT", "/reading-plan", me, draft.clone())
+        .await
+        .expect(S::NO_CONTENT);
+    second
+        .call("PUT", "/reading-plan", device, draft.clone())
+        .await
+        .expect(S::CONFLICT);
+    let doc = api.store.import(owner, book("Novel", 5)).await.unwrap();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64;
+    if now.rem_euclid(86400) < 180 {
+        api.call("PATCH", "/me", me, json!({"tz":"Asia/Shanghai"}))
+            .await
+            .expect(S::OK);
+    }
+    let stats = api.get("/stats/goal", me).await;
+    api.post(
+        "/sync/push",
+        me,
+        session(
+            &doc.id,
+            "plan-session",
+            "plan",
+            now,
+            65,
+            text(&stats, "day"),
+        ),
+    )
+    .await;
+    for invalid in ["\0lead", "inside\0name", "tab\t"] {
+        api.call(
+            "PUT",
+            "/reading-plan",
+            me,
+            json!({"name":invalid,"minutes":15,"revision":2}),
+        )
+        .await
+        .expect(S::BAD_REQUEST);
+    }
+    let result = second.get(path, device).await;
+    assert_eq!(result["plan"]["name"], "Morning pages");
+    assert_eq!(result["plan"]["today_seconds"], 65);
+    assert_eq!(api.get(path, other_token).await, disabled);
+    api.call("PUT", path, me, json!({"revision":2,"enabled":false}))
+        .await
+        .expect(S::NO_CONTENT);
+    assert_eq!(
+        second.get(path, device).await,
+        json!({"enabled":false,"revision":3,"plan":null})
+    );
+    for (revision, status) in [(2, S::CONFLICT), (3, S::FORBIDDEN)] {
+        second
+            .call(
+                "PUT",
+                "/reading-plan",
+                device,
+                json!({"name":"A draft","minutes":12,"revision":revision}),
+            )
+            .await
+            .expect(status);
+    }
+    assert_eq!(api.get("/stats/goal", me).await["enabled"], true);
+    api.call("PUT", "/stats/goal", me, json!({"enabled":false}))
+        .await
+        .expect(S::OK);
+    second
+        .call("PUT", path, device, json!({"revision":3,"enabled":true}))
+        .await
+        .expect(S::NO_CONTENT);
+    let kept = api.get(path, me).await;
+    assert_eq!(kept["plan"]["name"], "Morning pages");
+    assert_eq!(kept["plan"]["minutes"], 15);
+    assert_eq!(kept["plan"]["today_seconds"], 65);
+    assert_eq!(kept["plan"]["tracking_enabled"], false);
+    assert_eq!(api.get("/stats/goal", me).await["minutes"], 30);
+}

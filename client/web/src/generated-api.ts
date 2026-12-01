@@ -718,6 +718,27 @@ export interface Schemas {
       data?: unknown;
     };
   };
+  ReadingPlan: {
+    name: string;
+    minutes: number;
+    day: string;
+    today_seconds: number;
+    tracking_enabled: boolean;
+  };
+  ReadingPlanPlugin: {
+    enabled: boolean;
+    revision: number;
+    plan: Schemas["ReadingPlan"] | null;
+  };
+  ReadingPlanToggle: {
+    revision: number;
+    enabled: boolean;
+  };
+  ReadingPlanDraft: {
+    revision: number;
+    name: string;
+    minutes: number;
+  };
 }
 
 export interface Operations {
@@ -1453,6 +1474,9 @@ export interface Operations {
     };
   };
   setDailyGoal: {
+    header?: {
+      "X-Lampbean-Owner"?: string;
+    };
     body: Schemas["GoalUpdate"];
     responses: {
       "200": Schemas["Goal"];
@@ -2745,6 +2769,51 @@ export interface Operations {
       "415": void;
     };
   };
+  getReadingPlanPlugin: {
+    header?: {
+      "X-Lampbean-Owner"?: string;
+    };
+    responses: {
+      "200": Schemas["ReadingPlanPlugin"];
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "500": Schemas["ApiError"] | string;
+    };
+  };
+  toggleReadingPlanPlugin: {
+    header?: {
+      "X-Lampbean-Owner"?: string;
+    };
+    body: Schemas["ReadingPlanToggle"];
+    responses: {
+      "400": Schemas["ApiError"] | string;
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "413": Schemas["ApiError"] | string;
+      "415": Schemas["ApiError"] | string;
+      "422": Schemas["ApiError"] | string;
+      "500": Schemas["ApiError"] | string;
+      "204": void;
+      "409": Schemas["ApiError"] | string;
+    };
+  };
+  saveReadingPlan: {
+    header?: {
+      "X-Lampbean-Owner"?: string;
+    };
+    body: Schemas["ReadingPlanDraft"];
+    responses: {
+      "400": Schemas["ApiError"] | string;
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "413": Schemas["ApiError"] | string;
+      "415": Schemas["ApiError"] | string;
+      "422": Schemas["ApiError"] | string;
+      "500": Schemas["ApiError"] | string;
+      "204": void;
+      "409": Schemas["ApiError"] | string;
+    };
+  };
 }
 
 export interface Paths {
@@ -3147,6 +3216,13 @@ export interface Paths {
   "/mcp": {
     post: Operations["mcpRequest"];
   };
+  "/api/v1/plugins/reading-plan": {
+    get: Operations["getReadingPlanPlugin"];
+    put: Operations["toggleReadingPlanPlugin"];
+  };
+  "/api/v1/reading-plan": {
+    put: Operations["saveReadingPlan"];
+  };
 }
 
 export type EndpointPath = keyof Paths;
@@ -3467,4 +3543,10 @@ export const endpoints = {
   pollOneDriveAuthorization: { method: "POST", path: "/api/v1/remote/onedrive/authorize/{id}", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
   /** Send one MCP request or notification over Streamable HTTP */
   mcpRequest: { method: "POST", path: "/mcp", servers: ["/"], security: [["McpKey"]] },
+  /** Read the account reading plan and today’s recorded time */
+  getReadingPlanPlugin: { method: "GET", path: "/api/v1/plugins/reading-plan", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
+  /** Enable or disable the account reading plan */
+  toggleReadingPlanPlugin: { method: "PUT", path: "/api/v1/plugins/reading-plan", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
+  /** Create or update the enabled daily reading plan */
+  saveReadingPlan: { method: "PUT", path: "/api/v1/reading-plan", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
 } as const;

@@ -86,6 +86,33 @@ function dayKeys(count:number,tz:string) {
   const today=Date.UTC(part("year"),part("month")-1,part("day"));
   return Array.from({length:count},(_,i)=>new Date(today-(count-1-i)*86400000).toISOString().slice(0,10));
 }
+function NativeReadingPlan(p:{settings?:boolean}) {
+  const info=signal<s.GetResult<"/plugins/reading-plan">|null>(null);
+  effect(()=>{
+    const owner=s.connection(), offline=s.offline();
+    s.revision();
+    info.set(null);
+    if (!owner || offline) return;
+    let current=true;
+    cleanup(()=>{current=false;});
+    void s.get("/plugins/reading-plan",owner).then(value=>{
+      if (current && owner===s.connection()) info.set(value);
+    }).catch(e=>{
+      if (current && owner===s.connection() && !(e instanceof s.ApiError && e.statusCode===404)) s.report(e);
+    });
+  });
+  const open=()=>void s.openPage("/settings#reading-plan",tr("readingPlan"));
+  const plan=()=>info()?.plan;
+  if (p.settings) return <If when={s.offline() || !!info()}><Action id="reading-plan-settings" label={tr("readingPlan")} disabled={s.offline()} onPress={open}/></If>;
+  return <If when={info()?.enabled}><Group title={tr("readingPlan")}>
+    <If when={plan()}><View class="gap-2">
+      <Text class="font-medium text-foreground">{plan()?.name}</Text>
+      <Muted>{tr("planMinutes",{read:Math.floor((plan()?.today_seconds??0)/60),target:plan()?.minutes??0})}</Muted>
+    </View></If>
+    <Action id="stats-reading-plan" label={tr("manageReadingPlan")} onPress={open}/>
+  </Group></If>;
+}
+
 export function Statistics() {
   const days=collection("/stats/daily"), books=collection("/stats/books"), period=signal(7), detail=signal(false);
   const series=computed(()=>{
@@ -113,6 +140,7 @@ export function Statistics() {
           <Muted>{d().day}</Muted><Text class="text-sm font-medium text-foreground">{minutes(d().seconds)}</Text></View>}</Each></If>
       </If>
     </View>
+    <NativeReadingPlan/>
     <Group title={tr("byBook")+" · "+tr("allTime")}>
       <If when={books.rows().length} else={<Empty title={tr(books.loading()?"loading":"noActivity")} hint={books.loading()?"":tr("timeHint")}/>}>
         <Each of={books.rows()} key={b=>b.doc_id}>{b=><Button onPress={()=>s.openBook(b().doc_id,b().title)} class="flex-row justify-between items-center gap-3 py-3 border-b border-border hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring" style={{minHeight:touchLayout()?44:36}}>
@@ -227,6 +255,7 @@ export function Settings() {
         <Action label={tr("importPage")} disabled={s.offline()} onPress={()=>s.smallPage("import")}/>
       </Row></Group>
       <Group title={tr("plugins")}><Row>
+        <NativeReadingPlan settings/>
         <Action id="remote-shelves-settings" label={tr("remoteShelves")} disabled={s.offline()} onPress={()=>void s.openPlugins()}/>
       </Row></Group>
     </If>

@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::{
-    ApiError, Result, Store, Tx, User,
+    ApiError, Result, ScopedUser, Store, Tx, User,
     entities::{heartbeats, reading_days, reading_sessions, sync_log, users},
     now,
     reading::{ReadingSession, save_session},
@@ -39,12 +39,15 @@ pub(super) async fn settings(db: &impl ConnectionTrait, owner: &str) -> Result<u
         .await?
         .ok_or_else(ApiError::missing)
 }
-async fn summary(tx: &Tx, user: &users::Model) -> Result<Goal> {
-    let tz: Tz = user.tz.parse().map_err(ApiError::internal)?;
-    let today = DateTime::from_timestamp(now(), 0)
+pub(super) fn today_in(timezone: &str) -> Result<NaiveDate> {
+    let tz: Tz = timezone.parse().map_err(ApiError::internal)?;
+    Ok(DateTime::from_timestamp(now(), 0)
         .ok_or_else(|| ApiError::internal("invalid system clock"))?
         .with_timezone(&tz)
-        .date_naive();
+        .date_naive())
+}
+async fn summary(tx: &Tx, user: &users::Model) -> Result<Goal> {
+    let today = today_in(&user.tz)?;
     use reading_days::Column as C;
     let days = reading_days::Entity::find()
         .filter(C::UserId.eq(&user.id))
@@ -94,7 +97,7 @@ pub(super) async fn get(user: User, State(store): State<Store>) -> Result<Json<G
     Ok(Json(goal))
 }
 pub(super) async fn set(
-    user: User,
+    ScopedUser(user): ScopedUser,
     State(store): State<Store>,
     Body(input): Body<GoalInput>,
 ) -> Result<Json<Goal>> {

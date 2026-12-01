@@ -12,8 +12,8 @@ function EditNote({t, onClick}) {
   </Action>;
 }
 
-function Notebook({rows, t, open, owns, edit, initialFilter, setFilter}) {
-  const [filter, select] = useState(initialFilter);
+function Notebook({rows, t, open, owns, edit, copyNotes, initialFilter, setFilter}) {
+  const [filter, select] = useState(initialFilter), [copyStatus, setCopyStatus] = useState('');
   const visible = rows.filter(({note}) => filter === 'all' ||
     filter === (note.type === 'bookmark' ? 'bookmarks' : note.note ? 'thoughts' : 'highlights'));
   return <div className="list">
@@ -23,6 +23,11 @@ function Notebook({rows, t, open, owns, edit, initialFilter, setFilter}) {
       {['all','bookmarks','highlights','thoughts'].map(value =>
         <option key={value} value={value}>{t('notes-' + value)}</option>)}
     </select></label>
+    {copyNotes && <div className="actions"><Action onClick={async()=>{
+      setCopyStatus('');
+      try { await copyNotes(); setCopyStatus('copied'); }
+      catch { setCopyStatus('copy-notes-error'); }
+    }}>{t('copy-book-notes')}</Action><small role="status">{copyStatus && t(copyStatus)}</small></div>}
     {!visible.length && <p className="subtle">{t(rows.length ? 'notes-no-match' : 'highlight-list-empty')}</p>}
     {visible.map(({note, location, excerpt}) => <div data-note-id={note.id} key={note.author_id + '/' + note.id} className="note-item">
       <Action className="passage" onClick={() => open(note.locator_start)}>

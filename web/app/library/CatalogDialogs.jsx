@@ -4,10 +4,11 @@ import { Dialog } from '@cloudflare/kumo/components/dialog';
 import { Input } from '@cloudflare/kumo/components/input';
 import { Select } from '@cloudflare/kumo/components/select';
 import { Tabs } from '@cloudflare/kumo/components/tabs';
-import { CheckIcon, TagIcon, XIcon } from '@phosphor-icons/react';
+import { CheckIcon, MagnifyingGlassIcon, TagIcon, XIcon } from '@phosphor-icons/react';
 import { readerPath } from '../../../client/web/src/model.ts';
 import { BookCover, FolderPreview } from './BookDisplay.jsx';
 import { folderChoices, useResource } from './catalog.js';
+import './chapter-contents.css';
 
 function FolderEditor({ folders, categories, kind, t, initialParent, apply, busy, creating, close }) {
   const [id, setId] = useState('new'), [name, setName] = useState('');
@@ -86,18 +87,23 @@ function Contents({ api, book, t, lang, remember }) {
     <Button onClick={() => setAttempt(value => value + 1)}>{t('重试', 'Retry')}</Button></div>;
   if (!toc.data) return <p className="lb-muted" role="status">{t('正在读取目录…', 'Loading contents…')}</p>;
   if (!valid.length) return <p className="lb-muted">{t('本书没有目录', 'This book has no table of contents.')}</p>;
-  return <div className="lb-outline">
-    <Input type="search" aria-label={t('搜索目录', 'Search contents')} placeholder={t('搜索章节', 'Find a chapter')} value={query}
-      onChange={event => setQuery(event.target.value)}/>
+  return <div className="lb-outline" data-filtered={!!term || undefined}>
+    <div className="lb-chapter-search">
+      <MagnifyingGlassIcon size={16} aria-hidden="true"/>
+      <Input type="search" aria-label={t('搜索目录', 'Search contents')} placeholder={t('搜索章节', 'Find a chapter')} value={query}
+        onChange={event => setQuery(event.target.value)}/>
+    </div>
     <ol ref={list}>{found.map(entry => {
       const position = book.kind === 'fixed' ? { kind:'fixed', page:entry.index } : { kind:'reflow', section:entry.index };
-      return <li key={entry.order}><a aria-current={current?.order === entry.order ? 'location' : undefined}
+      return <li key={entry.order} data-nested={entry.level > 1 || undefined}><a aria-current={current?.order === entry.order ? 'location' : undefined}
         style={{ '--chapter-depth':Math.min(4, Math.max(0, entry.level - 1)) }} href={readerPath(book.id, lang, position)}
         onClick={() => remember(book.id)}>
-        <span className="lb-outline-label">{entry.title}</span><span className="lb-location-index">{entry.index + 1}</span>
+        <span className="lb-outline-label">{entry.title}</span>
+        <span className="lb-chapter-leader" aria-hidden="true"/>
+        <span className="lb-location-index">{entry.index + 1}</span>
       </a></li>;
     })}</ol>
-    {!found.length && <p className="lb-muted">{t('没有找到匹配的章节', 'No matching chapters')}</p>}
+    <p className="lb-muted lb-chapter-status" role="status">{!found.length && t('没有找到匹配的章节', 'No matching chapters')}</p>
   </div>;
 }
 

@@ -2,9 +2,9 @@ import { batch, openUrl, Picker, platform, signal, Storage, UrlScheme, WebView }
 import type { Operations, Paths, Schemas } from "./generated-api";
 import * as shelfCache from "./shelf-cache";
 import { setLocale } from "nsh/i18n";
-import { bridgeUrl, formats, isCloudBook, materials, readerPath, serverOrigin } from "./model";
+import { bridgeUrl, formats, isCloudBook, layouts, materials, shelfDepths, readerPath, serverOrigin } from "./model";
 import { sendPicked, uploadLimits } from "./uploads";
-import type { Appearance, Book, CloudBook, Connection, Layout, Locale, Locator, Material, Mode, NativeLibrary, RemoteBook, Section, ShelfBook, Sort, User } from "./model";
+import type { Appearance, Book, CloudBook, Connection, Layout, Locale, Locator, Material, ShelfDepth, Mode, NativeLibrary, RemoteBook, Section, ShelfBook, Sort, User } from "./model";
 import { applyDisplay, eink } from "./display";
 import { language, tr, type Word } from "./strings";
 
@@ -19,7 +19,7 @@ export const books = signal<Book[]>([]), recent = signal<Record<string, number>>
 export const remoteBooks = signal<RemoteBook[]>([]), downloading = signal<string | null>(null);
 export const remoteAvailable = signal(false);
 export const status = signal(""), error = signal(""), refreshed = signal(0);
-export const material = signal<Material>("oak");
+export const material = signal<Material>("oak"), shelfDepth = signal<ShelfDepth>("continuous");
 export const layout = signal<Layout>("grid"), sort = signal<Sort>("recent");
 export const langPref = signal<Locale>("system"), colorPref = signal<Appearance>("system");
 export const native = signal<NativeLibrary | null>(null);
@@ -38,6 +38,7 @@ export function chooseEink(enabled:boolean) { hasDisplayPreference=true; applyDi
 export function chooseColor(v: Appearance) { colorPref.set(v); applyDisplay(eink(),v); save("appearance", v); }
 export function chooseLayout(v: Layout) { layout.set(v); save("layout", v); }
 export function chooseMaterial(v: Material) { material.set(v); save("material", v); }
+export function chooseShelfDepth(value:ShelfDepth) { shelfDepth.set(value); save("shelfDepth",value); }
 export function chooseSort(v: Sort) { sort.set(v); save("sort", v); }
 export function go(v: Section, showConnection = false) {
   connectionRequested.set(showConnection); tab.set(v); error.set(""); status.set("");
@@ -239,14 +240,15 @@ export async function inspectServer(value: string) {
 export async function start(host: NativeLibrary | undefined, clearReader: (origin: string) => Promise<void>) {
   clearReaderAccess = clearReader;
   native.set(host ?? null);
-  const [language, appearance, grid, order, previousMode, server, surface, einkPref] = await Promise.all(["language","appearance","layout","sort","mode","server","material","eink"].map(load));
+  const [language, appearance, grid, order, previousMode, server, surface, einkPref, depth] = await Promise.all(["language","appearance","layout","sort","mode","server","material","eink","shelfDepth"].map(load));
   if (language === "en" || language === "zh-CN") { langPref.set(language); setLocale(language); }
   if (appearance === "light" || appearance === "dark") colorPref.set(appearance);
   hasDisplayPreference=einkPref==="1" || einkPref==="0";
   applyDisplay(einkPref==="1",colorPref());
   const restoredMaterial = materials.find(v => v === surface);
   if (restoredMaterial) material.set(restoredMaterial);
-  if (grid === "list") layout.set("list");
+  shelfDepth.set(shelfDepths.find(v=>v===depth) ?? "continuous");
+  layout.set(layouts.find(v=>v===grid) ?? "grid");
   if (order === "added" || order === "title" || order === "progress") sort.set(order);
   if (host) {
     if (previousMode === "remote" && serverOrigin(server || "")) await inspectServer(server!);

@@ -131,8 +131,8 @@ const tabs = [
 function SettingsPage(props) {
   const { t, navigate, offline, status } = props;
   const location = useLocation(), connection = useRef(null), fonts = useRef(null), plugins = useRef(null);
-  const downloadHistory = useRef(null), cardHeading = useRef(null), tabList = useRef(null);
-  const hash = location.hash.slice(1), active = hash === "download-history" ? "plugins" : tabs.some(([key]) => key === hash) ? hash : "general";
+  const readingPlan = useRef(null), downloadHistory = useRef(null), cardHeading = useRef(null), tabList = useRef(null);
+  const hash = location.hash.slice(1), active = ["download-history", "reading-plan"].includes(hash) ? "plugins" : tabs.some(([key]) => key === hash) ? hash : "general";
   const query = new URLSearchParams(location.search);
   const book = query.get("book");
   const disconnected = offline && status.mode === "server";
@@ -145,7 +145,7 @@ function SettingsPage(props) {
   }, [active, props.lang]);
   useEffect(() => {
     if (location.state?.settingsTab) return;
-    const targets = {connection, fonts, plugins, "download-history":downloadHistory, "note-cards":cardHeading};
+    const targets = {connection, fonts, plugins, "download-history":downloadHistory, "reading-plan":readingPlan, "note-cards":cardHeading};
     const target = Object.hasOwn(targets, hash) ? targets[hash].current : null;
     if (target) {
       target.focus({ preventScroll: true });
@@ -170,7 +170,7 @@ function SettingsPage(props) {
       <Tabs.Panel value="fonts" className="st-panel"><SettingsFonts {...props} book={book} headingRef={fonts}/></Tabs.Panel>
       <Tabs.Panel value="library" className="st-panel"><SettingsLibrary {...props}/></Tabs.Panel>
       <Tabs.Panel value="plugins" className="st-panel">
-        <SettingsPlugins {...props} headingRef={plugins} historyHeadingRef={downloadHistory} showHistoryFirst={hash === "download-history"}/>
+        <SettingsPlugins {...props} headingRef={plugins} historyHeadingRef={downloadHistory} planHeadingRef={readingPlan} showHistoryFirst={hash === "download-history"}/>
       </Tabs.Panel>
       <Tabs.Panel value="connection" className="st-panel">
         <SettingsConnection {...props} headingRef={connection}/>

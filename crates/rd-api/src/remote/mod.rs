@@ -6,12 +6,12 @@ use crate::{Services, documents, files::Upload, now};
 use axum::{
     Extension, Json, Router,
     body::Body,
-    extract::{DefaultBodyLimit, FromRequestParts, Path, State},
-    http::{HeaderValue, Request, StatusCode, header, request::Parts},
+    extract::{DefaultBodyLimit, Path, State},
+    http::{HeaderValue, Request, StatusCode, header},
     routing::{delete, get, post, put},
 };
 use rd_remote::{Options, RemoteData};
-use rd_store::{ApiError, Document, Mode, RemoteImport, Store, User};
+use rd_store::{ApiError, Document, Mode, RemoteImport, ScopedUser as RemoteUser, Store, User};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
 use std::{
@@ -22,22 +22,6 @@ use std::{
 use tokio::sync::{OnceCell, OwnedSemaphorePermit, Semaphore};
 use tower_http::set_header::SetResponseHeaderLayer;
 use uuid::Uuid;
-
-/// A long-lived browser form may outlive its account cookie in another tab.
-struct RemoteUser(User);
-impl FromRequestParts<Store> for RemoteUser {
-    type Rejection = ApiError;
-
-    async fn from_request_parts(parts: &mut Parts, store: &Store) -> Result<Self, ApiError> {
-        let user = User::from_request_parts(parts, store).await?;
-        if let Some(expected) = parts.headers.get("x-lampbean-owner")
-            && expected.as_bytes() != user.id.as_bytes()
-        {
-            return Err(ApiError::forbidden());
-        }
-        Ok(Self(user))
-    }
-}
 
 #[derive(Clone)]
 struct Cloud {

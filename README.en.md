@@ -6,14 +6,14 @@ Lampbean is a self-hostable reader for your own PDFs, ebooks and comics. Highlig
 
 ![Desktop bookshelf with three imported books](docs/screenshots/shelf-desktop-en.png)
 
-This guide covers v0.6.1, native app build 8. [Release notes](docs/releases/v0.6.1.md#lampbean-v061)
+This guide covers v0.6.2, native app build 9. [Release notes](docs/releases/v0.6.2.md#lampbean-v062)
 
 ## Open a library
 
 Download the desktop apps, Android APK, Apple mobile builds and command-line tools from [GitHub Releases](https://github.com/ca-x/Lampbean/releases/latest). To host a library, start the published container image.
 
 ```sh
-docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/lampbean:0.6.1
+docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/lampbean:0.6.2
 ```
 
 | Edition | Getting started |
@@ -27,9 +27,9 @@ docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/l
 To start the packaged image directly, load the archive and mount a volume.
 
 ```sh
-gzip -dc dist/docker/lampbean-0.6.1-linux-amd64.tar.gz | docker load
+gzip -dc dist/docker/lampbean-0.6.2-linux-amd64.tar.gz | docker load
 docker run -d --name lampbean -p 8080:8080 \
-  -v lampbean-data:/data lampbean:0.6.1
+  -v lampbean-data:/data lampbean:0.6.2
 ```
 
 ### Set up the server
@@ -162,7 +162,7 @@ python3 scripts/package.py docker
 | Linux, Windows and macOS desktop | Run `python3 scripts/package.py linux`, `windows` or `macos` on the corresponding system. Linux requires GTK4 and WebKitGTK 6.0. Windows uses WebView2 and macOS uses WebKit. |
 | Android phones and tablets | `python3 scripts/package.py android` builds one APK with arm64-v8a and x86_64. The workflow uses JDK 21, Android SDK 36, Build Tools 36.0.0, NDK 27.2.12479018, Clang and both Rust Android targets. Configure a keystore for distribution signing. |
 | iPhone and iPad | Run `python3 scripts/package.py ios-simulator` on macOS with Xcode. Use `ios` for an unsigned device app. To produce an installable signed IPA, set `LAMPBEAN_IOS_IDENTITY` and `LAMPBEAN_IOS_PROFILE` and use `ios`. |
-| Docker | `docker build -t lampbean:0.6.1 .` builds the server from source. It runs as UID 10001 and stores its library under `/data`. |
+| Docker | `docker build -t lampbean:0.6.2 .` builds the server from source. It runs as UID 10001 and stores its library under `/data`. |
 
 Platform archives are written to `dist/`. The Package and release Lampbean workflow builds on the respective operating systems and publishes a `SHA256SUMS` file with the downloads. For iOS, choose the Apple Silicon simulator ZIP or the device ZIP for self-signing. A distribution certificate and provisioning profile enable the signed IPA. [Packaging workflow](.github/workflows/package.yml)
 

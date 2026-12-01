@@ -36,6 +36,18 @@ export async function offlineBookFonts(context, page, origin, tmp) {
   await context.setOffline(true);
   try {
     const prose=page.locator('#article p').first();
+    const sample=await page.locator('#article pre').evaluate(node=>{
+      const style=getComputedStyle(node);
+      return {family:getComputedStyle(node.firstElementChild).fontFamily, text:node.textContent,
+        whitespace:style.whiteSpace, width:node.clientWidth, contentWidth:node.scrollWidth};
+    });
+    assert.match(sample.family,/monospace/);
+    assert.match(sample.text,/\n    let code /);
+    assert.equal(sample.whitespace,'pre-wrap');
+    assert.ok(sample.contentWidth<=sample.width+1,'A long identifier wraps within the reading column.');
+    const callout=page.getByRole('link',{name:'1',exact:true});
+    assert.equal(await callout.textContent(),'1');
+    assert.equal(await callout.locator('img').count(),0);
     const ligatures=()=>prose.evaluate(node=>getComputedStyle(node).fontVariantLigatures);
     assert.match(await ligatures(),/common-ligatures/);
     const faces=await paintedFaces('#article p');

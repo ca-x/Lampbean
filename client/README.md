@@ -4,7 +4,7 @@ Lampbean has two interfaces for the same Rust library API. Installed desktop, ph
 
 ## Organize the shelf
 
-- The style picker on the bookshelf changes the boards under the jackets. Choose light oak, dark walnut, matte steel, frosted glass or library green. The app remembers the material through restarts and switches between Grid and List.
+- The style picker on the bookshelf changes the boards under the jackets. Choose light oak, dark walnut, matte steel, frosted glass or library green. Use the view icons to switch between Shelves, Covers and List. Covers displays the jackets without shelf boards. Both cover views offer one to four rows per group, with Previous group and Next group controls. Continuous scrolling is the default. The app remembers the material and grouping on this device through restarts and layout changes.
 - **Organize → Folders** creates nested folders, renames them and moves subtrees. The folder picker, breadcrumbs and up button navigate the tree. Each book has one folder. Deleting a folder returns its books and immediate subfolders to its parent.
 - **Organize → Categories** creates and manages categories. Each book can have several. Combine a category with a folder or a title, author or format search. **Full text** searches inside documents.
 - Hold a jacket or use **Organize → Select books**, then tap additional titles. **Move** files the selection into a folder or the shelf root. **Add category** adds the selection to an existing category. Both support up to 256 books per operation and return to the folder and filters you were using. A book's details also contains its individual filing and category actions.
@@ -19,11 +19,11 @@ Lampbean has two interfaces for the same Rust library API. Installed desktop, ph
 - Select a cover to read. Native readers, import and transfer pages receive a single-use cookie through `POST /api/v1/bridge`. The selected origin must match the returned handoff. The browser opens these pages directly under its current session. Returning to the shelf refreshes progress.
 - Settings includes file-based font upload, OCR language and document selection, background task controls, device naming, sign-in session revocation, trash and account creation for administrators. OCR availability follows the installed engines and languages on the connected API host.
 
-Native phones keep bottom navigation in both orientations. On a short landscape phone, the shelf controls scroll with the books. Tablets use a sidebar in portrait and landscape and switch to the phone layout in split windows narrower than 600 logical points. Both keep touch targets at least 44 points. Native desktop windows switch layout at 640 and 1024 points. Covers fit inside a 0.71 portrait frame. Grid titles have space for two lines. Desktop integrates the File, Edit and View menus, platform file-open events and drag and drop. Use Cmd/Ctrl+O to import, Cmd/Ctrl+F to search, Cmd/Ctrl+1–5 for the five sections, and Cmd/Ctrl+R to refresh.
+Native phones keep bottom navigation in both orientations. On a short landscape phone, the shelf controls scroll with the books. Tablets use a sidebar in portrait and landscape and switch to the phone layout in split windows narrower than 600 logical points. Both keep touch targets at least 44 points. Native desktop windows switch layout at 640 and 1024 points. Covers keep their original proportions and rest on the shelf. Grid titles have space for two lines. Desktop integrates the File, Edit and View menus, platform file-open events and drag and drop. Use Cmd/Ctrl+O to import, Cmd/Ctrl+F to search, Cmd/Ctrl+1–5 for the five sections, and Cmd/Ctrl+R to refresh.
 
 ## Build
 
-Run commands from the repository root. The native app uses **NSH 0.7.2** and its matching platform components. Lampbean's app version is **0.6.1**, build **8**. Use Node 22 and a Rust toolchain supporting edition 2024. Set `NSH=/path/to/nsh` when the CLI is outside PATH.
+Run commands from the repository root. The native app uses **NSH 0.7.2** and its matching platform components. Lampbean's app version is **0.6.2**, build **9**. Use Node 22 and a Rust toolchain supporting edition 2024. Set `NSH=/path/to/nsh` when the CLI is outside PATH.
 
 Build the hosted browser UI, reader and NSH companion assets before building the server on a fresh checkout.
 
@@ -52,7 +52,7 @@ client/scripts/package.sh linux
 client/.nsh/out/linux/Lampbean/Lampbean
 ```
 
-The Linux archive is `dist/Lampbean-0.6.1-linux-x86_64.tar.gz` relative to this README. On x86_64 Arch Linux, the script also builds `dist/lampbean-0.6.1-1-x86_64.pkg.tar.zst` with makepkg. Install it using `sudo pacman -U client/dist/lampbean-0.6.1-1-x86_64.pkg.tar.zst` from the repository root. The package installs the desktop entry, icon and launcher.
+The Linux archive is `dist/Lampbean-0.6.2-linux-x86_64.tar.gz` relative to this README. On x86_64 Arch Linux, the script also builds `dist/lampbean-0.6.2-1-x86_64.pkg.tar.zst` with makepkg. Install it using `sudo pacman -U client/dist/lampbean-0.6.2-1-x86_64.pkg.tar.zst` from the repository root. The package installs the desktop entry, icon and launcher.
 
 ### Android
 
@@ -63,7 +63,7 @@ export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
 rustup target add aarch64-linux-android x86_64-linux-android
 nsh component add android
 client/scripts/package.sh android
-adb install -r client/dist/Lampbean-0.6.1-android-arm64-v8a-x86_64.apk
+adb install -r client/dist/Lampbean-0.6.2-android-arm64-v8a-x86_64.apk
 ```
 
 The default package contains both ABIs. For custom signing pass `--abi arm64-v8a,x86_64 --keystore FILE --key-alias ALIAS` and supply `NSH_KEYSTORE_PASSWORD` through the environment. NSH uses the Android debug key when no release key is supplied. The APK targets API 36, with API 26 as its minimum.

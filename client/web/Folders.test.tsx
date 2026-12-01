@@ -57,8 +57,10 @@ test("nested folder navigation intersects categories and survives transport fail
   await choose(app,"folder-scope","Shelf root");
   await app.waitFor("label:Open folder · 沿岸书房 · 1 folder");
   await app.waitFor("label:Open folder · Studio · 0 books");
+  expect(app.layout("id:open-folder-studio >> id:folder-board")?.height).toBe(4);
   await app.press("id:open-folder-coast");
   await app.waitFor("label:Open folder · 航海记录 · 1 book");
+  expect(app.layout("id:open-folder-logs >> id:folder-board")?.height).toBe(4);
   expect(app.shows("No books in this folder")).toBe(false);
   expect(app.shows("0 books")).toBe(false);
   await app.press("id:open-folder-logs");
@@ -66,6 +68,7 @@ test("nested folder navigation intersects categories and survives transport fail
   await app.press("id:folder-up");await app.waitFor("id:open-folder-logs");
   expect(app.shows("id:book-nested")).toBe(false);
   await app.press("label:Categories");await app.press("text:Coastal · 1");
+  expect(app.layout("id:open-folder-logs >> id:folder-board")?.height).toBe(2);
   await app.press("id:open-folder-logs");await app.waitFor("id:book-nested");
   await app.waitUntil(()=>JSON.stringify(app.storage()).includes("航海记录"));
   const storage=app.storage();
@@ -144,6 +147,7 @@ function dragBetween(app:App, from:string, to:string) {
 
 for (const device of [
   {platform:"android",width:390,height:844,layout:"grid"},
+  {platform:"ios",width:390,height:844,layout:"gallery"},
   {platform:"ios",width:834,height:1112,layout:"list"},
   {platform:"linux",width:1200,height:900,layout:"grid"}
 ] as const) {

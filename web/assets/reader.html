@@ -37,5 +37,11 @@
 <small id="folio" hidden></small>
 <button id="pause-turns" data-msg="pause-turns" hidden></button>
 <footer class="bar bottom"></footer>
+<nav id="reader-rail" data-label="quick-reading-controls">
+  <button class="ico" id="rail-type" data-icon="type" data-label="appearance" aria-haspopup="dialog" aria-controls="dialog"></button>
+  <button class="ico" id="rail-scroll" data-icon="single" data-label="scroll" aria-pressed="false"></button>
+  <button class="ico" id="rail-spread" data-icon="spread" data-label="spread" aria-pressed="false"></button>
+  <button class="ico" id="rail-night" data-icon="moon" data-label="night" aria-pressed="false"></button>
+</nav>
 <dialog id="dialog" aria-labelledby="panel-title"><header><div><h2 id="panel-title"></h2><p id="panel-context" hidden></p></div><button id="dismiss" class="ico" data-icon="close" data-label="close"></button></header><section id="panel"></section></dialog>
 <script type="module" src="/assets/app/reader-controls.js"></script></body></html>

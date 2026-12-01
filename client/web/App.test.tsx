@@ -26,7 +26,7 @@ test("phone, pad and desktop keep the library navigable as the window resizes",a
   await app.waitFor("To use another library, open its address in your browser.");
   await app.press("id:nav-shelf");
   await app.setViewport(1200,780);
-  await app.press("label:Shelf layout");await app.press("text:List");
+  await app.press("label:List");
   await app.type("id:shelf-search","unmatched");
   await app.waitFor("No matches");
   await app.press("Clear");
@@ -126,9 +126,9 @@ test("each shelf material persists across launches and grid/list switches",async
   let app=await open("./App.tsx", options);
   for(const title of ["Dark walnut","Matte steel","Frosted glass","Library green","Light oak"]) {
     await app.waitFor("id:shelf-style");await app.press("id:shelf-style");await app.press("text:"+title);
-    await app.waitFor("text:"+title);await app.press("label:Shelf layout");await app.press("text:List");
+    await app.waitFor("text:"+title);await app.press("label:List");
     expect(app.shows("id:shelf-board")).toBe(false);
-    await app.press("label:Shelf layout");await app.press("text:Grid");await app.waitFor("id:shelf-board");
+    await app.press("label:Shelves");await app.waitFor("id:shelf-board");
     app=await open("./App.tsx",{...options,storage:app.storage()});
     await app.waitFor("text:"+title);
   }
@@ -243,4 +243,43 @@ test("native trash freezes confirmations, handles stale selections and permits r
   docs=docs.concat({...book,id:"extra",title:"Newly trashed"}); await app.press("id:purge-confirm");
   await app.waitFor("Newly trashed"); expect(removed).toEqual([["b1"],["later"],["b1","second"]]);
   await app.press("Restore");await app.waitFor("Trash is empty");
+});
+
+test("shelf groups count responsive rows, persist independently of layout, and reset on a new search",async()=>{
+  const docs=Array.from({length:18},(_,i)=>({...book,id:"r"+i,title:"Volume "+String(i+1).padStart(2,"0"),added_at:18-i,percent:0}));
+  const options={platform:"web" as const,width:390,height:844,locale:"en",modules:{nsh:{"UrlScheme.url":origin+"/"}},
+    network:{...core,[origin+"/api/v1/docs"]:{body:docs},[origin+"/api/v1/folders"]:{body:[]}}};
+  let app=await open("./App.tsx",options);
+  await app.waitFor("id:book-r0");
+  expect(app.shows("id:shelf-pages")).toBe(false);
+  for(const depth of [1,2,3,4]) {
+    await app.press("label:Shelves per group"); await app.press("text:"+depth+(depth===1?" shelf":" shelves"));
+    const total=Math.ceil(docs.length/(3*depth));
+    await app.waitFor("1 of "+total); expect(app.enabled("Previous group")).toBe(false);
+    await app.press("Next group"); await app.waitFor("id:book-r"+(3*depth));
+    expect(app.shows("id:book-r0")).toBe(false);
+    await app.press("Previous group"); await app.waitFor("id:book-r0");
+  }
+  await app.press("label:Shelves per group");await app.press("text:1 shelf");
+  for(let page=1;page<6;page++)await app.press("Next group");
+  await app.waitFor("6 of 6"); expect(app.enabled("Next group")).toBe(false);
+  await app.press("label:Book details · Volume 16");await app.press("Back");
+  await app.waitFor("6 of 6");
+  await app.type("id:shelf-search","Volume 01");await app.waitFor("id:book-r0");expect(app.shows("id:shelf-pages")).toBe(false);
+  await app.press("Clear");await app.waitFor("1 of 6");
+  await app.setViewport(1280,900);
+  const usable=app.layout("id:book-results")!.width-2*34, perRow=columns(usable,false);
+  await app.waitFor("1 of "+Math.ceil(docs.length/perRow));await app.press("Next group");await app.waitFor("id:book-r"+perRow);
+  await app.press("label:List");await app.waitFor("id:book-r0");
+  expect(app.shows("id:shelf-pages")).toBe(false);expect(app.shows("label:Shelves per group")).toBe(false);
+  await app.press("label:Covers");await app.waitFor("id:book-r0");
+  expect(app.shows("id:shelf-board")).toBe(false);
+  expect(app.accessibility("label:Covers")?.pressed).toBe("true");
+  app=await open("./App.tsx",{...options,storage:app.storage()});await app.waitFor("1 of 6");
+  expect(app.accessibility("label:Covers")?.pressed).toBe("true");
+  await app.press("Next group");await app.waitFor("id:book-r3");
+  await app.press("label:Shelves");await app.waitFor("id:shelf-board");await app.waitFor("2 of 6");
+  await app.press("label:Covers");await app.waitFor("2 of 6");
+  await app.press("label:Shelves per group");await app.press("text:Continuous");
+  expect(app.shows("id:shelf-pages")).toBe(false);
 });

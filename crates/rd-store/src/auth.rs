@@ -125,6 +125,22 @@ fn permits(scope: &str, method: &Method, path: &str) -> bool {
     }
 }
 
+/// A long-lived browser form may outlive its account cookie in another tab.
+pub struct ScopedUser(pub User);
+impl FromRequestParts<Store> for ScopedUser {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, store: &Store) -> Result<Self> {
+        let user = User::from_request_parts(parts, store).await?;
+        if let Some(expected) = parts.headers.get("x-lampbean-owner")
+            && expected.as_bytes() != user.id.as_bytes()
+        {
+            return Err(ApiError::forbidden());
+        }
+        Ok(Self(user))
+    }
+}
+
 impl FromRequestParts<Store> for User {
     type Rejection = ApiError;
     async fn from_request_parts(parts: &mut Parts, store: &Store) -> Result<Self> {

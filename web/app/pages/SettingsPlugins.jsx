@@ -4,6 +4,7 @@ import { Input } from "@cloudflare/kumo/components/input";
 import { Switch } from "@cloudflare/kumo/components/switch";
 import { Feedback, Modal, dateTime, jsonRequest, useAction, useResources } from "./PageParts.jsx";
 
+import SettingsReadingPlan from "./SettingsReadingPlan.jsx";
 import SettingsDictionary from "./SettingsDictionary.jsx";
 
 const paths = ["/remote/plugins", "/remote/sources"];
@@ -333,7 +334,7 @@ function DownloadHistory({ api, lang, t, headingRef }) {
   </section>;
 }
 
-export default function SettingsPlugins({ api, lang, offline, user, t, headingRef, historyHeadingRef, showHistoryFirst }) {
+export default function SettingsPlugins({ api, lang, offline, user, t, headingRef, historyHeadingRef, planHeadingRef, showHistoryFirst }) {
   const plugins = <section key="plugins" className="st-group">
       <h2 ref={headingRef} id="plugins" className="st-deep-target" tabIndex={-1}>{t("远程书架插件", "Remote shelf plugins")}</h2>
       {offline ? <p className="st-hint">{t("联网后可管理远程书架。", "Connect to manage your remote shelves.")}</p>
@@ -341,5 +342,6 @@ export default function SettingsPlugins({ api, lang, offline, user, t, headingRe
     </section>;
   const history = !offline && <DownloadHistory key="history" {...{api, lang, t}} headingRef={historyHeadingRef}/>;
   const dictionary = <SettingsDictionary key="dictionary" {...{user, t}}/>;
-  return <div className="st-stack">{showHistoryFirst ? [history, plugins, dictionary] : [plugins, dictionary, history]}</div>;
+  const plan = <SettingsReadingPlan key="reading-plan" headingRef={planHeadingRef} {...{api, t, offline}}/>;
+  return <div className="st-stack">{showHistoryFirst ? [history, plugins, plan, dictionary] : [plan, plugins, dictionary, history]}</div>;
 }

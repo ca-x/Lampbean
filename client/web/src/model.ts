@@ -4,6 +4,8 @@ export type Section = "shelf" | "notes" | "stats" | "transfer" | "settings";
 export type Sort = "recent" | "added" | "title" | "progress";
 export const materials = ["oak", "walnut", "metal", "glass", "enamel"] as const;
 export type Material = typeof materials[number];
+export const shelfDepths = ["continuous", "1", "2", "3", "4"] as const;
+export type ShelfDepth = typeof shelfDepths[number];
 export type ReadingState = "allStates" | "unread" | "inProgress" | "halfway" | "finished";
 export const readingStates: ReadingState[] = ["allStates", "inProgress", "halfway", "unread", "finished"];
 
@@ -21,7 +23,8 @@ export function matchesReadingState(book: Pick<Book, "last_read_at" | "percent">
     default: return true;
   }
 }
-export type Layout = "grid" | "list";
+export const layouts = ["grid", "gallery", "list"] as const;
+export type Layout = typeof layouts[number];
 export type Locale = "system" | "zh-CN" | "en";
 export type Appearance = "system" | "light" | "dark";
 export type Mode = "local" | "remote" | "web";

@@ -11,6 +11,7 @@ const cloud:RemoteBook={id:"cloud",source_id:"stars",source_name:"Star archive",
   title:"Moon atlas",format:"epub",size:623,doc_id:null};
 const imported={...book,id:"moon",title:cloud.title,cloud_downloaded:true};
 const fixtures={
+  [api+"/plugins/reading-plan"]:{body:{enabled:false,revision:0,plan:null}},
   [api+"/status"]:{body:{mode:"server",registered:true}}, [api+"/collections"]:{body:[]},
   [api+"/folders"]:{body:[]}, [api+"/annotations"]:{body:[]},
   ["POST "+api+"/auth/login"]:(req:{body?:string|null}) => {
@@ -100,6 +101,8 @@ test("cloud books choose a folder and remain readable after the source is remove
   await app.press("id:settings-manage");
   await app.press("id:remote-shelves-settings");
   await app.waitUntil(()=>app.openedUrls().length===5);
+  await app.press("id:reading-plan-settings");
+  await app.waitUntil(()=>app.openedUrls().length===6);
   sourceEnabled=false;
   await app.press("id:settings-connection");
   await app.press("label:Refresh library");
@@ -107,8 +110,8 @@ test("cloud books choose a folder and remain readable after the source is remove
   await app.press("id:nav-shelf");
   await app.waitFor("id:cloud-status-moon");
   await app.press("id:book-moon");
-  await app.waitUntil(()=>app.openedUrls().length===6);
-  expect(paths).toEqual(["/reader?id=moon&lang=en","/reader?id=moon&lang=en","/settings#download-history","/settings#mcp","/settings#plugins","/reader?id=moon&lang=en"]);
+  await app.waitUntil(()=>app.openedUrls().length===7);
+  expect(paths).toEqual(["/reader?id=moon&lang=en","/reader?id=moon&lang=en","/settings#download-history","/settings#mcp","/settings#plugins","/settings#reading-plan","/reader?id=moon&lang=en"]);
   expect(attempts).toBe(3);
   expect(requestIds[0]).toMatch(/^[\da-f-]{36}$/);
   expect(requestIds[1]).toBe(requestIds[0]);
@@ -132,6 +135,7 @@ test("remote-only metadata is not saved with the native offline bookshelf",async
   expect(offline.accessibility("id:settings-mcp")?.disabled).toBe(true);
   await offline.press("id:settings-manage");
   await offline.waitFor("id:remote-shelves-settings");
+  expect(offline.accessibility("id:reading-plan-settings")?.disabled).toBe(true);
   expect(offline.accessibility("id:remote-shelves-settings")?.disabled).toBe(true);
   expect(offline.requests().some(req=>req.url.endsWith("/bridge"))).toBe(false);
 });
@@ -205,4 +209,24 @@ test("MCP settings opens in an authenticated WebView and returns to Settings",as
   expect(app.openedUrls().length).toBe(0);
   await app.press("label:Back to shelf");
   await app.waitFor("id:settings-mcp");
+});
+
+test("Reading time shows the account plan and omits it on older servers",async()=>{
+  for(const supported of [true,false]) {
+    const app=await open("./App.tsx",{...options,network:{...fixtures,
+      [api+"/docs"]:{body:[]},[api+"/remote/books"]:{body:[]},
+      [api+"/stats/daily"]:{body:[]},[api+"/stats/books"]:{body:[]},
+      [api+"/plugins/reading-plan"]:supported?{body:{enabled:true,revision:2,plan:{name:"Morning study",minutes:20,today_seconds:480}}}:{status:404},
+    }});
+    await signIn(app,"Lin");
+    await app.waitFor("id:nav-stats");await app.press("id:nav-stats");
+    await app.waitUntil(()=>app.requests().some(r=>r.url===api+"/plugins/reading-plan"));
+    if(supported) {
+      await app.waitFor("8 of 20 min read");expect(app.shows("Morning study")).toBe(true);
+      await app.waitFor("id:stats-reading-plan");
+    } else {
+      await app.press("id:nav-settings");await app.press("id:settings-manage");
+      await app.waitFor("id:remote-shelves-settings");expect(app.shows("id:reading-plan-settings")).toBe(false);
+    }
+  }
 });

@@ -302,3 +302,10 @@ place-sticky = Tap to place a note, or use arrow keys and Enter.
 strikeout-hint = Select a passage, then choose Mark to strike it out.
 
 remove-offline-copy = Remove offline book files
+
+quick-reading-controls = Quick reading controls
+toc-read-percent = Reading progress: { $percent }%
+
+reader-shortcuts = Keyboard shortcuts
+copy-book-notes = Copy my book notes
+copy-notes-error = Could not copy. Use Export notes in Book tools.

@@ -302,3 +302,10 @@ place-sticky = 轻点页面放置便签，也可使用方向键和回车键。
 strikeout-hint = 选择一段文字，点划线即可添加删除线。
 
 remove-offline-copy = 移除本书的离线文件
+
+quick-reading-controls = 阅读快捷操作
+toc-read-percent = 当前读到 { $percent }%
+
+reader-shortcuts = 键盘快捷键
+copy-book-notes = 复制我的本书笔记
+copy-notes-error = 复制失败，可在书籍工具中导出笔记。

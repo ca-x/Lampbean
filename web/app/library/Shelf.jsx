@@ -8,11 +8,11 @@ import { Select } from '@cloudflare/kumo/components/select';
 import { Toggle } from '@cloudflare/kumo/primitives/toggle';
 import { ToggleGroup } from '@cloudflare/kumo/primitives/toggle-group';
 import { I18nProvider } from 'react-aria-components/I18nProvider';
-import { BooksIcon, CaretDownIcon, CaretRightIcon, CheckIcon, CheckSquareOffsetIcon, CloudIcon, FunnelIcon, ListIcon, MagnifyingGlassIcon, PlusIcon, SquaresFourIcon } from '@phosphor-icons/react';
+import { BooksIcon, CaretDownIcon, CaretRightIcon, CheckIcon, CheckSquareOffsetIcon, CloudIcon, FunnelIcon, ListIcon, MagnifyingGlassIcon, PlusIcon, RowsIcon, SquaresFourIcon } from '@phosphor-icons/react';
 import { materials, matchesReadingState, readerPath, sortedBooks } from '../../../client/web/src/model.ts';
-import BookDisplay, { finishes, progressLabel } from './BookDisplay.jsx';
+import BookDisplay, { BookCover, finishes, progressLabel } from './BookDisplay.jsx';
 import CatalogDialogs from './CatalogDialogs.jsx';
-import { FolderExit, Organizer, ShelfIndex } from './ShelfIndex.jsx';
+import { folderContents, FolderExit, Organizer, ShelfFolders, ShelfIndex } from './ShelfIndex.jsx';
 import ShelfSearch, { SearchScope } from './ShelfSearch.jsx';
 import ShelfTouch from './ShelfTouch.jsx';
 import { folderChoices, maxSelection, requestOptions, useResource } from './catalog.js';
@@ -38,24 +38,37 @@ function usePreference(name, values) {
   return [choice, choose];
 }
 
+const tierChoices = ['continuous', '1', '2', '3', '4'];
+
 const materialNames = t => ({
   oak:t('浅橡木', 'Light oak'), walnut:t('胡桃木', 'Walnut'), metal:t('哑光钢', 'Matte steel'),
   glass:t('磨砂玻璃', 'Frosted glass'), enamel:t('馆藏绿漆', 'Library enamel')
 });
 
-function ShelfStyle({ material, setMaterial, t }) {
-  const names = materialNames(t), label = t('书架样式', 'Shelf style');
+function ShelfStyle({ material, setMaterial, tiers, setTiers, layout, t }) {
+  const hasMaterial = layout === 'grid';
+  const names = materialNames(t), label = hasMaterial ? t('书架样式', 'Shelf style') : t('分组大小', 'Section size');
   return <DropdownMenu>
-    <DropdownMenu.Trigger render={<Button className="lb-finish-trigger" variant="ghost" aria-label={label} title={label + ' · ' + names[material]} />}>
-      <span className="lb-finish-swatch" style={{ backgroundImage:'url("' + finishes[material] + '")' }} aria-hidden="true"/>
-      <span>{label}</span><CaretDownIcon size={12} aria-hidden="true"/>
+    <DropdownMenu.Trigger render={<Button className="lb-finish-trigger" variant="ghost" aria-label={label}
+      title={hasMaterial ? label + ' · ' + names[material] : label} />}>
+      {hasMaterial ? <span className="lb-finish-swatch" style={{ backgroundImage:'url("' + finishes[material] + '")' }} aria-hidden="true"/>
+        : <RowsIcon size={17} aria-hidden="true"/>}
+      <span className="lb-finish-label">{label}</span><CaretDownIcon size={12} aria-hidden="true"/>
     </DropdownMenu.Trigger>
     <DropdownMenu.Content align="end" sideOffset={6} className="lb-shelf-menu">
-      <DropdownMenu.RadioGroup value={material} onValueChange={setMaterial}>
+      {hasMaterial && <><DropdownMenu.RadioGroup value={material} onValueChange={setMaterial}>
         <DropdownMenu.Label>{label}</DropdownMenu.Label>
         {materials.map(m => <DropdownMenu.RadioItem key={m} value={m} closeOnClick>
           <span className="lb-finish-swatch" style={{ backgroundImage:'url("' + finishes[m] + '")' }}/>
           {names[m]}<DropdownMenu.RadioItemIndicator/>
+        </DropdownMenu.RadioItem>)}
+      </DropdownMenu.RadioGroup>
+      <DropdownMenu.Separator/></>}
+      <DropdownMenu.RadioGroup value={tiers} onValueChange={setTiers}>
+        <DropdownMenu.Label>{t('每组层数', 'Tiers per section')}</DropdownMenu.Label>
+        {tierChoices.map(value => <DropdownMenu.RadioItem key={value} value={value} closeOnClick>
+          {value === 'continuous' ? t('连续展示', 'Continuous') : t(value + ' 层', value + (value === '1' ? ' tier' : ' tiers'))}
+          <DropdownMenu.RadioItemIndicator/>
         </DropdownMenu.RadioItem>)}
       </DropdownMenu.RadioGroup>
     </DropdownMenu.Content>
@@ -65,7 +78,7 @@ function ShelfStyle({ material, setMaterial, t }) {
 function ShelfLayout({ layout, setLayout, t }) {
   return <ToggleGroup className="lb-layout-choice" aria-label={t('书架布局', 'Shelf layout')} value={[layout]}
     onValueChange={([next]) => { if (next) setLayout(next); }}>
-    {[[ 'grid', t('网格', 'Grid'), SquaresFourIcon ], [ 'list', t('列表', 'List'), ListIcon ]].map(([value, label, Icon]) =>
+    {[[ 'grid', t('层板书架', 'Grid'), BooksIcon ], [ 'gallery', t('纯封面', 'Covers'), SquaresFourIcon ], [ 'list', t('列表', 'List'), ListIcon ]].map(([value, label, Icon]) =>
       <Toggle key={value} value={value} render={<Button variant="ghost" shape="square" />}
         aria-label={label} title={label}><Icon size={18} aria-hidden="true"/></Toggle>
     )}
@@ -81,7 +94,8 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
   const [query, setQuery] = useState(''), [fullText, setFullText] = useState(false);
   const [reading, setReading] = useState('allStates'), [filters, setFilters] = useState(false);
   const [material, setMaterial] = usePreference('material', materials);
-  const [layout, setLayout] = usePreference('layout', ['grid', 'list']);
+  const [tiers, setTiers] = usePreference('shelf-tiers', tierChoices);
+  const [layout, setLayout] = usePreference('layout', ['grid', 'gallery', 'list']);
   const [sort, setSort] = usePreference('sort', ['recent', 'added', 'title', 'progress']);
   const [choosing, setChoosing] = useState(false), [selection, setSelection] = useState([]);
   const [panel, setPanel] = useState(null), [error, setError] = useState(''), [notice, setNotice] = useState('');
@@ -157,6 +171,7 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
   const shownIds = new Set(shown.map(book => book.id));
   const selected = selection.filter(id => shownIds.has(id));
   const activeFolder = folders.find(f => f.id === currentFolder);
+  const contents = useMemo(() => folderContents(folders, books), [folders, books]);
   const children = useMemo(() => folders.filter(f => (f.parent_id || 'root') === (activeFolder?.id || 'root')), [folders, activeFolder]);
   const folderCards = !choosing && !term && !currentCategory && reading === 'allStates' && !searchInside
     && (currentFolder !== all || !books.length) && children.length > 0;
@@ -267,9 +282,10 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
   </>;
   const loadError = library.error || folderData.error || categoryData.error || members.error;
   if (inCloud) return <RemoteShelf {...{api, t, lang, offline, revision, sources, folderData, currentFolder,
-    byId, remember, recent, shelfHref, layout, material, reload}} inputRef={search}
+    byId, remember, recent, shelfHref, layout, material, reload}} tiers={Number(tiers) || 0} inputRef={search}
+    styleChoice={layout !== "list" && <ShelfStyle {...{ t, material, setMaterial, tiers, setTiers, layout }}/> }
     layoutChoice={<ShelfLayout {...{ t, layout, setLayout }}/>} />;
-  return <I18nProvider locale={lang}><ShelfTouch {...{ choosing, organize, placement, t }}><section className="lb-library" onDragEnterCapture={event => {
+  return <I18nProvider locale={lang}><ShelfTouch {...{ choosing, organize, placement, t }}><section className="lb-library" style={{'--folder-board':'url("' + finishes[material] + '")'}} onDragEnterCapture={event => {
     if (!offline && event.dataTransfer.types.includes('Files')) { event.preventDefault(); enterCount.current++; setDragged(true); }
   }} onDragOverCapture={event => { if (event.dataTransfer.types.includes('Files')) { event.preventDefault(); event.stopPropagation(); event.dataTransfer.dropEffect = offline ? 'none' : 'copy'; } }}
     onDragLeaveCapture={event => { if (event.dataTransfer.types.includes('Files') && --enterCount.current <= 0) { enterCount.current = 0; setDragged(false); } }}
@@ -309,9 +325,10 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
             value={query} onChange={e => setQuery(e.target.value)}/></div>
         <Button variant={filters ? 'secondary' : 'ghost'} className="lb-filter-button" aria-expanded={filters} aria-controls="shelf-filters"
           aria-label={t('筛选', 'Filters') + (filterCount ? ' ' + filterCount : '')}
+          title={t('筛选', 'Filters')}
           onClick={() => setFilters(!filters)} icon={<FunnelIcon size={17}/>}>
           <span className="lb-filter-label">{t('筛选', 'Filters')}</span>{filterCount > 0 && <span className="lb-filter-count">{filterCount}</span>}</Button>
-        {!searchInside && layout === 'grid' && <ShelfStyle {...{ t, material, setMaterial }}/>}
+        {!searchInside && layout !== 'list' && <ShelfStyle {...{ t, material, setMaterial, tiers, setTiers, layout }}/>}
         {!searchInside && <ShelfLayout {...{ t, layout, setLayout }}/>}
       </div>
       {filters && <div id="shelf-filters" className="lb-shelf-filters">
@@ -329,17 +346,20 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
       groupSelected={() => groupBooks(byId.get(selected[0]), selected.slice(1))}
       allSelected={!!shown.length && selected.length === shown.length}
       selectAll={() => setSelection(selected.length === shown.length ? [] : shown.map(b => b.id))}/>
-      : library.data && (!!books.length || !!categories.length || !!folders.length) && <ShelfIndex {...{ t, folders, categories, placement, create, children, folderCards, layout }}
-        total={books.length} folder={currentFolder} category={currentCategory} chooseCategory={setCategory} chooseFolder={setFolder}/>}
+      : library.data && (!!books.length || !!categories.length || !!folders.length) && <ShelfIndex {...{ t, folders, categories, placement, create, children, folderCards, contents }}
+        hasBooks={shown.length > 0} total={books.length} folder={currentFolder} category={currentCategory} chooseCategory={setCategory} chooseFolder={setFolder}/>}
     {activeFolder && <FolderExit folder={activeFolder} {...{folders, t, placement, choosing}} chooseFolder={setFolder}/>}
     {lead && !searchInside && <a className="lb-resume" href={readerPath(lead.id, lang)} onClick={() => remember(lead.id)}>
-      <span>{t('继续阅读', 'Continue reading')}</span><strong>{lead.title}</strong><span>{progressLabel(lead, recent[lead.id], t)}</span><CaretRightIcon size={15}/></a>}
+      <BookCover book={lead}/>
+      <span className="lb-resume-copy"><span>{t('继续阅读', 'Continue reading')}</span><strong>{lead.title}</strong>
+        <span>{progressLabel(lead, recent[lead.id], t)}</span></span><CaretRightIcon size={18} aria-hidden="true"/></a>}
     {offline && (filters || fullText) && <p className="lb-muted" role="status">{t('离线时可搜索已缓存的书名和作者。', 'Offline search covers cached titles and authors.')}</p>}
     {!choosing && !searchInside && term && (!currentCategory || !!members.data) && <SearchScope {...{scope, t}} hiddenCount={titles.length - shown.length} clear={clearScope}/>}
     {library.data && (searchInside ? <ShelfSearch key={JSON.stringify([term, revision])} query={term} titleBooks={titles}
       scopeLoading={currentCategory && !members.data && !members.error} clear={clearScope} {...{ api, byId, visibleIds, scope, t, lang, remember }}/>
       : currentCategory && !members.data ? !members.error && <p className="lb-muted" role="status">{t('正在打开分类…', 'Opening category…')}</p>
-      : shown.length ? <BookDisplay books={shown} selection={selected} {...{ t, lang, choosing, layout, material, recent, toggle, remember, placement }} hold={id => organize([id])}
+      : shown.length ? <BookDisplay key={JSON.stringify([currentFolder, currentCategory?.id, term, reading, sort, layout, tiers])}
+        tiers={Number(tiers) || 0} books={shown} selection={selected} {...{ t, lang, choosing, layout, material, recent, toggle, remember, placement }} hold={id => organize([id])}
       onDetails={book => setPanel({ mode:'detail', book })}/>
       : folderCards ? null : !books.length && currentFolder === all ? <Empty className="lb-shelf-empty" icon={<img src="/logo.png" width="96" height="96" alt=""/>}
         title={t('书架还是空的', 'Your bookshelf is empty')} description={t('导入你的第一本书，即可开始阅读。', 'Import your first book to start reading.')}/>
@@ -347,6 +367,7 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
         ? scope.length ? t('当前范围内暂无匹配', 'No matches in this scope') : t('没有找到匹配书籍', 'No matching books')
         : t('这里暂时没有书', 'No books here')}
         contents={(!term || !scope.length) && <Button onClick={clearFilters}>{t('查看全部书籍', 'Show all books')}</Button>}/>)}
+    {folderCards && <ShelfFolders {...{children, contents, layout, placement, t}} chooseFolder={setFolder}/>}
     <CatalogDialogs panel={shownPanel} {...{ close, api, lang, t, folders, categories, currentFolder, mutate, revision, remember, offline, grouped }}
       deletedEmpty={deleted => { if (currentFolder === deleted.id) setFolder(deleted.parent_id || 'root'); close(); reload(); }}
       organizeBook={id => organize([id])}

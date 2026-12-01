@@ -82,6 +82,7 @@ try {
     assert.deepEqual(errors,[]);
     console.log('Chromium passed EPUB, 165-section and PDF outlines.');
   }else{
+  await checkFacingPages(page,context,origin);
   await page.goto(origin+'/reader?id='+book.id+'&lang=en');
   await page.locator('.reader.ready').waitFor();
   if(await page.locator('body.immersive').count())await page.keyboard.press('Escape');
@@ -160,6 +161,19 @@ try {
   await page.getByRole('button',{name:'Save',exact:true}).click();
   await page.locator('#dialog').waitFor({state:'hidden'});
   assert(await mark.evaluate(node=>node===document.activeElement),'Editing returns to the newly painted passage.');
+  await context.grantPermissions(['clipboard-read','clipboard-write'],{origin});
+  await page.locator('#viewport').focus();
+  await page.keyboard.press('?');
+  await page.getByRole('heading',{name:'Keyboard shortcuts'}).waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('#dialog').waitFor({state:'hidden'});
+  if(await page.locator('body.immersive').count())await page.keyboard.press('c');
+  await page.locator('#review').click();
+  await page.getByRole('button',{name:'Copy my book notes'}).click();
+  await page.locator('#dialog').getByText('Copied',{exact:true}).waitFor();
+  assert.match(await page.evaluate(()=>navigator.clipboard.readText()),/Look again on the next walk/);
+  await page.keyboard.press('Escape');
+  await page.locator('#dialog').waitFor({state:'hidden'});
   await page.waitForFunction(async id=>(await (await fetch('/api/v1/docs/'+id+'/annotations')).json())
     .some(note=>note.note==='Look again on the next walk.' && note.author_id),book.id);
   // Switching an already loaded chapter to paged layout must finish before the next keypress.
@@ -201,4 +215,49 @@ try {
   await browser?.close();
   if(host.exitCode===null&&host.signalCode===null){const exited=once(host,'exit');host.kill();await exited;}
   await rm(data,{recursive:true,force:true});
+}
+
+async function checkFacingPages(page,context,origin){
+  const text=Array.from({length:65},(_,i)=>'Paragraph '+(i+1)+'. '+ 'The coast changes through the year. '.repeat(7)).join('\n\n');
+  const response=await context.request.post(origin+'/api/v1/docs?name=Coast.txt',{
+    data:Buffer.from(text),headers:{'Content-Type':'application/octet-stream'},
+  });
+  assert.ok(response.ok());
+  const {id}=await response.json(), initialSize=page.viewportSize();
+  await page.setViewportSize({width:1140,height:880});
+  await page.goto(origin+'/reader?id='+id+'&lang=en');
+  await page.locator('body.ready').waitFor();
+  if(await page.locator('body.immersive').count())await page.keyboard.press('Escape');
+  const viewport=page.locator('#viewport'), spread=page.locator('#rail-spread'), outline=page.locator('#outline-toggle');
+  await outline.click();
+  await page.waitForFunction(()=>document.querySelector('#rail-spread').disabled);
+  await page.locator('#outline-close').click();
+  await page.waitForFunction(()=>!document.querySelector('#rail-spread').disabled);
+  const later=page.locator('#article p').filter({hasText:/^Paragraph 35\./});
+  await later.evaluate(n=>{
+    const view=document.querySelector('#viewport'), header=document.querySelector('.top');
+    view.scrollTop+=n.getBoundingClientRect().top-view.getBoundingClientRect().top-header.offsetHeight-4;
+  });
+  await spread.click();
+  await page.locator('#article.facing-pages').waitFor();
+  const offset=await viewport.evaluate(n=>n.scrollLeft);
+  assert.ok(offset>0,'Switching layout must keep a location beyond the first spread');
+  assert.equal(offset%await viewport.evaluate(n=>n.clientWidth),0);
+  assert.ok(await later.evaluate(n=>{
+    const v=document.querySelector('#viewport').getBoundingClientRect();
+    return [...n.getClientRects()].some(r=>r.left<v.right && r.right>v.left);
+  }));
+  await page.setViewportSize({width:1050,height:880});
+  await page.locator('#article.paged:not(.facing-pages)').waitFor();
+  await page.setViewportSize({width:1140,height:880});
+  await page.locator('#article.facing-pages').waitFor();
+  await page.emulateMedia({colorScheme:'dark'});
+  const night=page.locator('#rail-night');
+  await page.waitForFunction(()=>document.querySelector('#rail-night').getAttribute('aria-pressed')==='true');
+  await night.click();
+  assert.equal(await page.locator('html').getAttribute('data-theme'),'day');
+  await night.click();
+  assert.equal(await page.locator('html').getAttribute('data-theme'),'system');
+  await page.emulateMedia({colorScheme:null});
+  await page.setViewportSize(initialSize);
 }

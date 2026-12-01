@@ -3,6 +3,9 @@ import { addTranslations, t } from "nsh/i18n";
 
 const words = {
   plugins: ["Plugins", "插件"],
+  planMinutes: ["%{read} of %{target} min read", "已读 %{read} / %{target} 分钟"],
+  manageReadingPlan: ["Manage reading plan", "管理读书计划"],
+  readingPlan: ["Reading plan", "读书计划"],
   mcp: ["MCP", "MCP"],
   remoteShelves: ["Remote bookshelves", "远程书架"],
   emptyRemoteShelves: ["No cloud books yet", "暂无云端书籍"],
@@ -75,6 +78,9 @@ const words = {
   emptyCollection: ["No books in this category", "此分类暂无书籍"], emptyCollectionHint: ["Choose a category in Book details.", "在书籍详情中可以添加分类。"],
   emptyFolder: ["No books in this folder", "此文件夹暂无书籍"], emptyFolderHint: ["Move books here from Organize.", "可在“整理”中将书籍移到这里。"],
   categoryAdded: ["Added %{n} to %{category}", "已将 %{n} 本书加入「%{category}」"], categoryLimit: ["Add up to 256 books at a time.", "每次最多可添加 256 本书。"],
+  shelfDepth: ["Shelves per group", "每组层数"], continuousShelves: ["Continuous", "连续书架"],
+  oneShelf: ["1 shelf", "每组 1 层"], severalShelves: ["%{n} shelves", "每组 %{n} 层"],
+  previousGroup: ["Previous group", "上一组"], nextGroup: ["Next group", "下一组"], groupPosition: ["%{page} of %{total}", "第 %{page} / %{total} 组"],
   shelfStyle: ["Shelf style", "书架款式"], oak: ["Light oak", "浅橡木"], walnut: ["Dark walnut", "胡桃木"],
   metal: ["Matte steel", "哑光钢"], glass: ["Frosted glass", "磨砂玻璃"], enamel: ["Library green", "馆藏绿漆"],
   organize: ["Organize", "整理"], selectBooks: ["Select books", "选择书籍"], selectAll: ["Select all", "全选"],
@@ -118,7 +124,7 @@ const words = {
   search: ["Search", "搜索"], findBook: ["Title, author or format", "书名、作者或格式"], fullText: ["Full text", "全文搜索"],
   matches: ["Text matches", "全文结果"], findText: ["Find a passage in your books", "查找书中的段落"], noMatches: ["No matches", "没有匹配结果"],
   noMatchesHint: ["Try another word or clear the search.", "换个关键词，或清除搜索。"], clear: ["Clear", "清除"], close: ["Close", "关闭"],
-  grid: ["Grid", "网格"], list: ["List", "列表"], sort: ["Sort", "排序"], recent: ["Recently read", "最近阅读"],
+  grid: ["Shelves", "层板书架"], gallery: ["Covers", "纯封面"], list: ["List", "列表"], sort: ["Sort", "排序"], recent: ["Recently read", "最近阅读"],
   title: ["Title", "书名"], added: ["Date added", "添加时间"], progress: ["Progress", "阅读进度"],
   importBooks: ["Import books", "导入书籍"], importFiles: ["Choose files", "选择文件"], importPage: ["Import page", "导入页"],
   importing: ["Importing %{name}…", "正在导入《%{name}》…"], imported: ["Imported %{n}", "已导入 %{n} 本"],

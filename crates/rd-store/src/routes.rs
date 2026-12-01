@@ -8,7 +8,7 @@ use serde::de::DeserializeOwned;
 
 use crate::{
     ApiError, Result, Store, accounts, auth, collections, devices, folders, library, notes,
-    reading, search, stats, sync,
+    reading, reading_plan, search, stats, sync,
 };
 
 pub(super) struct Body<T>(pub T);
@@ -125,6 +125,11 @@ pub fn router() -> Router<Store> {
             get(reading::get_progress).put(reading::put_progress),
         )
         .route("/sessions/heartbeat", post(reading::heartbeat))
+        .route(
+            "/plugins/reading-plan",
+            get(reading_plan::get).put(reading_plan::toggle),
+        )
+        .route("/reading-plan", put(reading_plan::save))
         .route("/stats/daily", get(reading::daily))
         .route("/stats/books", get(reading::books))
         .route("/stats/goal", get(stats::get).put(stats::set))

@@ -133,6 +133,7 @@ export function drawingTools({viewport,article,t,currentSurface,surfaceAt,rotati
     const root=layer(page,false);
     for(const note of notes) {
       const g=shape(root,note.style,note.locator_start,rotation(page),note.color);
+      g.setAttribute('data-drawing-id',note.id);
       g.setAttribute('tabindex','0');g.setAttribute('role','button');
       g.setAttribute('aria-label',t('pdf-'+note.style)+(note.note?' · '+note.note:''));
       function activate(e){if(tool)return;e.preventDefault();e.stopPropagation();edit(note,viewport);}

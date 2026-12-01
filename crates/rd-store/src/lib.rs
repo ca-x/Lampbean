@@ -13,13 +13,14 @@ mod library;
 mod models;
 mod notes;
 mod reading;
+mod reading_plan;
 mod remote_import;
 mod routes;
 mod search;
 mod stats;
 mod sync;
 
-pub use auth::{SESSION_COOKIE, session_cookie};
+pub use auth::{SESSION_COOKIE, ScopedUser, session_cookie};
 pub use error::{ApiError, observe_sqlite_error, sqlite_busy_total};
 pub use events::Subscription;
 pub use models::*;
@@ -92,6 +93,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/010_live_credentials.sql"),
     include_str!("../migrations/011_remote_shelves.sql"),
     include_str!("../migrations/012_mcp_keys.sql"),
+    include_str!("../migrations/013_reading_plan.sql"),
 ];
 
 impl Store {

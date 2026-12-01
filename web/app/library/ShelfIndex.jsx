@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React from 'react';
 import { Button } from '@cloudflare/kumo/components/button';
 import { DropdownMenu } from '@cloudflare/kumo/components/dropdown';
 import { ArrowBendUpLeftIcon, BooksIcon, CaretRightIcon, CheckIcon, DotsThreeIcon, FolderIcon, FoldersIcon, PlusIcon, TagIcon, TrashIcon } from '@phosphor-icons/react';
@@ -32,21 +32,22 @@ export function FolderExit({ folder, folders, t, placement, choosing, chooseFold
   </Button>;
 }
 
-export function ShelfIndex({ t, folders, categories, folder, children, folderCards, layout, category, chooseFolder, chooseCategory, total, create, placement }) {
+export function folderContents(folders, books) {
+  const groups = new Map(folders.map(f => [f.id, { covers:[], books:0, folders:0 }]));
+  for (const folder of folders) if (groups.has(folder.parent_id)) groups.get(folder.parent_id).folders++;
+  for (const book of books) {
+    const group = groups.get(book.folder_id);
+    if (!group) continue;
+    group.books++;
+    if (group.covers.length < 3) group.covers.push(book);
+  }
+  return groups;
+}
+
+export function ShelfIndex({ t, folders, categories, folder, children, folderCards, hasBooks, contents, category, chooseFolder, chooseCategory, total, create, placement }) {
   const trail = folderTrail(folders, folder);
   const root = t('书架根目录', 'Shelf root');
-  const contents = useMemo(() => {
-    const groups = new Map(folders.map(f => [f.id, { covers:[], books:0, folders:0 }]));
-    for (const f of folders) if (groups.has(f.parent_id)) groups.get(f.parent_id).folders++;
-    for (const book of placement.byId.values()) {
-      const group = groups.get(book.folder_id);
-      if (!group) continue;
-      group.books++;
-      if (group.covers.length < 3) group.covers.push(book);
-    }
-    return groups;
-  }, [folders, placement.byId]);
-  return <><div className="lb-shelf-index">
+  return <div className="lb-shelf-index">
     <nav className="lb-index-row lb-category-index" aria-label={t('按分类浏览', 'Browse by category')}>
       <span className="lb-index-label"><TagIcon size={17}/>{t('分类', 'Categories')}</span>
       <Button variant="ghost" className="lb-index-item" aria-pressed={!category} onClick={() => chooseCategory('all')}>
@@ -65,25 +66,31 @@ export function ShelfIndex({ t, folders, categories, folder, children, folderCar
       {folder !== 'all' && <div className="lb-breadcrumbs">
         <Button variant="ghost" onClick={() => chooseFolder('all')}>{t('所有文件夹', 'All folders')}</Button><CaretRightIcon size={13}/>
         <Destination target={folderTarget('root',root)} placement={placement} onClick={() => chooseFolder('root')} label={root} active={folder === 'root'}>
-          <FolderIcon size={16}/><span>{root}</span>
+          <FolderPreview books={[]}/><span>{root}</span>
         </Destination>
         {trail.map(f => <React.Fragment key={f.id}><CaretRightIcon size={13}/>
           <Destination target={folderTarget(f.id,f.name)} placement={placement} onClick={() => chooseFolder(f.id)} label={f.name} active={folder === f.id}>
-            <span className="lb-index-name">{f.name}</span>
+            <FolderPreview books={contents.get(f.id).covers}/><span className="lb-index-name">{f.name}</span>
           </Destination>
         </React.Fragment>)}
       </div>}
-      {!folderCards && !!children.length && <div className="lb-index-row">
+      {(!folderCards || hasBooks) && !!children.length && <div className="lb-index-row">
         <span className="lb-index-label"><FoldersIcon size={17}/>{t('文件夹', 'Folders')}</span>
         <div className="lb-index-scroll">{children.map(f => <Destination key={f.id} target={folderTarget(f.id,f.name)} placement={placement}
           onClick={() => chooseFolder(f.id)} label={f.name}>
-          {contents.get(f.id).books ? <FolderPreview books={contents.get(f.id).covers}/> : <FolderIcon size={17} weight="duotone"/>}
+          <FolderPreview books={contents.get(f.id).covers}/>
           <span className="lb-index-name">{f.name}</span>
         </Destination>)}</div>
       </div>}
     </nav>}
-  </div>
-    {folderCards && <nav className="lb-folder-cards" data-layout={layout} aria-label={t('子文件夹', 'Subfolders')}>
+  </div>;
+}
+
+export function ShelfFolders({ children, contents, layout, placement, chooseFolder, t }) {
+  const label = t('子文件夹', 'Subfolders');
+  return <nav className="lb-shelf-folders" aria-label={label}>
+    <h2>{label}</h2>
+    <div className="lb-folder-cards" data-layout={layout}>
       {children.map(f => {
         const { covers, books, folders:subfolders } = contents.get(f.id);
         const count = [books || !subfolders ? t(books + ' 本书', books + (books === 1 ? ' book' : ' books')) : '',
@@ -95,8 +102,8 @@ export function ShelfIndex({ t, folders, categories, folder, children, folderCar
           <CaretRightIcon size={15} aria-hidden="true"/>
         </Destination>;
       })}
-    </nav>}
-  </>;
+    </div>
+  </nav>;
 }
 
 function NewTarget({ label, onClick }) {

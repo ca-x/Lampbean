@@ -95,10 +95,10 @@
 .stats-goal p { margin-top: 3px; }
 .stats-goal-progress { grid-column: 1/-1; display: flex; align-items: center; gap: 16px; }
 .stats-goal-progress span { flex: none; font-variant-numeric: tabular-nums; color: var(--brand); font-weight: 550; }
-.stats-goal progress { appearance: none; min-width: 0; height: 6px; border: 0; border-radius: 6px; background: var(--line); }
-.stats-goal progress::-webkit-progress-bar { background: var(--line); border-radius: 6px; }
-.stats-goal progress::-webkit-progress-value { background: var(--brand); border-radius: 6px; }
-.stats-goal progress::-moz-progress-bar { background: var(--brand); border-radius: 6px; }
+:is(.stats-goal,.reading-plan-progress) progress { appearance: none; min-width: 0; height: 6px; border: 0; border-radius: 6px; background: var(--line); }
+:is(.stats-goal,.reading-plan-progress) progress::-webkit-progress-bar { background: var(--line); border-radius: 6px; }
+:is(.stats-goal,.reading-plan-progress) progress::-webkit-progress-value { background: var(--brand); border-radius: 6px; }
+:is(.stats-goal,.reading-plan-progress) progress::-moz-progress-bar { background: var(--brand); border-radius: 6px; }
 .stats-books table, .admin-members table { width: 100%; border-collapse: collapse; }
 .stats-books th, .admin-members th { font-weight: 550; color: var(--muted); }
 .stats-books :is(td,th), .admin-members :is(td,th) { padding: 10px 12px; border-bottom: 1px solid var(--line); }
@@ -160,3 +160,9 @@
   .admin-metric-totals { grid-template-columns: 1fr; gap: 15px; }
   .admin-metric-totals > div + div { border-inline-start: 0; padding-inline-start: 0; padding-top: 15px; border-top: 1px solid var(--line); }
 }
+
+.reading-plan-progress { display: grid; grid-column: 1/-1; gap: 6px; margin-block: 8px; }
+.reading-plan-progress small { font-variant-numeric: tabular-nums; color: var(--muted); }
+.reading-plan-body { padding: 0 16px 14px; }
+.reading-plan-body .st-row { padding-inline: 0; }
+.reading-plan-body .st-item-text { flex: 1; }

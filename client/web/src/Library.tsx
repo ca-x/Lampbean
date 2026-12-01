@@ -9,7 +9,7 @@ import { createShelfDrag, parentDrop, type ShelfDrag } from "./ShelfDrag";
 import { folderContentsCount, ft } from "./folder-strings";
 import { SearchScope, ShelfSearch } from "./ShelfSearch";
 import { BookContents } from "./BookContents";
-import { BookShelf, Cover, readingProgress, StyleChoice } from "./BookShelf";
+import { BookShelf, Cover, LayoutChoice, readingProgress, ShelfDepthChoice, StyleChoice } from "./BookShelf";
 import { collection } from "./Tools";
 import { countBooks, language, tr } from "./strings";
 import { Action, Choice, Empty, Field, Heading, inset, Muted, Row, shortPhone, touchLayout } from "./ui";
@@ -63,6 +63,12 @@ export function Library() {
   effect(()=>{if (s.offline()) {cloudView.set(false);download.set(null);}});
   const titles=computed(()=>sortedBooks(catalog(),q(),s.sort(),s.recent(),language()));
   const result=computed(()=>titles().filter(book=>visible().has(book.id)));
+  const groupStart=signal(0);
+  const groupScope=computed(()=>JSON.stringify([
+    s.connection()?.origin,s.connection()?.user.id,s.shelfDepth(),s.layout()==="list",s.sort(),
+    folders.scope(),active(),cloudView(),cloudSource(),reading(),q().trim()
+  ]));
+  effect(()=>{groupScope(); groupStart.set(0);});
   const searchInside=()=>fullText() && !s.offline() && !cloudView() && !choosing() && !!q().trim();
   const lead=computed(()=>sortedBooks(source().filter(b=>matchesReadingState(b,"inProgress",s.recent()[b.id])),"","recent",s.recent(),language())[0]);
   let input:InputRef|undefined;
@@ -121,9 +127,9 @@ export function Library() {
         </If></If>
         <If when={catalog().length}>
           <View class="flex-row flex-wrap items-center justify-between gap-1">
-            <If when={!searchInside()}><Row><Choice label={tr("layoutMenu")} value={s.layout()} items={["grid","list"].map(v=>({value:v,title:tr(v==="grid"?"grid":"list")}))}
-                change={v=>{if (v==="grid" || v==="list") s.chooseLayout(v);}}/>
-              <If when={s.layout()==="grid"}><StyleChoice/></If></Row></If>
+            <If when={!searchInside()}><Row><LayoutChoice/>
+              <If when={s.layout()==="grid"}><StyleChoice/></If>
+              <If when={s.layout()!=="list"}><ShelfDepthChoice/></If></Row></If>
             <Row><Choice label={tr("sort")} value={s.sort()} items={sorts.map(v=>({value:v,title:tr(v)}))} change={v=>s.chooseSort(v as Sort)}/>
               <If when={cloudView()} else={
                 <Choice label={tr("readingState")} value={reading()} items={readingStates.map(value=>({value,title:tr(value)}))}
@@ -132,7 +138,9 @@ export function Library() {
                 items={[{value:"",title:tr("allSources")},...sources()]} change={selectedSource.set}/></If></If></Row>
           </View>
         </If>
-        <If when={!catalog().length}><Row><StyleChoice/></Row></If>
+        <If when={!catalog().length}><Row><LayoutChoice/>
+          <If when={s.layout()==="grid"}><StyleChoice/></If><If when={s.layout()!=="list"}><ShelfDepthChoice/></If>
+        </Row></If>
         <If when={!cloudView() && (folders.rows().length || (categories.rows().length && !s.offline()))}><View class="flex-row items-center gap-2 border-t border-border pt-2">
           <If when={folders.rows().length}><FolderChoice browser={folders}/></If>
           <If when={categories.rows().length && !s.offline()}><CategoryIndex categories={categories.rows()} total={catalog().length}
@@ -183,7 +191,7 @@ export function Library() {
     }>
       <If when={!shortPhone()} else={<View class="px-4 pb-1"><SearchField/></View>}><ShelfControls/></If>
       <If when={searchInside()} else={
-        <BookShelf books={result()} drag={drag} width={Math.max(1,width()-2*inset())} header={<ResultHeader/>} empty={<EmptyResults/>} choosing={choosing()}
+        <BookShelf groupStart={groupStart()} changeGroup={groupStart.set} books={result()} drag={drag} width={Math.max(1,width()-2*inset())} header={<ResultHeader/>} empty={<EmptyResults/>} choosing={choosing()}
           selected={id=>selection().includes(id)} open={open} hold={hold} details={inspect} redownload={book=>chooseDestination(book,true)}/>
       }>
         <ShelfSearch query={q()} titles={titles()} visible={visible()} scope={scope()} clearScope={clearScope} scopeLoading={members.loading()} open={openResult}

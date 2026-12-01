@@ -71,8 +71,20 @@ export async function desktopOrganizer(page, origin) {
   await button(empty, 'Keep folder').click();
   assert.equal((await page.request.get(api + '/folders/' + grouped.id)).status(), 200);
   await exit.click();
-  await read(first).dragTo(button(page,'Coast'));
-  await button(page,'Coast').click();
+  const destination = button(page.getByRole('navigation', {name:'Subfolders', exact:true}), 'Coast');
+  // Start the native drag on the cover before Playwright scrolls the folder into view.
+  const source = read(first);
+  await source.hover();
+  const box = await source.boundingBox();
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 12, box.y + box.height / 2, {steps:4});
+  await destination.hover();
+  // A second move over the folder delivers dragover after dragenter.
+  await destination.hover();
+  await page.mouse.up();
+  await read(first).waitFor({state:'hidden'});
+  await destination.getByText('1 book',{exact:true}).waitFor();
+  await destination.click();
   await read(first).dragTo(exit);
   await button(empty, 'Delete empty folder').click();
   await empty.waitFor({state:'hidden'});
@@ -85,6 +97,19 @@ export async function touchOrganizer(page) {
   const folder = await (await page.request.post(api + '/folders', {data:{name:'田野'}})).json();
   const [book, other] = await (await page.request.get(api + '/docs')).json();
   await page.reload();
+  const toolbar = page.locator('.lb-shelf-toolbar');
+  for (const width of [320, 390]) {
+    await page.setViewportSize({width, height:844});
+    const search = await toolbar.getByRole('searchbox').boundingBox();
+    const actions = await toolbar.getByRole('button').evaluateAll(buttons => buttons.map(button => {
+      const {y, width, height} = button.getBoundingClientRect();
+      return {y, width, height};
+    }));
+    assert.equal(actions.length, 5);
+    assert.ok(actions.every(action => action.width >= 44 && action.height >= 44));
+    assert.ok(actions.every(action => action.y >= search.y + search.height && Math.abs(action.y - actions[0].y) <= 2));
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  }
   await button(page, '整理').tap();
   const cover = button(page, '选择 · ' + book.title);
   await cover.tap();

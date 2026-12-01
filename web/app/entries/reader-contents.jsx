@@ -7,7 +7,7 @@ import { mount } from '../standalone.jsx';
 
 const pageSize = 64;
 
-function Contents({ book, entries, current, locationLabel, t, choose }) {
+function Contents({ book, entries, current, locationLabel, percent, t, choose }) {
   const [query, setQuery] = useState('');
   const [coverFailed, setCoverFailed] = useState(false);
   const [page, setPage] = useState(() => Math.floor(Math.max(0, entries.indexOf(current)) / pageSize));
@@ -97,7 +97,10 @@ function Contents({ book, entries, current, locationLabel, t, choose }) {
             {hasChildItems && <Button slot="chevron" className="toc-disclosure" data-open={isExpanded || undefined} aria-label={t(isExpanded ? 'collapse' : 'expand')}>
               <CaretRightIcon size={15} aria-hidden="true"/>
             </Button>}
-            <span className="toc-title">{entry.title}</span>
+            <span className="toc-title">{entry.title}
+              {entry === current && Number.isFinite(percent) && <small className="toc-percent">{t('toc-read-percent',{percent})}</small>}
+            </span>
+            <span className="toc-leader" aria-hidden="true"/>
             {entry === current && <BookOpenIcon className="toc-ribbon" size={16} aria-hidden="true"/>}
             <span className="folio">{entry.index + 1}</span>
           </div>}
@@ -117,7 +120,7 @@ function Contents({ book, entries, current, locationLabel, t, choose }) {
       <input type="search" aria-label={t('toc-filter')} placeholder={t('toc-filter')} value={query} onChange={e => { setQuery(e.target.value); setPage(0); }}/>
     </label>}
     <div className="toc-scroll" ref={scroll} onKeyDownCapture={jump}>
-      {tree.length ? <Tree key={page + ':' + term} aria-label={t('contents')} className="toc-list" defaultExpandedKeys={expanded}>{rows(tree)}</Tree>
+      {tree.length ? <Tree key={page + ':' + term} aria-label={t('contents')} className="toc-list" data-filtered={!!term || undefined} defaultExpandedKeys={expanded}>{rows(tree)}</Tree>
         : <p className="toc-empty" role="status">{t('toc-no-results')}</p>}
     </div>
     {lastPage > 0 && <nav className="toc-pages" aria-label={t('contents')}>

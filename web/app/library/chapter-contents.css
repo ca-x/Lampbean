@@ -1,0 +1,71 @@
+.lb-outline {
+  --chapter-step: clamp(10px, 3vw, 16px);
+  --chapter-inset: 12px;
+  --chapter-rule: color-mix(in srgb, var(--muted) 42%, transparent);
+  min-width: 0;
+}
+
+.lb-outline .lb-chapter-search { position: relative; min-width: 0; }
+.lb-chapter-search > svg {
+  position: absolute;
+  inset-inline-start: 12px;
+  inset-block-start: 50%;
+  translate: 0 -50%;
+  color: var(--muted);
+  pointer-events: none;
+}
+.lb-outline .lb-chapter-search input {
+  width: 100%;
+  min-height: 44px;
+  padding-inline-start: 36px;
+  border-radius: 6px;
+}
+
+.lb-outline > ol { overscroll-behavior: contain; scrollbar-width: thin; }
+.lb-outline > ol:empty { display: none; }
+.lb-shelf-dialog .lb-chapter-status:empty { position: absolute; }
+.lb-outline > ol > li > a {
+  position: relative;
+  align-items: baseline;
+  gap: 8px;
+  padding: 11px var(--chapter-inset);
+  padding-inline-start: calc(var(--chapter-inset) + var(--chapter-depth) * var(--chapter-step));
+  min-height: 44px;
+  border-block-end: 0;
+  border-inline-start: 2px solid transparent;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.lb-outline > ol > li:not([data-nested]) > a {
+  font: 600 1.0625rem/1.4 var(--display, Georgia, serif);
+}
+.lb-outline:not([data-filtered]) > ol > li + li:not([data-nested]) {
+  border-block-start: 1px solid var(--line);
+  margin-block-start: 4px;
+}
+.lb-outline > ol > li[data-nested] > a::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(var(--chapter-inset) + (var(--chapter-depth) - 1) * var(--chapter-step) + 4px);
+  border-inline-start: 1px solid var(--line);
+  pointer-events: none;
+}
+.lb-outline .lb-outline-label { flex: 0 1 auto; min-width: 0; }
+.lb-chapter-leader { flex: 1 0 .5rem; border-block-end: 1px dotted var(--chapter-rule); }
+.lb-outline .lb-location-index { flex: none; font: 500 .8125rem/1.4 system-ui, sans-serif; }
+.lb-outline > ol > li > a[aria-current] {
+  border-inline-start-color: var(--brand);
+  background: var(--selected);
+  box-shadow: none;
+}
+.lb-outline a[aria-current] :is(.lb-outline-label, .lb-location-index) { color: var(--brand); font-weight: 650; }
+.lb-outline > ol > li > a:focus-visible { outline-offset: -2px; }
+
+@media (pointer: coarse) {
+  .lb-outline .lb-chapter-search input[type=search] { font-size: 16px; }
+}
+@media (forced-colors: active) {
+  .lb-outline > ol > li > a[aria-current] { border-inline-start-color: Highlight; }
+}
