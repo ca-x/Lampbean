@@ -97,14 +97,24 @@ export async function settingsTrash(page, origin) {
   assert.equal((await page.request.post(api + '/trash/' + single.id + '/restore')).status(), 404);
   // Replay writes that started before the purge, then open the actual app offline.
   const lateReader = await page.evaluate(async ({old, resources, removed}) => {
-    const {saveShelf, readerEntry} = await import('/assets/offline.js');
+    const {cached, saveShelf, shelfSession, readerEntry} = await import('/assets/offline.js');
     for (const [i, url] of resources.entries()) {
       await saveShelf(old.scope, url, new Blob([old.bodies[i]], {type:'application/json'}));
     }
-    return readerEntry(old.scope, 'readwrite', store => store.put('stale', old.scope.owner + '/' + removed + '/file'), removed)
-      .then(() => 'saved', error => error.name);
+    const key = old.scope.owner + '/' + removed + '/file';
+    let attempted = false;
+    const result = await readerEntry(old.scope, 'readwrite', store => {
+      attempted = true;
+      return store.put('stale', key);
+    }, removed).then(() => 'saved', error => error.name);
+    return {
+      result, attempted, file:await cached(key), marker:await cached(old.scope.owner + '/@purged/' + removed),
+      before:old.scope, after:await shelfSession(), readerParameters:readerEntry.length,
+    };
   }, {old, resources, removed:single.id});
-  assert.equal(lateReader, 'AbortError');
+  assert.equal(lateReader.result, 'AbortError', JSON.stringify(lateReader));
+  assert.equal(lateReader.attempted, false, 'a purged book must never enter its write callback');
+  assert.equal(lateReader.file, undefined);
   await page.context().setOffline(true);
   try {
     await page.goto(origin + '/notes?lang=en');
