@@ -98,10 +98,14 @@ export async function shelfSearchAndScale(page, origin, count = 144) {
   await next.waitFor({state:'hidden'});
   await button(page, 'Covers').click();
   assert.equal(await button(page, 'Covers').getAttribute('aria-pressed'), 'true');
-  await button(page, 'Section size').click();
-  await page.getByRole('menuitemradio', {name:'Continuous', exact:true}).waitFor();
-  assert.equal(await page.getByRole('menuitemradio', {name:'Walnut', exact:true}).count(), 0);
+  const sectionSize = button(page, 'Section size'), galleryMenu = page.getByRole('menu');
+  await sectionSize.press('ArrowDown');
+  await galleryMenu.getByRole('menuitemradio', {name:'Continuous', exact:true}).waitFor();
+  await page.waitForFunction(() => !!document.activeElement?.closest('[role=menu]'));
+  assert.equal(await galleryMenu.getByRole('menuitemradio', {name:'Walnut', exact:true}).count(), 0);
   await page.keyboard.press('Escape');
+  await galleryMenu.waitFor({state:'hidden'});
+  assert.equal(await sectionSize.getAttribute('aria-expanded'), 'false');
   assert.equal(await page.locator('.lb-bookcase[data-layout=gallery] .lb-shelf-plank').first()
     .evaluate(shelf => getComputedStyle(shelf,'::after').display), 'none');
   await button(page, 'List').click();
