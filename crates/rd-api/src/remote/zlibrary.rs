@@ -5,7 +5,8 @@ use axum::{
     routing::{get, post},
 };
 use rd_remote::zlibrary::{
-    Client, DEFAULT_MIRROR, Reference, Search, SearchPage, Session, mirror_origin,
+    Client, DEFAULT_MIRROR, Reference, Search, SearchPage, Session, is_builtin_mirror,
+    mirror_origin,
 };
 use rd_store::{ApiError, Mode, ScopedUser, Store, User};
 use serde::{Deserialize, Serialize};
@@ -92,6 +93,48 @@ pub(super) fn may_set_proxy(store: &Store, user: &User) -> bool {
     store.mode() == Mode::Local || user.role == "admin"
 }
 
+pub(super) fn may_set_custom_mirror(store: &Store, user: &User, cloud: &Cloud) -> bool {
+    cloud.zlibrary_proxy.is_none() || may_set_proxy(store, user)
+}
+
+pub(super) fn configured_mirrors(value: &str) -> Vec<String> {
+    let mut mirrors: Vec<_> = value
+        .split(',')
+        .filter(|value| !value.trim().is_empty())
+        .filter_map(|value| match mirror_origin(value) {
+            Ok(url) => Some(url.origin().ascii_serialization()),
+            Err(_) => {
+                tracing::warn!("ignoring an invalid origin in LAMPBEAN_ZLIBRARY_MIRRORS");
+                None
+            }
+        })
+        .filter(|origin| origin != DEFAULT_MIRROR)
+        .collect();
+    mirrors.sort_unstable();
+    mirrors.dedup();
+    mirrors
+}
+
+fn authorized_mirror(
+    store: &Store,
+    user: &User,
+    cloud: &Cloud,
+    value: &str,
+) -> Result<String, ApiError> {
+    let url = mirror_origin(value).map_err(|_| {
+        ApiError::bad("enter a Z-Library HTTPS mirror address with only a domain name")
+    })?;
+    let origin = url.origin().ascii_serialization();
+    // A shared proxy may resolve a mirror on a different network from this server.
+    if !may_set_custom_mirror(store, user, cloud)
+        && !is_builtin_mirror(&url)
+        && !cloud.zlibrary_mirrors.contains(&origin)
+    {
+        return Err(ApiError::forbidden());
+    }
+    Ok(origin)
+}
+
 fn remote_error(error: rd_remote::Error) -> ApiError {
     match error {
         rd_remote::Error::Missing => ApiError::missing(),
@@ -130,7 +173,8 @@ pub(super) async fn client(
 ) -> Result<Client, ApiError> {
     let config = stored(cloud, user, conn).await?;
     let route = config.proxy.route(cloud, store, user)?;
-    Client::new(&config.mirror, route, Some(config.session)).map_err(remote_error)
+    let mirror = authorized_mirror(store, user, cloud, &config.mirror)?;
+    Client::new(&mirror, route, Some(config.session)).map_err(remote_error)
 }
 
 async fn configure(
@@ -144,10 +188,12 @@ async fn configure(
     let prior_mirror = prior
         .as_ref()
         .map_or(DEFAULT_MIRROR, |settings| settings.mirror.as_str());
-    let mirror = mirror_origin(req.mirror.as_deref().unwrap_or(prior_mirror))
-        .map_err(|_| ApiError::bad("choose a supported Z-Library HTTPS mirror"))?
-        .origin()
-        .ascii_serialization();
+    let mirror = authorized_mirror(
+        store,
+        user,
+        cloud,
+        req.mirror.as_deref().unwrap_or(prior_mirror),
+    )?;
     let (old_session, old_proxy) = match prior {
         Some(settings) => (
             (settings.mirror == mirror).then_some(settings.session),
@@ -378,4 +424,91 @@ async fn remember_book(
     .await?;
     tx.commit().await?;
     Ok(Json(catalog::book(&store, &user.id, &object_id).await?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+
+    #[tokio::test]
+    async fn shared_proxy_uses_approved_origins_and_mirror_changes_need_a_session() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path(), Mode::Server).await.unwrap();
+        let mut cloud = Cloud {
+            root: Arc::new(dir.path().into()),
+            key: Arc::default(),
+            microsoft: Arc::new(super::super::onedrive::Microsoft::new()),
+            connections: Arc::new(tokio::sync::Semaphore::new(1)),
+            server_private: false,
+            zlibrary_proxy: Some(Arc::from("invalid proxy")),
+            zlibrary_mirrors: configured_mirrors(
+                "https://Reader.Example./, https://reader.example, http://invalid.example",
+            )
+            .into(),
+        };
+        let member = User {
+            id: "reader".into(),
+            name: "reader".into(),
+            nickname: String::new(),
+            avatar_url: None,
+            role: "member".into(),
+            quota_bytes: 0,
+            tz: "UTC".into(),
+            locale: "en".into(),
+            disabled: false,
+        };
+        let admin = User {
+            role: "admin".into(),
+            ..member.clone()
+        };
+        assert_eq!(cloud.zlibrary_mirrors.as_ref(), ["https://reader.example"]);
+        for origin in [
+            DEFAULT_MIRROR,
+            "https://books.z-lib.gd",
+            "https://reader.example",
+        ] {
+            assert_eq!(
+                authorized_mirror(&store, &member, &cloud, origin).unwrap(),
+                origin
+            );
+        }
+        for origin in [
+            "https://different.example",
+            "https://books.reader.example",
+            "https://zlib.bz.different.example",
+        ] {
+            let err = authorized_mirror(&store, &member, &cloud, origin).unwrap_err();
+            assert_eq!(err.status, axum::http::StatusCode::FORBIDDEN);
+            assert_eq!(
+                authorized_mirror(&store, &admin, &cloud, origin).unwrap(),
+                origin
+            );
+        }
+
+        let prior = || ConnectionSettings {
+            mirror: "https://reader.example".into(),
+            session: Session::new("42", "fixture-session").unwrap(),
+            proxy: Proxy::Default,
+        };
+        for (mirror, error) in [
+            (
+                "https://different.example",
+                "sign in or import an existing session",
+            ),
+            ("https://Reader.Example./", "proxy URL is invalid"),
+        ] {
+            let req = ConnectionInput {
+                name: "Catalog".into(),
+                mirror: Some(mirror.into()),
+                auth: None,
+                proxy: None,
+            };
+            let result = configure(&store, &admin, &cloud, req, Some(prior())).await;
+            assert!(result.err().unwrap().to_string().contains(error));
+        }
+
+        cloud.zlibrary_proxy = None;
+        assert!(authorized_mirror(&store, &member, &cloud, "https://different.example").is_ok());
+    }
 }

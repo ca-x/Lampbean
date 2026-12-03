@@ -33,6 +33,7 @@ struct Cloud {
     connections: Arc<Semaphore>,
     server_private: bool,
     zlibrary_proxy: Option<Arc<str>>,
+    zlibrary_mirrors: Arc<[String]>,
 }
 
 impl Cloud {
@@ -71,6 +72,10 @@ pub(super) fn router(root: &FsPath) -> Router<Store> {
             .ok()
             .filter(|value| !value.trim().is_empty())
             .map(Arc::from),
+        zlibrary_mirrors: zlibrary::configured_mirrors(
+            &std::env::var("LAMPBEAN_ZLIBRARY_MIRRORS").unwrap_or_default(),
+        )
+        .into(),
     };
     Router::new()
         .route("/remote/plugins", get(plugins))
@@ -136,6 +141,8 @@ async fn plugins(
         "fields": [],
         "default_mirror": rd_remote::zlibrary::DEFAULT_MIRROR,
         "enabled": enabled.iter().any(|provider| provider == zlibrary::ID),
+        "custom_mirror_editable": zlibrary::may_set_custom_mirror(&store, &user, &cloud),
+        "server_mirrors": cloud.zlibrary_mirrors.as_ref(),
         "proxy_editable": zlibrary::may_set_proxy(&store, &user),
         "server_proxy": cloud.zlibrary_proxy.is_some(),
     }));

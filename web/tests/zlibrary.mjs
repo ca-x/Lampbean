@@ -12,6 +12,7 @@ import { seedBooks } from './book-fixtures.mjs';
 const directory = await mkdtemp(join(tmpdir(), 'lampbean-zlibrary-browser-'));
 const env = { ...process.env };
 for (const key of ['LAMPBEAN_ADMIN_USERNAME', 'LAMPBEAN_ADMIN_PASSWORD', 'LAMPBEAN_ADMIN_PASSWORD_FILE', 'LAMPBEAN_ZLIBRARY_PROXY']) delete env[key];
+env.LAMPBEAN_ZLIBRARY_MIRRORS = ' https://Approved.Example./ ';
 const server = spawn(resolve(process.argv[2] || 'target/debug/rd-server'), ['--listen', '127.0.0.1:0', '--data-dir', directory], {
   env, stdio:['ignore', 'pipe', 'inherit'],
 });
@@ -39,13 +40,14 @@ try {
 
   const source = { id:'z-library-catalog', name:'Z-Library', provider:'zlibrary', enabled:true, last_synced_at:1, undownloaded_count:0 };
   const sourcePath = api + '/remote/zlibrary/sources';
-  const sessionKey = randomUUID();
+  const sessionKey = randomUUID(), replacementSession = randomUUID();
+  let mirror = 'https://mirror.example', proxyMode = 'custom';
   let connected = false, tested = false, selected = false, downloaded = false;
   await context.route(api + '/remote/sources', route => route.fulfill({ json:connected ? [source] : [] }));
   await context.route(sourcePath, async route => {
     assert.equal(route.request().method(), 'POST');
     const input = route.request().postDataJSON();
-    assert.equal(new URL(input.mirror).protocol, 'https:');
+    assert.equal(input.mirror, mirror);
     assert.deepEqual(input.auth, { method:'session', user_id:'42', user_key:sessionKey });
     assert.deepEqual(input.proxy, { mode:'custom', url:'socks5h://proxy.example:1080' });
     connected = true;
@@ -57,10 +59,18 @@ try {
   });
   await context.route(sourcePath + '/' + source.id, async route => {
     if (route.request().method() === 'GET') {
-      return route.fulfill({ json:{ mirror:'https://zlib.bz', proxy_mode:'custom' } });
+      return route.fulfill({ json:{ mirror, proxy_mode:proxyMode } });
     }
     assert.equal(route.request().method(), 'PUT');
-    assert.deepEqual(route.request().postDataJSON(), { name:source.name, mirror:'https://zlib.bz', proxy:{ mode:'direct' } });
+    const input = route.request().postDataJSON();
+    if (proxyMode === 'custom') {
+      assert.deepEqual(input, { name:source.name, mirror:'https://Mirror.Example./', proxy:{ mode:'direct' } });
+      proxyMode = 'direct';
+    } else {
+      assert.deepEqual(input, { name:source.name, mirror:'https://replacement.example',
+        auth:{ method:'session', user_id:'42', user_key:replacementSession } });
+      mirror = input.mirror;
+    }
     await route.fulfill({ json:source });
   });
   const searchPages = [];
@@ -93,6 +103,9 @@ try {
   await enable.click();
   await button(page, 'Add shelf · Z-Library').click();
   const connect = page.getByRole('dialog', { name:'Connect Z-Library' });
+  assert.deepEqual(await connect.locator('datalist option').evaluateAll(options => options.map(option => option.value)),
+    ['https://zlib.bz', 'https://approved.example']);
+  await connect.getByLabel('Mirror URL').fill(mirror);
   const pick = async (name, next) => {
     await page.getByRole('combobox', { name, exact:true }).click();
     await page.getByRole('option', { name:next, exact:true }).click();
@@ -108,9 +121,23 @@ try {
   await button(page, 'Test connection · Z-Library').click();
   await page.getByText('Connection test passed.').waitFor();
   await button(page, 'Edit connection · Z-Library').click();
+  const edit = page.getByRole('dialog', { name:'Edit Z-Library connection' });
+  await edit.getByLabel('Mirror URL').fill('https://Mirror.Example./');
+  await edit.getByText('Keep current session').waitFor();
   await pick('Connection proxy', 'Direct connection');
   await button(page, 'Save connection').click();
-  await page.getByRole('dialog').waitFor({ state:'hidden' });
+  await edit.waitFor({ state:'hidden' });
+
+  await button(page, 'Edit connection · Z-Library').click();
+  await edit.getByLabel('Mirror URL').fill('https://replacement.example');
+  await edit.getByText('Sign in again or import a session for the new mirror.').waitFor();
+  await edit.getByLabel('Z-Library email').waitFor();
+  await pick('Account connection', 'Import an existing session');
+  await edit.getByLabel('remix_userid').fill('42');
+  await edit.getByLabel('remix_userkey').fill(replacementSession);
+  await button(edit, 'Save connection').click();
+  await edit.waitFor({ state:'hidden' });
+  assert.equal(mirror, 'https://replacement.example');
 
   await page.goto(origin + '/?shelf=remote');
   await page.getByRole('link', { name:'Find books online' }).click();
@@ -130,7 +157,7 @@ try {
   assert.ok(tested && downloaded);
   assert.deepEqual(searchPages, [1, 2]);
   assert.deepEqual(errors, []);
-  console.log('Z-Library browser search, proxy settings and selected folder verified');
+  console.log('Z-Library browser mirror changes, proxy settings, search and selected folder verified');
 } finally {
   await browser?.close();
   if (server.exitCode === null) {

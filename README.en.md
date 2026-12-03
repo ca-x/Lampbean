@@ -6,14 +6,14 @@ Lampbean is a self-hostable reader for your own PDFs, ebooks and comics. Highlig
 
 ![Desktop bookshelf with three imported books](docs/screenshots/shelf-desktop-en.png)
 
-This guide covers v0.7.0, native app build 14. [Release notes](docs/releases/v0.7.0.md#lampbean-v070)
+This guide covers v0.7.1, native app build 15. [Release notes](docs/releases/v0.7.1.md#lampbean-v071)
 
 ## Open a library
 
 Download the desktop apps, Android APK, Apple mobile builds and command-line tools from [GitHub Releases](https://github.com/ca-x/Lampbean/releases/latest). To host a library, start the published container image.
 
 ```sh
-docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/lampbean:0.7.0
+docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/lampbean:0.7.1
 ```
 
 | Edition | Getting started |
@@ -27,9 +27,9 @@ docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/l
 To start the packaged image directly, load the archive and mount a volume.
 
 ```sh
-gzip -dc dist/docker/lampbean-0.7.0-linux-amd64.tar.gz | docker load
+gzip -dc dist/docker/lampbean-0.7.1-linux-amd64.tar.gz | docker load
 docker run -d --name lampbean -p 8080:8080 \
-  -v lampbean-data:/data lampbean:0.7.0
+  -v lampbean-data:/data lampbean:0.7.1
 ```
 
 ### Set up the server
@@ -119,7 +119,9 @@ Enable a provider under **Settings → Plugins** and connect a storage folder. W
 
 Z-Library starts disabled. Enable it in **Settings → Plugins**, then sign in with your own account or enter `remix_userid` and `remix_userkey` from an existing session. Use **Remote shelves → Find books online** to search for EPUB and PDF editions and choose a destination folder. Edit the connection to sign in again when a session expires.
 
-Use **Edit connection** to set the Z-Library proxy and **Test connection** to verify the mirror and session. HTTP, HTTPS, SOCKS5 and SOCKS5H proxies apply to sign-in, search and file downloads for this source. Standalone libraries connect from the device. On a self-hosted server, administrators can set the proxy for their connection or configure an instance-wide default with `LAMPBEAN_ZLIBRARY_PROXY`. For container deployments, use a proxy address reachable from the container.
+Use **Add shelf** or **Edit connection** to enter an HTTPS mirror you trust. Each Z-Library connection can use a different mirror. When you change mirrors, sign in again or import a session for the new mirror. **Test connection** checks the mirror and account session.
+
+HTTP, HTTPS, SOCKS5 and SOCKS5H proxies apply to sign-in, search and file downloads for the connection. Standalone libraries connect from the device and self-hosted libraries connect from the server. Administrators can set a proxy for their connection or configure the server default with `LAMPBEAN_ZLIBRARY_PROXY`. When a server default proxy is configured, members can use built-in mirrors and HTTPS origins approved with `LAMPBEAN_ZLIBRARY_MIRRORS`. Separate the origins with commas and restart the server to apply the list. For container deployments, use a proxy address reachable from the container.
 
 Open **Remote shelves** from the bookshelf to browse by source. A cloud marks a remote book. Choose the library root or a folder before downloading. Use **Download again** to fetch a fresh copy. Identical content keeps its book ID and notes. Changed content is imported as another edition. Moving a local copy to Trash makes its cloud item available to download, and restoring the copy marks it downloaded again. You can clear **Download history** independently.
 
@@ -166,7 +168,7 @@ python3 scripts/package.py docker
 | Linux, Windows and macOS desktop | Run `python3 scripts/package.py linux`, `windows` or `macos` on the corresponding system. Linux requires GTK4 and WebKitGTK 6.0. Windows uses WebView2 and macOS uses WebKit. |
 | Android phones and tablets | `python3 scripts/package.py android` builds one APK with arm64-v8a and x86_64. The workflow uses JDK 21, Android SDK 36, Build Tools 36.0.0, NDK 27.2.12479018, Clang and both Rust Android targets. Configure a keystore for distribution signing. |
 | iPhone and iPad | Run `python3 scripts/package.py ios-simulator` on macOS with Xcode. Use `ios` for an unsigned device app. To produce an installable signed IPA, set `LAMPBEAN_IOS_IDENTITY` and `LAMPBEAN_IOS_PROFILE` and use `ios`. |
-| Docker | `docker build -t lampbean:0.7.0 .` builds the server from source. It runs as UID 10001 and stores its library under `/data`. |
+| Docker | `docker build -t lampbean:0.7.1 .` builds the server from source. It runs as UID 10001 and stores its library under `/data`. |
 
 Platform archives are written to `dist/`. The Package and release Lampbean workflow builds on the respective operating systems and publishes a `SHA256SUMS` file with the downloads. For iOS, choose the Apple Silicon simulator ZIP or the device ZIP for self-signing. A distribution certificate and provisioning profile enable the signed IPA. [Packaging workflow](.github/workflows/package.yml)
 

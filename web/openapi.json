@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Lampbean reader API",
-    "version": "0.7.0",
+    "version": "0.7.1",
     "license": {
       "name": "Apache License 2.0",
       "identifier": "Apache-2.0"
@@ -14372,6 +14372,18 @@
           "default_mirror": {
             "type": "string",
             "format": "uri"
+          },
+          "custom_mirror_editable": {
+            "type": "boolean",
+            "description": "Whether the account can use HTTPS mirrors beyond the built-in and server-approved domains."
+          },
+          "server_mirrors": {
+            "type": "array",
+            "description": "Additional HTTPS origins approved by the server administrator for use with the shared proxy.",
+            "items": {
+              "type": "string",
+              "format": "uri"
+            }
           }
         },
         "required": [
@@ -15191,7 +15203,8 @@
           },
           "mirror": {
             "type": "string",
-            "format": "uri"
+            "format": "uri",
+            "description": "An HTTPS origin with a public domain name. A different origin requires new authentication."
           },
           "auth": {
             "$ref": "#/components/schemas/ZLibraryAuth"

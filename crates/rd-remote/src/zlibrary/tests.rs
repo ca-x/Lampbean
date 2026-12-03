@@ -30,14 +30,36 @@ use tokio_rustls::{
 #[test]
 fn validates_mirrors_acquisitions_and_proxies() {
     let origin = mirror_origin(DEFAULT_MIRROR).unwrap();
+    assert_eq!(
+        mirror_origin(" HTTPS://Bücher.Example./ ")
+            .unwrap()
+            .origin()
+            .ascii_serialization(),
+        "https://xn--bcher-kva.example"
+    );
     for candidate in [
-        "https://reader.example",
         "http://z-lib.gd",
         "https://z-lib.gd:443",
         "https://z-lib.gd/another",
+        "https://z-lib.gd/.",
         "https://z-lib.gd?search=book",
+        "https://z-lib.gd#mirror",
+        "https://reader@z-lib.gd",
+        "https://127.0.0.1",
+        "https://127.0.0.1..",
+        "https://[::1]",
+        "https://nas.local",
+        "https://metadata.google.internal",
+        "https://printer",
+        "https://bad-.example",
+        "https://invalid..example",
+        "https://reader.example..",
     ] {
-        assert_eq!(mirror_origin(candidate), Err(Error::Destination));
+        assert_eq!(
+            mirror_origin(candidate),
+            Err(Error::Destination),
+            "{candidate}"
+        );
     }
     for candidate in [
         "http://files.example/book.epub",
@@ -132,7 +154,7 @@ async fn catalog(request: Request) -> Response {
     let host = parts.headers.get("host").unwrap().to_str().unwrap();
     let cookie = parts.headers.get("cookie");
     let key = parts.headers.get("remix-userkey");
-    if host != "z-lib.gd" {
+    if host != "reader.example" {
         assert!(cookie.is_none() && key.is_none() && parts.headers.get("remix-userid").is_none());
         return match host {
             "file.example" => (
@@ -198,7 +220,7 @@ async fn tunnel(
     let target = words.next().unwrap().to_owned();
     assert!(matches!(
         target.as_str(),
-        "z-lib.gd:443" | "file.example:443" | "cdn.example:443"
+        "reader.example:443" | "file.example:443" | "cdn.example:443"
     ));
     routes.lock().unwrap().push(target);
     loop {
@@ -219,7 +241,7 @@ async fn tunnel(
 #[tokio::test]
 async fn searches_and_streams_files_through_the_same_proxy_without_cdn_credentials() {
     let certified = rcgen::generate_simple_self_signed([
-        "z-lib.gd".into(),
+        "reader.example".into(),
         "file.example".into(),
         "cdn.example".into(),
     ])
@@ -259,7 +281,7 @@ async fn searches_and_streams_files_through_the_same_proxy_without_cdn_credentia
         .build()
         .unwrap();
     let mut client = Client {
-        origin: mirror_origin("https://z-lib.gd").unwrap(),
+        origin: mirror_origin("https://reader.example").unwrap(),
         http,
         proxied: true,
         session: None,
@@ -290,7 +312,7 @@ async fn searches_and_streams_files_through_the_same_proxy_without_cdn_credentia
     assert_eq!(stream.try_next().await.unwrap().unwrap(), "ebook fixture");
     assert!(stream.try_next().await.unwrap().is_none());
     let routes = routes.lock().unwrap();
-    for target in ["z-lib.gd:443", "file.example:443", "cdn.example:443"] {
+    for target in ["reader.example:443", "file.example:443", "cdn.example:443"] {
         assert!(routes.iter().any(|route| route == target));
     }
     server.abort();

@@ -7,7 +7,7 @@ use reqwest::{RequestBuilder, Response, StatusCode, header};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 use std::{fmt, time::Duration};
-use url::{Host, Url};
+use url::Url;
 
 /// Default catalog origin used when connecting a new account.
 pub const DEFAULT_MIRROR: &str = "https://zlib.bz";
@@ -315,34 +315,67 @@ impl FileReply {
     }
 }
 
-/// Normalizes and validates an upstream HTTPS origin before credentials are accepted.
+/// Normalizes a mirror to an HTTPS origin with a public DNS hostname.
 pub fn mirror_origin(value: &str) -> Result<Url, Error> {
     let input = value.trim();
-    let mut url = Url::parse(input).map_err(|_| Error::Destination)?;
-    let raw_host = input
-        .split_once("://")
-        .and_then(|(_, tail)| tail.split('/').next());
-    let Some(Host::Domain(host)) = url.host() else {
+    let (scheme, authority) = input.split_once("://").ok_or(Error::Destination)?;
+    let raw_host = authority.strip_suffix('/').unwrap_or(authority);
+    if input.len() > 1024
+        || !scheme.eq_ignore_ascii_case("https")
+        || raw_host.contains([':', '/', '@', '\\', '?', '#', '%'])
+        || raw_host
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace())
+    {
         return Err(Error::Destination);
-    };
-    let host = host.trim_end_matches('.');
-    if url.scheme() != "https"
-        || raw_host.is_none_or(|host| host.contains([':', '@', '\\']))
-        || url.path() != "/"
-        || url.query().is_some()
-        || !MIRRORS.iter().any(|domain| {
+    }
+    let mut url = Url::parse(input).map_err(|_| Error::Destination)?;
+    transport::validate_url(&url, false, true)?;
+    let host = public_hostname(&url)?;
+    if host.len() > 253
+        || host.split('.').any(|label| {
+            label.is_empty()
+                || label.len() > 63
+                || label.starts_with('-')
+                || label.ends_with('-')
+                || !label
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        })
+    {
+        return Err(Error::Destination);
+    }
+    if url.domain() != Some(host) {
+        let host = host.to_owned();
+        url.set_host(Some(&host)).map_err(|_| Error::Destination)?;
+    }
+    Ok(url)
+}
+
+/// Identifies built-in mirror domains and their subdomains on a validated origin.
+pub fn is_builtin_mirror(origin: &Url) -> bool {
+    origin.domain().is_some_and(|host| {
+        MIRRORS.iter().any(|domain| {
             host == *domain
                 || host
                     .strip_suffix(domain)
                     .is_some_and(|sub| sub.ends_with('.'))
         })
+    })
+}
+
+fn public_hostname(url: &Url) -> Result<&str, Error> {
+    let host = url.domain().ok_or(Error::Destination)?;
+    let host = host.strip_suffix('.').unwrap_or(host);
+    if !host.contains('.')
+        || host.ends_with('.')
+        || [".local", ".internal", ".home.arpa", ".localhost"]
+            .iter()
+            .any(|suffix| host.ends_with(suffix))
     {
         return Err(Error::Destination);
     }
-    transport::validate_url(&url, false, true)?;
-    let host = host.to_owned();
-    url.set_host(Some(&host)).map_err(|_| Error::Destination)?;
-    Ok(url)
+    Ok(host)
 }
 
 fn download_target(base: &Url, raw: &str) -> Result<Url, Error> {
@@ -351,19 +384,10 @@ fn download_target(base: &Url, raw: &str) -> Result<Url, Error> {
     }
     let url = base.join(raw).map_err(|_| Error::Destination)?;
     transport::validate_url(&url, false, false)?;
-    let Some(Host::Domain(host)) = url.host() else {
-        return Err(Error::Destination);
-    };
-    let host = host.trim_end_matches('.');
-    if url.scheme() != "https"
-        || url.port().is_some()
-        || !host.contains('.')
-        || [".local", ".internal", ".home.arpa", ".localhost"]
-            .iter()
-            .any(|suffix| host.ends_with(suffix))
-    {
+    if url.scheme() != "https" || url.port().is_some() {
         return Err(Error::Destination);
     }
+    public_hostname(&url)?;
     Ok(url)
 }
 

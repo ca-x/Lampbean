@@ -668,6 +668,8 @@ export interface Schemas {
     proxy_editable?: boolean;
     server_proxy?: boolean;
     default_mirror?: string;
+    custom_mirror_editable?: boolean;
+    server_mirrors?: Array<string>;
   };
   RemoteSource: {
     id: string;
