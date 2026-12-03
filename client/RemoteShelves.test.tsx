@@ -230,3 +230,24 @@ test("Reading time shows the account plan and omits it on older servers",async()
     }
   }
 });
+
+test("an enabled online catalog opens through the active library's bridge",async()=>{
+  const paths:string[]=[];
+  const app=await open("./App.tsx",{...options,network:{...fixtures,
+    [api+"/docs"]:{body:[book]},
+    [api+"/remote/books"]:{body:[]},
+    [api+"/remote/sources"]:{body:[{id:"catalog",name:"Catalog",provider:"zlibrary",enabled:true}]},
+    ["POST "+api+"/bridge"]:req=>{
+      expect(req.headers.authorization).toBe("Bearer Lin-token");
+      paths.push(JSON.parse(req.body!).path);
+      return {body:{url:"/bridge/online-catalog"}};
+    }
+  }});
+  await signIn(app,"Lin");
+  await app.press("id:open-remote-shelves");
+  await app.waitFor("id:find-books-online");
+  await app.press("id:find-books-online");
+  await app.waitUntil(()=>app.openedUrls().length===1);
+  expect(paths).toEqual(["/?shelf=remote&online=zlibrary&lang=en"]);
+  expect(app.openedUrls()).toEqual([origin+"/bridge/online-catalog"]);
+});

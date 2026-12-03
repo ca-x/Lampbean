@@ -152,6 +152,8 @@ pub(super) struct Book {
     source_name: String,
     provider: String,
     pub path: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reference: Option<String>,
     #[sqlx(default)]
     title: String,
     #[sqlx(default)]
@@ -164,39 +166,44 @@ pub(super) struct Book {
     pub activation: i64,
 }
 
-const BOOKS: &str = "SELECT o.id,o.source_id,s.name AS source_name,s.provider,o.path,o.size,d.id AS doc_id,o.revision,p.activation
+const BOOKS: &str = "SELECT o.id,o.source_id,s.name AS source_name,s.provider,o.path,o.external_ref AS reference,o.size,d.id AS doc_id,o.revision,p.activation
     FROM remote_objects o JOIN remote_sources s ON s.id=o.source_id AND s.owner=o.owner
     JOIN remote_plugins p ON p.owner=s.owner AND p.provider=s.provider AND p.enabled=1
     LEFT JOIN documents d ON d.id=o.doc_id AND d.user_id=o.owner AND d.deleted_at IS NULL
     WHERE o.owner=?";
 
-pub(super) async fn books(store: &Store, owner: &str) -> Result<Vec<Book>, ApiError> {
-    let mut rows: Vec<Book> = sqlx::query_as(&format!("{BOOKS} ORDER BY s.name,o.path"))
-        .bind(owner)
-        .fetch_all(store.pool())
-        .await?;
-    for book in &mut rows {
-        let name = std::path::Path::new(&book.path);
-        book.title = name
+impl Book {
+    fn with_filename(mut self) -> Self {
+        let name = std::path::Path::new(&self.path);
+        self.title = name
             .file_stem()
             .unwrap_or_default()
             .to_string_lossy()
             .into_owned();
-        book.format = name
+        self.format = name
             .extension()
             .unwrap_or_default()
             .to_string_lossy()
             .to_ascii_lowercase();
+        self
     }
-    Ok(rows)
+}
+
+pub(super) async fn books(store: &Store, owner: &str) -> Result<Vec<Book>, ApiError> {
+    let rows: Vec<Book> = sqlx::query_as(&format!("{BOOKS} ORDER BY s.name,o.path"))
+        .bind(owner)
+        .fetch_all(store.pool())
+        .await?;
+    Ok(rows.into_iter().map(Book::with_filename).collect())
 }
 
 pub(super) async fn book(store: &Store, owner: &str, id: &str) -> Result<Book, ApiError> {
-    Ok(sqlx::query_as(&format!("{BOOKS} AND o.id=?"))
+    let book: Book = sqlx::query_as(&format!("{BOOKS} AND o.id=?"))
         .bind(owner)
         .bind(id)
         .fetch_one(store.pool())
-        .await?)
+        .await?;
+    Ok(book.with_filename())
 }
 
 #[derive(Serialize, FromRow)]

@@ -18,6 +18,7 @@ export function deviceLibrary() { return mode() === "local" || (mode() === "web"
 export const books = signal<Book[]>([]), recent = signal<Record<string, number>>({});
 export const remoteBooks = signal<RemoteBook[]>([]), downloading = signal<string | null>(null);
 export const remoteAvailable = signal(false);
+export const onlineBooksAvailable = signal(false);
 export const status = signal(""), error = signal(""), refreshed = signal(0);
 export const material = signal<Material>("oak"), shelfDepth = signal<ShelfDepth>("continuous");
 export const shelfBackboard = signal<ShelfBackboard>("off");
@@ -122,7 +123,7 @@ function reset(next: Mode, base: string) {
   ++generation; ++pageSerial; if (connection()) pendingFiles = [];
   batch(() => {
     mode.set(next); offline.set(false); origin.set(base); connection.set(null); books.set([]); recent.set({});
-    remoteBooks.set([]); remoteAvailable.set(false); downloading.set(null);
+    remoteBooks.set([]); remoteAvailable.set(false); onlineBooksAvailable.set(false); downloading.set(null);
     refreshed.set(0); tab.set("shelf"); ready.set(false); loading.set(true); working.set(false);
     destination.set(null); initialAdmin.set(false); serverLocal.set(false); error.set(""); status.set("");
   });
@@ -153,7 +154,7 @@ async function restoreShelf(base:string, epoch:number, live:Connection|null) {
   try { opened = JSON.parse(raw || "{}") || {}; } catch { /* older preference */ }
   batch(() => {
     offline.set(true); serverLocal.set(cached.local); books.set(cached.books); refreshed.set(cached.updated);
-    remoteBooks.set([]); remoteAvailable.set(false); downloading.set(null);
+    remoteBooks.set([]); remoteAvailable.set(false); onlineBooksAvailable.set(false); downloading.set(null);
     recent.set(opened); connection.set(conn); ready.set(true); loading.set(false); error.set("");
   });
   return true;
@@ -182,14 +183,16 @@ export async function refresh() {
       conn = connection()!;
       profilePending = false;
     }
-    const [docs, remote] = await Promise.allSettled([get("/docs", conn), get("/remote/books", conn)]);
+    const [docs, remote, sources] = await Promise.allSettled([get("/docs", conn), get("/remote/books", conn), get("/remote/sources", conn)]);
     if (conn !== connection() || seq !== refreshSerial) return;
     if (docs.status === "rejected") throw docs.reason;
     const list = docs.value;
     const supported = remote.status === "fulfilled" && Array.isArray(remote.value);
     const cloud = supported ? remote.value : [];
+    const hasOnlineBooks = sources.status === "fulfilled" && Array.isArray(sources.value)
+      && sources.value.some(source => source.provider === "zlibrary" && source.enabled);
     const now = Date.now();
-    batch(() => { books.set(list); remoteBooks.set(cloud); remoteAvailable.set(supported); refreshed.set(now); revision.update(n => n + 1); });
+    batch(() => { books.set(list); remoteBooks.set(cloud); remoteAvailable.set(supported); onlineBooksAvailable.set(hasOnlineBooks); refreshed.set(now); revision.update(n => n + 1); });
     if (remote.status === "rejected" && !isTransportFailure(remote.reason) &&
         !(remote.reason instanceof ApiError && remote.reason.statusCode === 404)) report(remote.reason);
     if (mode() !== "local") await shelfCache.rememberBooks(conn.origin,conn.user.id,list,now).catch(() => {
@@ -384,6 +387,9 @@ export function openPlugins() {
 }
 export function openDownloadHistory() {
   return openPage("/settings#download-history", tr("downloadHistory"));
+}
+export function openOnlineBooks() {
+  return openPage("/?shelf=remote&online=zlibrary&lang=" + language(), tr("findBooksOnline"));
 }
 export function closePage() { ++pageSerial; destination.set(null); void refresh(); }
 export function smallPage(page: "transfer" | "import") {

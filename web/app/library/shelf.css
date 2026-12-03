@@ -35,6 +35,14 @@
 .lb-remote-toolbar [role=combobox] { min-width:9rem; max-width:min(100%, 16rem); }
 .lb-remote-file { display:grid; gap:4px; overflow-wrap:anywhere; }
 .lb-remote-file small { color:var(--muted); }
+.lb-online-catalog, .lb-online-search { display:grid; gap:14px; }
+.lb-online-search-line { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:10px; }
+.lb-online-filters, .lb-online-pages { display:flex; flex-wrap:wrap; gap:10px; }
+.lb-online-filters > * { max-width:min(100%, 17rem); }
+.lb-online-books { margin:0; padding:0; list-style:none; }
+.lb-online-books li { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:12px; padding:12px 0; border-bottom:1px solid var(--line); }
+.lb-online-books li div { min-width:0; overflow-wrap:anywhere; }
+.lb-online-books small { display:block; margin-top:3px; color:var(--muted); }
 .lb-library :is(button, [data-kumo-component="Button"], input), .lb-shelf-dialog :is(button, input) { font-size: 14px; }
 .lb-library :is(button, [data-kumo-component="Button"]), .lb-shelf-dialog button { transition-property: transform; }
 .lb-shelf-toolbar { gap: 10px; flex-wrap: wrap; }

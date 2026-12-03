@@ -60,11 +60,14 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
   const cloudCount = sources.data?.reduce((total, source) => total + (source.undownloaded_count || 0), 0) || 0;
   const [params] = useSearchParams();
   const inCloud = params.get('shelf') === 'remote';
+  const online = params.get('online') === 'zlibrary';
   const shelfParams = new URLSearchParams(params);
   shelfParams.delete('shelf');
+  shelfParams.delete('online');
   const shelfHref = '/' + (shelfParams.size ? '?' + shelfParams : '');
   const remoteParams = new URLSearchParams(shelfParams);
   remoteParams.set('shelf', 'remote');
+  const remoteHref = '/?' + remoteParams;
   // Origins already isolate Web Storage. Include the account so separate readers' history never mixes.
   const recentKey = 'lampbean.recent.' + location.origin + '.' + user.id;
   const [recent, setRecent] = useState(() => {
@@ -244,7 +247,7 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
   </>;
   const loadError = library.error || folderData.error || categoryData.error || members.error;
   if (inCloud) return <RemoteShelf {...{api, t, lang, offline, revision, sources, folderData, currentFolder,
-    byId, remember, recent, shelfHref, layout, material, reload}} tiers={Number(tiers) || 0} inputRef={search}
+    byId, remember, recent, shelfHref, remoteHref, online, layout, material, reload}} tiers={Number(tiers) || 0} inputRef={search}
     backboard={backboard}
     layoutChoice={<ShelfLayout {...{ t, layout, setLayout }}/>} />;
   return <I18nProvider locale={lang}><ShelfTouch {...{ choosing, organize, placement, t }}><section className="lb-library" style={{'--folder-board':'url("' + finishes[material] + '")'}} onDragEnterCapture={event => {
@@ -255,7 +258,7 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
     <header className="lb-shelf-heading">
       <div><h1>{choosing ? t('整理书架', 'Organize shelf') : t('我的书架', 'Bookshelf')}</h1>{library.data && <p>{choosing
         ? [activeFolder?.name, currentCategory?.name, bookCount(shown.length)].filter(Boolean).join(' · ') : bookCount(books.length)}</p>}
-        {!choosing && !offline && <Link className="lb-remote-entry" to={'/?' + remoteParams} preventScrollReset>
+        {!choosing && !offline && <Link className="lb-remote-entry" to={remoteHref} preventScrollReset>
           <CloudIcon size={17} aria-hidden="true"/>{t('远程书架', 'Remote shelves')}
           {cloudCount > 0 && <span className="lb-remote-count">{t(cloudCount + ' 本待下载', cloudCount + ' to download')}</span>}
           <CaretRightIcon size={13} aria-hidden="true"/>

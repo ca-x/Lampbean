@@ -22,6 +22,7 @@ pub enum Capability {
     ReadingAssistant,
     ReadingPlan,
     RemoteStorage,
+    RemoteSearch,
     DeviceSend,
 }
 
@@ -62,6 +63,7 @@ pub enum BuiltIn {
     ReadingPlan,
     Kindle,
     Boox,
+    ZLibrary,
 }
 
 pub const BUILT_INS: &[BuiltIn] = &[
@@ -70,6 +72,7 @@ pub const BUILT_INS: &[BuiltIn] = &[
     BuiltIn::ReadingPlan,
     BuiltIn::Kindle,
     BuiltIn::Boox,
+    BuiltIn::ZLibrary,
 ];
 
 impl Plugin for BuiltIn {
@@ -82,6 +85,7 @@ impl Plugin for BuiltIn {
             Self::ReadingPlan => ("reading-plan", ReadingPlan, LibraryAccount),
             Self::Kindle => ("kindle", DeviceSend, LibraryAccount),
             Self::Boox => ("boox", DeviceSend, LibraryAccount),
+            Self::ZLibrary => ("zlibrary", RemoteSearch, LibraryAccount),
         };
         Descriptor {
             id,

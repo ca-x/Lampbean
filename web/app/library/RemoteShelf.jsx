@@ -8,6 +8,7 @@ import { downloadRequestId, readerPath } from '../../../client/web/src/model.ts'
 import { Choice, Feedback, Modal, useAction } from '../pages/PageParts.jsx';
 import BookDisplay from './BookDisplay.jsx';
 import { folderChoices, requestOptions, useResource } from './catalog.js';
+import ZLibrarySearch from './ZLibrarySearch.jsx';
 
 const allSources = 'all';
 
@@ -25,7 +26,9 @@ function DownloadBook({ api, book, close, offline, folderData, currentFolder, by
     if (!valid || offline || !folderData.data) return;
     if (request.current?.folder !== folder) request.current = { folder, id:downloadRequestId() };
     void action.run(async () => {
-      const doc = await api('/remote/books/' + encodeURIComponent(book.remoteId) + '/download', requestOptions('POST', {
+      const remoteId = book.remoteId ?? (await api('/remote/zlibrary/sources/' + encodeURIComponent(book.source_id) + '/books',
+        requestOptions('POST', { reference:book.reference }))).id;
+      const doc = await api('/remote/books/' + encodeURIComponent(remoteId) + '/download', requestOptions('POST', {
         folder_id:folder === 'root' ? null : folder, redownload, request_id:request.current.id,
       }));
       remember(doc.id);
@@ -37,7 +40,7 @@ function DownloadBook({ api, book, close, offline, folderData, currentFolder, by
   return <Modal open close={close} busy={action.busy}
     title={redownload ? t('重新下载书籍', 'Download book again') : t('下载书籍', 'Download book')}>
     <form className="lb-form" onSubmit={submit}>
-      <div className="lb-remote-file"><strong>{book.title}</strong><small>{book.source_name} · {book.path}</small></div>
+      <div className="lb-remote-file"><strong>{book.title}</strong><small>{book.source_name} · {book.reference ? book.format.toUpperCase() : book.path}</small></div>
       <Choice label={t('保存到文件夹', 'Save to folder')} value={valid ? folder : null} options={choices} onChange={setChosenFolder}
         disabled={action.busy || offline || !folderData.data}/>
       {redownload && <p className="lb-subtle">{t('如果文件未更改，将继续使用书库中的副本并保留笔记。',
@@ -55,11 +58,11 @@ function DownloadBook({ api, book, close, offline, folderData, currentFolder, by
 }
 
 export default function RemoteShelf({ api, t, lang, offline, revision, sources, folderData, currentFolder, byId,
-  remember, recent, shelfHref, layout, material, tiers, backboard, layoutChoice, inputRef, reload }) {
+  remember, recent, shelfHref, remoteHref, online, layout, material, tiers, backboard, layoutChoice, inputRef, reload }) {
   const [source, setSource] = useState(allSources), [query, setQuery] = useState(''), [selected, setSelected] = useState(null);
   const cloud = useResource(api, offline ? null : '/remote/books', revision);
   const heading = useRef(null), bookTrigger = useRef(null);
-  useEffect(() => { heading.current?.focus({preventScroll:true}); }, []);
+  useEffect(() => { heading.current?.focus({preventScroll:true}); }, [online]);
   function openBook(book, trigger) {
     bookTrigger.current = trigger;
     setSelected(book);
@@ -85,20 +88,26 @@ export default function RemoteShelf({ api, t, lang, offline, revision, sources, 
       .sort((a, b) => a.title.localeCompare(b.title, lang) || a.path.localeCompare(b.path, lang));
   }, [activeSource, cloud.data, lang, byId, query]);
   const hasSources = options.length > 0;
+  const catalogs = (sources.data || []).filter(row => row.provider === 'zlibrary' && row.enabled);
   return <section className="lb-library" aria-labelledby="remote-shelf-title">
     <header className="lb-remote-header">
-      <Link className="lb-remote-entry lb-remote-back" to={shelfHref} preventScrollReset>
-        <CaretLeftIcon size={15} aria-hidden="true"/>{t('我的书架', 'Bookshelf')}
+      <Link className="lb-remote-entry lb-remote-back" to={online ? remoteHref : shelfHref} preventScrollReset>
+        <CaretLeftIcon size={15} aria-hidden="true"/>{online ? t('远程书架', 'Remote shelves') : t('我的书架', 'Bookshelf')}
       </Link>
       <div className="lb-shelf-heading">
-        <h1 tabIndex={-1} ref={heading} id="remote-shelf-title">{t('远程书架', 'Remote shelves')}</h1>
+        <h1 tabIndex={-1} ref={heading} id="remote-shelf-title">{online ? t('在线找书', 'Find books online') : t('远程书架', 'Remote shelves')}</h1>
         <div className="lb-heading-actions lb-remote-nav">
+          {!offline && !online && catalogs.length > 0 && <Link to={remoteHref + '&online=zlibrary'}>{t('在线找书', 'Find books online')}</Link>}
           <Link to="/settings#download-history">{t('下载记录', 'Download history')}</Link>
           <Link to="/settings#plugins">{t('管理书架', 'Manage shelves')}</Link>
         </div>
       </div>
     </header>
-    {offline ? <p className="lb-muted">{t('联网后可浏览远程书架。', 'Connect to browse remote shelves.')}</p> : <>
+    {offline ? <p className="lb-muted">{t('联网后可浏览远程书架。', 'Connect to browse remote shelves.')}</p> : online ? <>
+      <Feedback error={sources.error?.message} retry={sources.error && reload} t={t}/>
+      {sources.data ? <ZLibrarySearch {...{api, t, inputRef, openBook}} sources={catalogs} entries={cloud.data || []}/>
+        : !sources.error && <p className="lb-muted" role="status">{t('正在加载书源…', 'Loading book sources…')}</p>}
+    </> : <>
       <Feedback error={cloud.error?.message || sources.error?.message} retry={(cloud.error || sources.error) && reload} t={t}/>
       {!cloud.data && !cloud.error && <p className="lb-muted" role="status">{t('正在加载远程书架…', 'Loading remote shelves…')}</p>}
       {hasSources && <div className="lb-shelf-toolbar lb-remote-toolbar">

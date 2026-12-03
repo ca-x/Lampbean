@@ -118,6 +118,7 @@ jobs:
           node web/tests/reflow-mark-editor.mjs target/debug/rd-local
           node web/tests/transfer-resume.mjs target/debug/rd-server
           node web/tests/device-send.mjs target/debug/rd-server
+          node web/tests/zlibrary.mjs target/debug/rd-server
           node web/tests/offline-cache.mjs target/debug/rd-server
       - if: runner.os == 'Linux'
         name: Exercise the MCP tools with the official Python SDK

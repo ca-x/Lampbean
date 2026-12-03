@@ -8,13 +8,14 @@ import { setDictionaryPlugin } from "../../assets/reader-dictionary.js";
 import SettingsReadingPlan from "./SettingsReadingPlan.jsx";
 import SettingsDeviceSend from "./SettingsDeviceSend.jsx";
 import { AssistantPlugin } from "./SettingsAssistant.jsx";
+import ZLibraryForm from "./ZLibraryForm.jsx";
 
 const paths = ["/remote/plugins", "/remote/sources"];
 const historyPaths = ["/remote/history"];
 const devicePath = "/remote/onedrive/authorize";
 const pluginPath = id => "/remote/plugins/" + encodeURIComponent(id);
 const sourcePath = id => "/remote/sources/" + encodeURIComponent(id);
-const primaryProviders = ["webdav", "s3", "onedrive", "opds"];
+const primaryProviders = ["webdav", "s3", "onedrive", "opds", "zlibrary"];
 const translatedProviders = {s3:"兼容 S3 的存储", github:"GitHub 仓库"};
 const translatedFields = {
   feed_url: "OPDS 目录地址", endpoint: "服务器地址", root: "根目录", username: "用户名", password: "密码", token: "访问令牌",
@@ -183,6 +184,7 @@ function SourceForm({ plugin, api, t, close, saved }) {
 function RemoteShelves({ api, lang, t }) {
   const rows = useResources(api, paths), action = useAction();
   const [adding, setAdding] = useState(null), [disconnecting, setDisconnecting] = useState(null);
+  const [editing, setEditing] = useState(null);
   const [refreshing, setRefreshing] = useState(null);
   const trigger = useRef(null), connectedShelves = useRef(null);
   const [plugins = [], sources = []] = rows.data || [];
@@ -192,6 +194,7 @@ function RemoteShelves({ api, lang, t }) {
   const blocked = action.busy || rows.loading;
   function close() {
     setAdding(null);
+    setEditing(null);
     setDisconnecting(null);
     requestAnimationFrame(() => (trigger.current?.isConnected ? trigger.current : connectedShelves.current)?.focus({preventScroll:true}));
   }
@@ -208,7 +211,13 @@ function RemoteShelves({ api, lang, t }) {
         await api(sourcePath(source.id) + "/sync", {method:"POST"});
         rows.reload();
       } finally { setRefreshing(null); }
-    }, t("书架已刷新。", "Shelf refreshed."));
+    }, source.provider === "zlibrary" ? t("连接测试通过。", "Connection test passed.") : t("书架已刷新。", "Shelf refreshed."));
+  }
+  function saved() {
+    setAdding(null);
+    setEditing(null);
+    rows.reload();
+    requestAnimationFrame(() => connectedShelves.current?.focus({preventScroll:true}));
   }
   function disconnect() {
     void action.run(async () => {
@@ -252,16 +261,22 @@ function RemoteShelves({ api, lang, t }) {
           {sources.map(source => {
             const plugin = byId.get(source.provider);
             const enabled = source.enabled && (plugin?.enabled ?? true);
+            const online = source.provider === "zlibrary";
+            const refreshLabel = online ? t("测试连接", "Test connection") : t("刷新", "Refresh");
             const detail = enabled ? source.last_synced_at
-              ? t("上次刷新", "Last refreshed") + " " + dateTime(source.last_synced_at, lang)
+              ? (online ? t("上次验证", "Last checked") : t("上次刷新", "Last refreshed")) + " " + dateTime(source.last_synced_at, lang)
               : t("尚未刷新", "Not refreshed yet") : t("已停用", "Disabled");
             return <li key={source.id}>
               <div className="st-item-text"><strong>{source.name}</strong><small>{plugin ? providerLabel(plugin, t) : source.provider} · {detail}</small></div>
               <div className="st-row-actions">
                 <Button variant="secondary" disabled={blocked || !enabled} onClick={() => refresh(source)}
-                  aria-label={t("刷新", "Refresh") + " · " + source.name}>
-                  {refreshing === source.id ? t("正在刷新…", "Refreshing…") : t("刷新", "Refresh")}
+                  aria-label={refreshLabel + " · " + source.name}>
+                  {refreshing === source.id ? (online ? t("正在验证…", "Checking…") : t("正在刷新…", "Refreshing…")) : refreshLabel}
                 </Button>
+                {online && <Button variant="secondary" disabled={blocked || !enabled} onClick={event => {
+                  trigger.current = event.currentTarget;
+                  setEditing(source);
+                }} aria-label={t("编辑连接", "Edit connection") + " · " + source.name}>{t("编辑连接", "Edit connection")}</Button>}
                 <Button variant="ghost" disabled={blocked} onClick={event => {
                   trigger.current = event.currentTarget;
                   setDisconnecting(source);
@@ -272,8 +287,9 @@ function RemoteShelves({ api, lang, t }) {
           })}
         </ul>}
     </section>}
-    {adding && <SourceForm plugin={adding} api={api} t={t} close={close}
-      saved={() => { setAdding(null); rows.reload(); requestAnimationFrame(() => connectedShelves.current?.focus({preventScroll:true})); }}/>}
+    {adding && (adding.id === "zlibrary" ? <ZLibraryForm plugin={adding} {...{api, t, close, saved}}/>
+      : <SourceForm plugin={adding} {...{api, t, close, saved}}/>)}
+    {editing && <ZLibraryForm plugin={byId.get("zlibrary")} source={editing} {...{api, t, close, saved}}/>}
     {disconnecting && <Modal open close={close} busy={action.busy} title={t("断开书架连接？", "Disconnect shelf?")}>
       <p>{t("断开「" + disconnecting.name + "」后，已下载的书籍将保留在书库中。",
         "Books already downloaded from “" + disconnecting.name + "” will stay in the library.")}</p>

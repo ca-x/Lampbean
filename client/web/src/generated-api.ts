@@ -665,6 +665,9 @@ export interface Schemas {
     fields: Array<Schemas["StorageField"]>;
     enabled: boolean;
     device_login_configured?: boolean;
+    proxy_editable?: boolean;
+    server_proxy?: boolean;
+    default_mirror?: string;
   };
   RemoteSource: {
     id: string;
@@ -684,6 +687,7 @@ export interface Schemas {
     format: string;
     size: number | null;
     doc_id: string | null;
+    reference?: string;
   };
   RemoteDownloadRecord: {
     id: string;
@@ -821,6 +825,53 @@ export interface Schemas {
   BooxDevice: {
     address: string;
     model: string;
+  };
+  ZLibraryAuth: {
+    method: "login";
+    email: string;
+    passphrase: string;
+  } | {
+    method: "session";
+    user_id: string;
+    user_key: string;
+  };
+  ZLibraryProxy: {
+    mode: "default";
+  } | {
+    mode: "direct";
+  } | {
+    mode: "custom";
+    url: string;
+  };
+  ZLibraryConnectionInput: {
+    name: string;
+    mirror?: string;
+    auth?: Schemas["ZLibraryAuth"];
+    proxy?: Schemas["ZLibraryProxy"];
+  };
+  ZLibrarySettings: {
+    mirror: string;
+    proxy_mode: "default" | "direct" | "custom";
+  };
+  ZLibraryBook: {
+    reference: string;
+    title: string;
+    author: string;
+    language: string;
+    year: number | null;
+    format: "epub" | "pdf";
+    size: number | null;
+  };
+  ZLibrarySearch: {
+    query: string;
+    page?: number;
+    language?: string | null;
+    format?: "epub" | "pdf" | null;
+  };
+  ZLibrarySearchPage: {
+    books: Array<Schemas["ZLibraryBook"]>;
+    page: number;
+    has_more: boolean;
   };
 }
 
@@ -2835,6 +2886,89 @@ export interface Operations {
       "409": Schemas["ApiError"] | string;
     };
   };
+  connectZLibrary: {
+    header?: {
+      "X-Lampbean-Owner"?: string;
+    };
+    body: Schemas["ZLibraryConnectionInput"];
+    responses: {
+      "200": Schemas["RemoteSource"];
+      "400": Schemas["ApiError"] | string;
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "404": Schemas["ApiError"] | string;
+      "409": Schemas["ApiError"] | string;
+    };
+  };
+  getZLibrarySettings: {
+    path: {
+      id: string;
+    };
+    header?: {
+      "X-Lampbean-Owner"?: string;
+    };
+    responses: {
+      "200": Schemas["ZLibrarySettings"];
+      "400": Schemas["ApiError"] | string;
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "404": Schemas["ApiError"] | string;
+      "409": Schemas["ApiError"] | string;
+    };
+  };
+  updateZLibrary: {
+    path: {
+      id: string;
+    };
+    header?: {
+      "X-Lampbean-Owner"?: string;
+    };
+    body: Schemas["ZLibraryConnectionInput"];
+    responses: {
+      "200": Schemas["RemoteSource"];
+      "400": Schemas["ApiError"] | string;
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "404": Schemas["ApiError"] | string;
+      "409": Schemas["ApiError"] | string;
+    };
+  };
+  searchZLibrary: {
+    path: {
+      id: string;
+    };
+    header?: {
+      "X-Lampbean-Owner"?: string;
+    };
+    body: Schemas["ZLibrarySearch"];
+    responses: {
+      "200": Schemas["ZLibrarySearchPage"];
+      "400": Schemas["ApiError"] | string;
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "404": Schemas["ApiError"] | string;
+      "409": Schemas["ApiError"] | string;
+    };
+  };
+  selectZLibraryBook: {
+    path: {
+      id: string;
+    };
+    header?: {
+      "X-Lampbean-Owner"?: string;
+    };
+    body: {
+      reference: string;
+    };
+    responses: {
+      "200": Schemas["RemoteBook"];
+      "400": Schemas["ApiError"] | string;
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "404": Schemas["ApiError"] | string;
+      "409": Schemas["ApiError"] | string;
+    };
+  };
   mcpRequest: {
     header: {
       Accept: string;
@@ -3575,6 +3709,19 @@ export interface Paths {
   "/api/v1/remote/onedrive/authorize/{id}": {
     post: Operations["pollOneDriveAuthorization"];
   };
+  "/api/v1/remote/zlibrary/sources": {
+    post: Operations["connectZLibrary"];
+  };
+  "/api/v1/remote/zlibrary/sources/{id}": {
+    get: Operations["getZLibrarySettings"];
+    put: Operations["updateZLibrary"];
+  };
+  "/api/v1/remote/zlibrary/sources/{id}/search": {
+    post: Operations["searchZLibrary"];
+  };
+  "/api/v1/remote/zlibrary/sources/{id}/books": {
+    post: Operations["selectZLibraryBook"];
+  };
   "/mcp": {
     post: Operations["mcpRequest"];
   };
@@ -3934,7 +4081,7 @@ export const endpoints = {
   createRemoteSource: { method: "POST", path: "/api/v1/remote/sources", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
   /** Disconnect a remote source and retain downloaded documents */
   disconnectRemoteSource: { method: "DELETE", path: "/api/v1/remote/sources/{id}", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
-  /** Refresh the source listing atomically */
+  /** Refresh a stored listing or test an online catalog connection */
   scanRemoteSource: { method: "POST", path: "/api/v1/remote/sources/{id}/sync", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
   /** List the enabled sources’ books and their current local copy IDs */
   listRemoteBooks: { method: "GET", path: "/api/v1/remote/books", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
@@ -3948,6 +4095,16 @@ export const endpoints = {
   startOneDriveAuthorization: { method: "POST", path: "/api/v1/remote/onedrive/authorize", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
   /** Check a pending Microsoft device authorization */
   pollOneDriveAuthorization: { method: "POST", path: "/api/v1/remote/onedrive/authorize/{id}", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
+  /** Verify and store an account connection */
+  connectZLibrary: { method: "POST", path: "/api/v1/remote/zlibrary/sources", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
+  /** Read the connection settings without account or proxy credentials */
+  getZLibrarySettings: { method: "GET", path: "/api/v1/remote/zlibrary/sources/{id}", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
+  /** Verify and update an existing connection */
+  updateZLibrary: { method: "PUT", path: "/api/v1/remote/zlibrary/sources/{id}", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
+  /** Search a page of EPUB and PDF editions */
+  searchZLibrary: { method: "POST", path: "/api/v1/remote/zlibrary/sources/{id}/search", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
+  /** Prepare a selected edition for import into the library */
+  selectZLibraryBook: { method: "POST", path: "/api/v1/remote/zlibrary/sources/{id}/books", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
   /** Send one MCP request or notification over Streamable HTTP */
   mcpRequest: { method: "POST", path: "/mcp", servers: ["/"], security: [["McpKey"]] },
   /** Read the account reading plan and today’s recorded time */

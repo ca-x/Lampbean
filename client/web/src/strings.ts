@@ -11,6 +11,7 @@ const words = {
   emptyRemoteShelves: ["No cloud books yet", "暂无云端书籍"],
   manageSources: ["Manage sources", "管理来源"],
   downloadHistory: ["Download history", "下载记录"],
+  findBooksOnline: ["Find books online", "在线找书"],
   source: ["Source", "来源"],
   allSources: ["All sources", "全部来源"],
   cloudOnly: ["Cloud only", "仅在云端"],

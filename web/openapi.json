@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Lampbean reader API",
-    "version": "0.6.6",
+    "version": "0.7.0",
     "license": {
       "name": "Apache License 2.0",
       "identifier": "Apache-2.0"
@@ -8736,7 +8736,7 @@
         "tags": [
           "Remote shelves"
         ],
-        "summary": "Refresh the source listing atomically",
+        "summary": "Refresh a stored listing or test an online catalog connection",
         "security": [
           {
             "SessionBearer": []
@@ -9158,6 +9158,320 @@
           },
           "409": {
             "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/api/v1/remote/zlibrary/sources": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ExpectedRemoteOwner"
+        }
+      ],
+      "post": {
+        "operationId": "connectZLibrary",
+        "tags": [
+          "Remote shelves"
+        ],
+        "summary": "Verify and store an account connection",
+        "security": [
+          {
+            "SessionBearer": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteSource"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ZLibraryConnectionInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/remote/zlibrary/sources/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "Resource identifier."
+        },
+        {
+          "$ref": "#/components/parameters/ExpectedRemoteOwner"
+        }
+      ],
+      "get": {
+        "operationId": "getZLibrarySettings",
+        "tags": [
+          "Remote shelves"
+        ],
+        "summary": "Read the connection settings without account or proxy credentials",
+        "security": [
+          {
+            "SessionBearer": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZLibrarySettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      },
+      "put": {
+        "operationId": "updateZLibrary",
+        "tags": [
+          "Remote shelves"
+        ],
+        "summary": "Verify and update an existing connection",
+        "security": [
+          {
+            "SessionBearer": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteSource"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ZLibraryConnectionInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/remote/zlibrary/sources/{id}/search": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "Resource identifier."
+        },
+        {
+          "$ref": "#/components/parameters/ExpectedRemoteOwner"
+        }
+      ],
+      "post": {
+        "operationId": "searchZLibrary",
+        "tags": [
+          "Remote shelves"
+        ],
+        "summary": "Search a page of EPUB and PDF editions",
+        "security": [
+          {
+            "SessionBearer": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZLibrarySearchPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ZLibrarySearch"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/remote/zlibrary/sources/{id}/books": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "Resource identifier."
+        },
+        {
+          "$ref": "#/components/parameters/ExpectedRemoteOwner"
+        }
+      ],
+      "post": {
+        "operationId": "selectZLibraryBook",
+        "tags": [
+          "Remote shelves"
+        ],
+        "summary": "Prepare a selected edition for import into the library",
+        "security": [
+          {
+            "SessionBearer": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteBook"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reference": {
+                    "type": "string",
+                    "pattern": "^[0-9]{1,32}:[A-Za-z0-9]{4,64}$"
+                  }
+                },
+                "required": [
+                  "reference"
+                ]
+              }
+            }
           }
         }
       }
@@ -14048,6 +14362,16 @@
           },
           "device_login_configured": {
             "type": "boolean"
+          },
+          "proxy_editable": {
+            "type": "boolean"
+          },
+          "server_proxy": {
+            "type": "boolean"
+          },
+          "default_mirror": {
+            "type": "string",
+            "format": "uri"
           }
         },
         "required": [
@@ -14128,6 +14452,10 @@
               "string",
               "null"
             ]
+          },
+          "reference": {
+            "type": "string",
+            "pattern": "^[0-9]{1,32}:[A-Za-z0-9]{4,64}$"
           }
         },
         "required": [
@@ -14761,6 +15089,252 @@
         "required": [
           "address",
           "model"
+        ]
+      },
+      "ZLibraryAuth": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "method": {
+                "const": "login"
+              },
+              "email": {
+                "type": "string",
+                "format": "email"
+              },
+              "passphrase": {
+                "type": "string",
+                "writeOnly": true
+              }
+            },
+            "required": [
+              "method",
+              "email",
+              "passphrase"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "method": {
+                "const": "session"
+              },
+              "user_id": {
+                "type": "string"
+              },
+              "user_key": {
+                "type": "string",
+                "writeOnly": true
+              }
+            },
+            "required": [
+              "method",
+              "user_id",
+              "user_key"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "ZLibraryProxy": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "const": "default"
+              }
+            },
+            "required": [
+              "mode"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "const": "direct"
+              }
+            },
+            "required": [
+              "mode"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "const": "custom"
+              },
+              "url": {
+                "type": "string",
+                "writeOnly": true
+              }
+            },
+            "required": [
+              "mode",
+              "url"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "ZLibraryConnectionInput": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "mirror": {
+            "type": "string",
+            "format": "uri"
+          },
+          "auth": {
+            "$ref": "#/components/schemas/ZLibraryAuth"
+          },
+          "proxy": {
+            "$ref": "#/components/schemas/ZLibraryProxy"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "ZLibrarySettings": {
+        "type": "object",
+        "properties": {
+          "mirror": {
+            "type": "string",
+            "format": "uri"
+          },
+          "proxy_mode": {
+            "type": "string",
+            "enum": [
+              "default",
+              "direct",
+              "custom"
+            ]
+          }
+        },
+        "required": [
+          "mirror",
+          "proxy_mode"
+        ]
+      },
+      "ZLibraryBook": {
+        "type": "object",
+        "properties": {
+          "reference": {
+            "type": "string",
+            "pattern": "^[0-9]{1,32}:[A-Za-z0-9]{4,64}$"
+          },
+          "title": {
+            "type": "string"
+          },
+          "author": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "epub",
+              "pdf"
+            ]
+          },
+          "size": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          }
+        },
+        "required": [
+          "reference",
+          "title",
+          "author",
+          "language",
+          "year",
+          "format",
+          "size"
+        ]
+      },
+      "ZLibrarySearch": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 800
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 1
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "format": {
+            "oneOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "epub",
+                  "pdf"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "query"
+        ]
+      },
+      "ZLibrarySearchPage": {
+        "type": "object",
+        "properties": {
+          "books": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ZLibraryBook"
+            },
+            "maxItems": 50
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "has_more": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "books",
+          "page",
+          "has_more"
         ]
       }
     },

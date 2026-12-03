@@ -114,18 +114,33 @@ pub fn credentialed_destination(ip: IpAddr, allow_private: bool) -> bool {
 
 impl Resolve for Destinations {
     fn resolve(&self, name: Name) -> Resolving {
-        let policy = *self;
-        Box::pin(async move {
-            // These are the actual addresses passed to hyper's connector. There
-            // is no second lookup after validation, including on new connections.
-            let addresses: Vec<_> = tokio::net::lookup_host((name.as_str(), 0)).await?.collect();
-            if addresses.is_empty() || addresses.iter().any(|a| !policy.permits(a.ip())) {
-                return Err(
-                    io::Error::new(io::ErrorKind::PermissionDenied, "blocked destination").into(),
-                );
-            }
-            Ok(Box::new(addresses.into_iter()) as Addrs)
-        })
+        resolve(*self, name)
+    }
+}
+
+fn resolve(policy: Destinations, name: Name) -> Resolving {
+    Box::pin(async move {
+        // Pass the validated addresses directly to the connector.
+        let addresses: Vec<_> = tokio::net::lookup_host((name.as_str(), 0)).await?.collect();
+        if addresses.is_empty() || addresses.iter().any(|a| !policy.permits(a.ip())) {
+            return Err(
+                io::Error::new(io::ErrorKind::PermissionDenied, "blocked destination").into(),
+            );
+        }
+        Ok(Box::new(addresses.into_iter()) as Addrs)
+    })
+}
+
+struct ProxyResolver(String);
+
+impl Resolve for ProxyResolver {
+    fn resolve(&self, name: Name) -> Resolving {
+        let policy = if name.as_str().eq_ignore_ascii_case(&self.0) {
+            Destinations::PublicAndPrivate
+        } else {
+            Destinations::Public
+        };
+        resolve(policy, name)
     }
 }
 
@@ -174,17 +189,52 @@ fn network_error() -> opendal::Error {
     )
 }
 
-fn client(policy: Destinations) -> Result<reqwest::Client, Error> {
+fn client_builder() -> reqwest::ClientBuilder {
     reqwest::Client::builder()
         .no_proxy()
         .referer(false)
         .redirect(reqwest::redirect::Policy::none())
-        .dns_resolver(Arc::new(policy))
         .connect_timeout(Duration::from_secs(10))
         .read_timeout(Duration::from_secs(30))
         .timeout(Duration::from_secs(600))
+}
+
+fn client(policy: Destinations) -> Result<reqwest::Client, Error> {
+    client_builder()
+        .dns_resolver(Arc::new(policy))
         .build()
         .map_err(|_| Error::Transport)
+}
+
+pub(super) fn zlibrary_builder(proxy: Option<&str>) -> Result<reqwest::ClientBuilder, Error> {
+    let Some(proxy) = proxy else {
+        return Ok(client_builder().dns_resolver(Arc::new(Destinations::Public)));
+    };
+    let proxy = Url::parse(proxy.trim()).map_err(|_| Error::ZLibraryProxySettings)?;
+    let policy = Destinations::PublicAndPrivate;
+    let permitted = match proxy.host() {
+        Some(Host::Ipv4(ip)) => policy.permits(ip.into()),
+        Some(Host::Ipv6(ip)) => policy.permits(ip.into()),
+        // Use the same hostname rules as ordinary configured destinations.
+        Some(Host::Domain(host)) => {
+            Url::parse(&format!("http://{host}")).is_ok_and(|url| policy.check(&url).is_ok())
+        }
+        None => false,
+    };
+    if !permitted
+        || !matches!(proxy.scheme(), "http" | "https" | "socks5" | "socks5h")
+        || !matches!(proxy.path(), "" | "/")
+        || proxy.port() == Some(0)
+        || proxy.query().is_some()
+        || proxy.fragment().is_some()
+    {
+        return Err(Error::ZLibraryProxySettings);
+    }
+    let host = proxy.host_str().ok_or(Error::ZLibraryProxySettings)?;
+    let route = reqwest::Proxy::all(proxy.as_str()).map_err(|_| Error::ZLibraryProxySettings)?;
+    Ok(client_builder()
+        .dns_resolver(Arc::new(ProxyResolver(host.to_owned())))
+        .proxy(route))
 }
 
 /// Builds a credentialed client bound to the same destination rules as remote shelves.

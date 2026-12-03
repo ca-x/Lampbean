@@ -511,3 +511,108 @@ async fn opds_navigation_pagination_and_acquisition_use_the_owned_shelf() {
     task.abort();
     cdn_task.abort();
 }
+
+#[tokio::test]
+async fn zlibrary_requires_activation_and_limits_explicit_proxies_to_administrators() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(dir.path(), Mode::Server).await.unwrap();
+    let app = rd_api::application(store.clone(), 1 << 20).await.unwrap();
+    let admin = ok(
+        &app,
+        "",
+        "POST",
+        "/auth/register",
+        json!({"name":"catalog-admin","password":"local-fixture-admin"}),
+    )
+    .await;
+    let admin_token = admin["token"].as_str().unwrap();
+    let owner = admin["user"]["id"].as_str().unwrap();
+    ok(
+        &app,
+        admin_token,
+        "POST",
+        "/users",
+        json!({"name":"catalog-reader","password":"local-fixture-member"}),
+    )
+    .await;
+    let member = ok(
+        &app,
+        "",
+        "POST",
+        "/auth/login",
+        json!({"name":"catalog-reader","password":"local-fixture-member"}),
+    )
+    .await;
+    let member_token = member["token"].as_str().unwrap();
+    let plugin = |list: Value| {
+        list.as_array()
+            .unwrap()
+            .iter()
+            .find(|plugin| plugin["id"] == "zlibrary")
+            .unwrap()
+            .clone()
+    };
+    let catalog = ok(&app, admin_token, "GET", "/remote/plugins", Value::Null).await;
+    assert_eq!(plugin(catalog)["enabled"], false);
+    let settings = json!({"name":"Catalog","auth":{"method":"session","user_id":"42","user_key":"fixture-session"},"proxy":{"mode":"custom","url":"not a URL"}});
+    let path = "/remote/zlibrary/sources";
+    let (status, body) = call(&app, admin_token, "POST", path, settings.clone()).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(body.to_string().contains("enable"));
+    for token in [admin_token, member_token] {
+        ok(
+            &app,
+            token,
+            "PUT",
+            "/remote/plugins/zlibrary",
+            json!({"enabled":true}),
+        )
+        .await;
+    }
+    let catalog = ok(&app, member_token, "GET", "/remote/plugins", Value::Null).await;
+    assert_eq!(plugin(catalog)["proxy_editable"], false);
+    assert_eq!(
+        call(&app, member_token, "POST", path, settings.clone())
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    let (status, body) = call(&app, admin_token, "POST", path, settings).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let message = body.to_string();
+    assert!(message.contains("proxy URL is invalid"));
+    assert!(!message.contains("fixture-session") && !message.contains("not a URL"));
+    assert_eq!(
+        ok(&app, admin_token, "GET", "/remote/sources", Value::Null).await,
+        json!([])
+    );
+
+    sqlx::query("INSERT INTO remote_sources(id,owner,provider,name,sealed) VALUES('catalog',?,'zlibrary','Catalog',X'00')")
+        .bind(owner).execute(store.pool()).await.unwrap();
+    sqlx::query("INSERT INTO remote_objects(id,owner,source_id,path,external_ref,seen) VALUES('catalog-book',?,'catalog','23:ab12cd/A book.epub','23:ab12cd',0)")
+        .bind(owner).execute(store.pool()).await.unwrap();
+    let selection = json!({"reference":"23:ab12cd"});
+    let path = "/remote/zlibrary/sources/catalog/books";
+    let book = ok(&app, admin_token, "POST", path, selection.clone()).await;
+    assert_eq!(book["reference"], "23:ab12cd");
+    assert_eq!(book["title"], "A book");
+    assert_eq!(
+        call(&app, member_token, "POST", path, selection.clone())
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+    ok(
+        &app,
+        admin_token,
+        "PUT",
+        "/remote/plugins/zlibrary",
+        json!({"enabled":false}),
+    )
+    .await;
+    assert_eq!(
+        call(&app, admin_token, "POST", path, selection).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(remote_books(&app, admin_token).await, json!([]));
+}

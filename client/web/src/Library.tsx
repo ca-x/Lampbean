@@ -127,6 +127,7 @@ export function Library() {
         <If when={(s.remoteAvailable() || cloudView()) && !choosing()}><Row>
           <Action id="open-remote-shelves" quiet label={tr(cloudView()?"back":"remoteShelves")} onPress={toggleCloudView}/>
           <If when={cloudView()}>
+            <If when={s.onlineBooksAvailable()}><Action id="find-books-online" quiet label={tr("findBooksOnline")} onPress={()=>void s.openOnlineBooks()}/></If>
             <Action id="manage-remote-sources" quiet label={tr("manageSources")} onPress={()=>void s.openPlugins()}/>
             <Action id="open-download-history" quiet label={tr("downloadHistory")} onPress={()=>void s.openDownloadHistory()}/>
           </If>

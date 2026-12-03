@@ -1,8 +1,8 @@
 {
   "name": "Lampbean",
   "id": "io.github.cax.lampbean",
-  "version": "0.6.6",
-  "build": 13,
+  "version": "0.7.0",
+  "build": 14,
   "appearance": "system",
   "icon": "assets/lampbean.png",
   "theme": "theme.json",

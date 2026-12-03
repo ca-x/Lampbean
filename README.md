@@ -6,14 +6,14 @@
 
 ![导入三本书后的中文浅橡木书架](docs/screenshots/shelf-desktop-zh.png)
 
-本版为 v0.6.6，原生应用构建号为 13。[发行说明](docs/releases/v0.6.6.md)
+本版为 v0.7.0，原生应用构建号为 14。[发行说明](docs/releases/v0.7.0.md)
 
 ## 开始阅读
 
 从 [GitHub Releases](https://github.com/ca-x/Lampbean/releases/latest) 下载桌面端、Android APK、Apple 移动端构建和命令行包。自托管时可以直接运行官方镜像。
 
 ```sh
-docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/lampbean:0.6.6
+docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/lampbean:0.7.0
 ```
 
 | 使用方式 | 第一次打开 |
@@ -27,9 +27,9 @@ docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/l
 也可以直接加载打包好的镜像，然后创建数据卷并启动服务。
 
 ```sh
-gzip -dc dist/docker/lampbean-0.6.6-linux-amd64.tar.gz | docker load
+gzip -dc dist/docker/lampbean-0.7.0-linux-amd64.tar.gz | docker load
 docker run -d --name lampbean -p 8080:8080 \
-  -v lampbean-data:/data lampbean:0.6.6
+  -v lampbean-data:/data lampbean:0.7.0
 ```
 
 ### 初始化服务端
@@ -117,6 +117,10 @@ LAMPBEAN_ADMIN_PASSWORD_FILE="$PWD/admin-password" \
 
 OPDS 插件可连接 OPDS 1.x Atom 或 OPDS 2.0 JSON 目录。填写目录地址，私有目录可填写账号密码。从目录及其子目录下载提供直接获取链接的电子书。
 
+Z-Library 书源默认关闭。在「设置 → 插件」启用并连接自己的账号，可用邮箱和密码登录，也可导入已有会话的 `remix_userid` 和 `remix_userkey`。连接后在「远程书架 → 在线找书」搜索 EPUB 或 PDF，选好文件夹后下载并阅读。会话过期时编辑连接即可重新登录。
+
+「编辑连接」可更换 Z-Library 代理，「测试连接」会验证书库到镜像的连通性和账号会话。代理支持 HTTP、HTTPS、SOCKS5 和 SOCKS5H，作用于该书源的登录、搜索及文件下载。独立书库由设备发出请求。自托管书库由服务端发出请求，管理员可在界面配置当前连接的代理，或用 `LAMPBEAN_ZLIBRARY_PROXY` 为该实例设置默认代理。容器部署时，代理地址须能从容器访问。
+
 从书架打开「远程书架」即可按来源浏览。云朵表示这本书仍在远端。下载时选择书架根目录或文件夹，下载完成后可阅读、批注或重新下载。同一内容沿用原书 ID 和笔记，内容变更时保留原来的版本。本地副本移入回收站后云端对象恢复为可下载，恢复副本会重新显示已下载。「下载记录」可以单独清空。
 
 OneDrive 支持 Microsoft 设备代码登录。自托管管理员可在 Entra 注册支持目标 Microsoft 账号类型的应用，启用公共客户端流并授予委托权限 `Files.Read`。设置 `LAMPBEAN_ONEDRIVE_CLIENT_ID` 后，读者在插件中获取一次性代码、前往 Microsoft 登录即可。使用自己的注册时也可在表单中填写公共客户端 ID。灯豆阅读请求 `offline_access` 以便续期。[Microsoft 设备代码流](https://learn.microsoft.com/entra/identity-platform/v2-oauth2-device-code)
@@ -162,7 +166,7 @@ python3 scripts/package.py docker
 | Linux / Windows / macOS 桌面 | 在相应系统运行 `python3 scripts/package.py linux`、`windows` 或 `macos`。Linux 需要 GTK4 和 WebKitGTK 6.0；Windows 与 macOS 分别使用系统 WebView2 和 WebKit。 |
 | Android 手机和平板 | `python3 scripts/package.py android` 生成包含 arm64-v8a 与 x86_64 的 APK。工作流使用 JDK 21、Android SDK 36、Build Tools 36.0.0、NDK 27.2.12479018、Clang 和对应的两个 Rust Android 目标。分发签名通过 keystore 配置。 |
 | iPhone 和 iPad | 在 macOS 与 Xcode 上运行 `python3 scripts/package.py ios-simulator`。未签名的真机应用使用 `ios`。构建可安装的签名 IPA 时设置 `LAMPBEAN_IOS_IDENTITY` 与 `LAMPBEAN_IOS_PROFILE`。 |
-| 容器 | `docker build -t lampbean:0.6.6 .` 从源码构建服务端；容器以 UID 10001 使用 `/data`。 |
+| 容器 | `docker build -t lampbean:0.7.0 .` 从源码构建服务端；容器以 UID 10001 使用 `/data`。 |
 
 按平台生成的文件位于 `dist/`。GitHub Actions 的 Package and release Lampbean 工作流在各平台打包，发布页附有 `SHA256SUMS`。iOS 提供 Apple Silicon 模拟器 ZIP 和供自行签名的真机 ZIP；配置发行证书和描述文件后还会生成 IPA。[打包工作流](.github/workflows/package.yml)
 

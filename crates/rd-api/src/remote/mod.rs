@@ -1,6 +1,7 @@
 mod catalog;
 mod onedrive;
 pub(crate) mod secrets;
+mod zlibrary;
 
 use crate::{Services, documents, files::Upload, now};
 use axum::{
@@ -14,6 +15,7 @@ use rd_remote::{Options, RemoteData};
 use rd_store::{ApiError, Document, Mode, RemoteImport, ScopedUser as RemoteUser, Store, User};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
+use sqlx::SqliteConnection;
 use std::{
     path::{Path as FsPath, PathBuf},
     sync::Arc,
@@ -30,6 +32,7 @@ struct Cloud {
     microsoft: Arc<onedrive::Microsoft>,
     connections: Arc<Semaphore>,
     server_private: bool,
+    zlibrary_proxy: Option<Arc<str>>,
 }
 
 impl Cloud {
@@ -64,6 +67,10 @@ pub(super) fn router(root: &FsPath) -> Router<Store> {
         microsoft: Arc::new(onedrive::Microsoft::new()),
         connections: Arc::new(Semaphore::new(8)),
         server_private: std::env::var("LAMPBEAN_REMOTE_ALLOW_PRIVATE").as_deref() == Ok("1"),
+        zlibrary_proxy: std::env::var("LAMPBEAN_ZLIBRARY_PROXY")
+            .ok()
+            .filter(|value| !value.trim().is_empty())
+            .map(Arc::from),
     };
     Router::new()
         .route("/remote/plugins", get(plugins))
@@ -76,6 +83,7 @@ pub(super) fn router(root: &FsPath) -> Router<Store> {
         .route("/remote/history", get(history).delete(clear_history))
         .route("/remote/onedrive/authorize", post(onedrive::start))
         .route("/remote/onedrive/authorize/{id}", post(onedrive::poll))
+        .merge(zlibrary::router())
         .layer(Extension(cloud))
         .layer(DefaultBodyLimit::max(64 * 1024))
         .layer(SetResponseHeaderLayer::overriding(
@@ -109,7 +117,7 @@ async fn plugins(
             .bind(&user.id)
             .fetch_all(store.pool())
             .await?;
-    let providers = rd_remote::providers()
+    let mut providers: Vec<_> = rd_remote::providers()
         .into_iter()
         .map(|p| {
             let is_enabled = enabled.contains(&p.id);
@@ -122,6 +130,15 @@ async fn plugins(
             value
         })
         .collect();
+    providers.push(json!({
+        "id": zlibrary::ID,
+        "label": "Z-Library",
+        "fields": [],
+        "default_mirror": rd_remote::zlibrary::DEFAULT_MIRROR,
+        "enabled": enabled.iter().any(|provider| provider == zlibrary::ID),
+        "proxy_editable": zlibrary::may_set_proxy(&store, &user),
+        "server_proxy": cloud.zlibrary_proxy.is_some(),
+    }));
     Ok(Json(providers))
 }
 
@@ -136,7 +153,7 @@ async fn toggle(
     Path(id): Path<String>,
     Json(req): Json<Toggle>,
 ) -> Result<StatusCode, ApiError> {
-    if !rd_remote::providers().iter().any(|p| p.id == id) {
+    if id != zlibrary::ID && !rd_remote::providers().iter().any(|p| p.id == id) {
         return Err(ApiError::missing());
     }
     sqlx::query("INSERT INTO remote_plugins(owner,provider,enabled) VALUES(?,?,?)
@@ -217,6 +234,9 @@ async fn operator(
     cloud: &Cloud,
     conn: &catalog::Connection,
 ) -> Result<Arc<dyn RemoteData>, ApiError> {
+    if conn.provider == zlibrary::ID {
+        return Ok(Arc::new(zlibrary::client(store, user, cloud, conn).await?));
+    }
     let aad = context(&user.id, &conn.id, &conn.provider);
     let key = cloud.key().await?;
     let mut saved: Credentials = key.unseal(&aad, &conn.sealed)?;
@@ -260,16 +280,50 @@ struct NewSource {
     authorization_id: Option<String>,
 }
 
+fn source_name(name: &str) -> Result<&str, ApiError> {
+    let name = name.trim();
+    if name.is_empty() || name.len() > 160 || name.chars().any(char::is_control) {
+        return Err(ApiError::bad("invalid connection name"));
+    }
+    Ok(name)
+}
+
+async fn insert_source(
+    tx: &mut SqliteConnection,
+    owner: &str,
+    id: &str,
+    provider: &str,
+    name: &str,
+    sealed: &[u8],
+) -> Result<(), ApiError> {
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM remote_sources WHERE owner=?")
+        .bind(owner)
+        .fetch_one(&mut *tx)
+        .await?;
+    if count >= 64 {
+        return Err(ApiError::bad("up to 64 remote connections per library"));
+    }
+    sqlx::query("INSERT INTO remote_sources(id,owner,provider,name,sealed) VALUES(?,?,?,?,?)")
+        .bind(id)
+        .bind(owner)
+        .bind(provider)
+        .bind(name)
+        .bind(sealed)
+        .execute(tx)
+        .await?;
+    Ok(())
+}
+
 async fn create(
     RemoteUser(user): RemoteUser,
     State(store): State<Store>,
     Extension(cloud): Extension<Cloud>,
     Json(req): Json<NewSource>,
 ) -> Result<Json<catalog::Source>, ApiError> {
-    let name = req.name.trim();
-    if name.is_empty() || name.len() > 160 || name.chars().any(char::is_control) {
-        return Err(ApiError::bad("invalid connection name"));
+    if req.provider == zlibrary::ID {
+        return Err(ApiError::bad("use the Z-Library connection endpoint"));
     }
+    let name = source_name(&req.name)?;
     let epoch = activation(&store, &user.id, &req.provider).await?;
     let _slot = cloud.slot()?;
     let (id, grant) = match req.authorization_id {
@@ -298,21 +352,7 @@ async fn create(
         .await?
         .seal(&context(&user.id, &id, &req.provider), &creds)?;
     let mut tx = store.pool().begin_with("BEGIN IMMEDIATE").await?;
-    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM remote_sources WHERE owner=?")
-        .bind(&user.id)
-        .fetch_one(&mut *tx)
-        .await?;
-    if count >= 64 {
-        return Err(ApiError::bad("up to 64 remote connections per library"));
-    }
-    sqlx::query("INSERT INTO remote_sources(id,owner,provider,name,sealed) VALUES(?,?,?,?,?)")
-        .bind(&id)
-        .bind(&user.id)
-        .bind(&req.provider)
-        .bind(name)
-        .bind(sealed)
-        .execute(&mut *tx)
-        .await?;
+    insert_source(&mut tx, &user.id, &id, &req.provider, name, &sealed).await?;
     catalog::Scan {
         owner: &user.id,
         source: &id,
@@ -338,6 +378,11 @@ async fn sync(
 ) -> Result<Json<catalog::Source>, ApiError> {
     let conn = catalog::connection(&store, &user.id, &id).await?;
     let _slot = cloud.slot()?;
+    if conn.provider == zlibrary::ID {
+        return zlibrary::check(&store, &user, &cloud, &conn)
+            .await
+            .map(Json);
+    }
     let op = operator(&store, &user, &cloud, &conn).await?;
     let files = scan(op.as_ref()).await?;
     let mut tx = store.pool().begin_with("BEGIN IMMEDIATE").await?;

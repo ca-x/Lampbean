@@ -17,6 +17,7 @@ mod catalog;
 mod listing;
 mod opds;
 mod transport;
+pub mod zlibrary;
 
 use async_trait::async_trait;
 use bytes::Bytes;
@@ -64,6 +65,20 @@ pub enum Error {
     GithubDirectoryLimit,
     #[error("remote listing exceeded its size or time limit")]
     Limit,
+    #[error("Z-Library sign-in failed. Check your details or import an existing session.")]
+    ZLibraryLogin,
+    #[error("Z-Library session expired. Reconnect the account in Settings.")]
+    ZLibrarySession,
+    #[error("Z-Library download quota is exhausted")]
+    ZLibraryQuota,
+    #[error("Z-Library rejected or rate-limited the request. Try again later.")]
+    ZLibraryRateLimit,
+    #[error("Z-Library mirror did not respond. Check the connection or choose another mirror.")]
+    ZLibraryMirror,
+    #[error("Z-Library proxy URL is invalid")]
+    ZLibraryProxySettings,
+    #[error("Z-Library request through the configured proxy failed")]
+    ZLibraryProxy,
 }
 
 impl From<opendal::Error> for Error {

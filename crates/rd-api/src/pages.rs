@@ -192,6 +192,10 @@ fn valid_bridge_path(path: &str) -> bool {
     }
     match path.split(['?', '#']).next() {
         Some("/reader" | "/import" | "/transfer") => true,
+        Some("/") => matches!(
+            path,
+            "/?shelf=remote&online=zlibrary&lang=en" | "/?shelf=remote&online=zlibrary&lang=zh-CN"
+        ),
         Some("/settings") => {
             matches!(
                 path,
@@ -280,7 +284,7 @@ mod tests {
     use super::valid_bridge_path;
 
     #[test]
-    fn bridge_accepts_only_the_card_and_settings_deep_links() {
+    fn bridge_accepts_only_supported_deep_links() {
         for path in [
             "/notes?card=first-entry&lang=en",
             "/notes?card=%E6%B5%B7%26%E5%B1%B1&lang=zh-CN",
@@ -290,6 +294,8 @@ mod tests {
             "/settings#plugins",
             "/settings#reading-plan",
             "/settings#download-history",
+            "/?shelf=remote&online=zlibrary&lang=en",
+            "/?shelf=remote&online=zlibrary&lang=zh-CN",
             "/reader?id=book&lang=en",
         ] {
             assert!(valid_bridge_path(path), "{path}");
@@ -310,6 +316,8 @@ mod tests {
             "/settings#note-cards-extra",
             "/settings#plugins?next=x",
             "/settings#mcp?next=x",
+            "/?shelf=remote&online=zlibrary&lang=en&other=1",
+            "/?shelf=remote",
             "//example.org/settings#note-cards",
         ] {
             assert!(!valid_bridge_path(path), "{path}");
