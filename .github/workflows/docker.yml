@@ -1,0 +1,83 @@
+name: Build and publish Docker image
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Push the tested image to GHCR
+        type: boolean
+        default: false
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: Build and test server image
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: version
+        name: Check release version
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
+          test "$(jq -r .version client/nsh.json)" = "$version"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then test "$GITHUB_REF_NAME" = "v$version"; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - run: python3 scripts/package.py docker
+      - name: Start the packaged server
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          docker run -d --name reader -p 127.0.0.1:8080:8080 "lampbean:$VERSION"
+          curl -fsS --retry 15 --retry-connrefused http://127.0.0.1:8080/health
+          curl -fsS http://127.0.0.1:8080/ -o "$RUNNER_TEMP/shelf.html"
+          grep -q '/assets/app/library.js' "$RUNNER_TEMP/shelf.html"
+          curl -fsS http://127.0.0.1:8080/assets/app/library.js -o /dev/null
+          curl -fsS http://127.0.0.1:8080/setup -o "$RUNNER_TEMP/setup.html"
+          cmp "$RUNNER_TEMP/shelf.html" "$RUNNER_TEMP/setup.html"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-docker
+          path: dist/docker/*.tar.gz
+          compression-level: 0
+          if-no-files-found: error
+
+  publish:
+    name: Publish GHCR image
+    needs: image
+    if: github.ref_type == 'tag' || (inputs.publish && github.ref_name == github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: ghcr-lampbean
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-docker
+      - name: Push version and update latest for the newest stable version
+        env:
+          VERSION: ${{ needs.image.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker load -i "lampbean-$VERSION-linux-amd64.tar.gz"
+          docker tag "lampbean:$VERSION" "$image:$VERSION"
+          docker push "$image:$VERSION"
+          if [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            owner=${GITHUB_REPOSITORY_OWNER,,}
+            package=${GITHUB_REPOSITORY#*/}
+            versions=$(gh api --paginate "orgs/$owner/packages/container/${package,,}/versions?per_page=100" --jq '.[].metadata.container.tags[]')
+            newest=$(echo "$versions" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+            if [[ "$VERSION" == "$newest" ]]; then
+              docker tag "$image:$VERSION" "$image:latest"
+              docker push "$image:latest"
+            fi
+          fi
