@@ -1,4 +1,4 @@
-# Lampbean
+<h1><img src="logo.png" width="72" height="72" align="absmiddle" alt=""> Lampbean</h1>
 
 [简体中文](README.md)
 
@@ -6,14 +6,14 @@ Lampbean is a self-hostable reader for your own PDFs, ebooks and comics. Highlig
 
 ![Desktop bookshelf with three imported books](docs/screenshots/shelf-desktop-en.png)
 
-This guide covers v0.8.0, native app build 16. [Release notes](docs/releases/v0.8.0.md#lampbean-v080)
+This guide covers v0.8.1, native app build 17. [Release notes](docs/releases/v0.8.1.md#lampbean-v081)
 
 ## Open a library
 
 Download the desktop apps, Android APK, Apple mobile builds and command-line tools from [GitHub Releases](https://github.com/ca-x/Lampbean/releases/latest). To host a library, start the published container image.
 
 ```sh
-docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/lampbean:0.8.0
+docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/lampbean:0.8.1
 ```
 
 | Edition | Getting started |
@@ -27,9 +27,9 @@ docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/l
 To start the packaged image directly, load the archive and mount a volume.
 
 ```sh
-gzip -dc dist/docker/lampbean-0.8.0-linux-amd64.tar.gz | docker load
+gzip -dc dist/docker/lampbean-0.8.1-linux-amd64.tar.gz | docker load
 docker run -d --name lampbean -p 8080:8080 \
-  -v lampbean-data:/data lampbean:0.8.0
+  -v lampbean-data:/data lampbean:0.8.1
 ```
 
 ### Set up the server
@@ -83,18 +83,18 @@ The same page lists your connected clients and identifies this device. Disconnec
 
 ![The same book on light oak, dark walnut, matte steel, frosted glass and library green shelves, from left to right](docs/screenshots/shelf-finishes.png)
 
-| Tablet with a category index and folders | Phone reader |
+| Desktop reader | Phone reader |
 | --- | --- |
-| ![Chinese bookshelf at tablet size](docs/screenshots/shelf-tablet-zh.png) | ![Chinese EPUB at phone size](docs/screenshots/reader-phone-zh.png) |
+| ![English EPUB in the desktop reader](docs/screenshots/reader-en.png) | ![Chinese EPUB at phone size](docs/screenshots/reader-phone-zh.png) |
 
 <details>
-<summary>Native phone and tablet bookshelves on Android 15 emulators (signed v0.3.0 APK, build 3)</summary>
+<summary>Phone and tablet bookshelves in the browser</summary>
 
-![The same APK running in Android phone and tablet emulators, with bottom navigation on the phone and a sidebar on the tablet](docs/screenshots/shelf-android.png)
+| Phone with bottom navigation | Tablet with sidebar |
+| --- | --- |
+| ![Phone shelf with a resume strip](docs/screenshots/shelf-phone-zh.png) | ![Tablet shelf with a sidebar](docs/screenshots/shelf-tablet-zh.png) |
 
-Both screenshots show the same on-device library. After a cold start, *A Lunar Almanac* still shows 50% progress. The avatar in the upper right opens the signed-in reader’s profile.
-
-[Full-size phone screenshot](docs/screenshots/android-phone-zh.png) · [Full-size tablet screenshot](docs/screenshots/android-pad-zh.png)
+[Archive: native Android 15 emulator screenshots (v0.3.0)](https://github.com/ca-x/Lampbean/blob/6725cce3d0841b6918d538efbcce39aa9ae31e01/docs/screenshots/shelf-android.png)
 
 </details>
 
@@ -172,7 +172,7 @@ python3 scripts/package.py docker
 | Linux, Windows and macOS desktop | Run `python3 scripts/package.py linux`, `windows` or `macos` on the corresponding system. Linux requires GTK4 and WebKitGTK 6.0. Windows uses WebView2 and macOS uses WebKit. |
 | Android phones and tablets | `python3 scripts/package.py android` builds one APK with arm64-v8a and x86_64. The workflow uses JDK 21, Android SDK 36, Build Tools 36.0.0, NDK 27.2.12479018, Clang and both Rust Android targets. Configure a keystore for distribution signing. |
 | iPhone and iPad | Run `python3 scripts/package.py ios-simulator` on macOS with Xcode. Use `ios` for an unsigned device app. To produce an installable signed IPA, set `LAMPBEAN_IOS_IDENTITY` and `LAMPBEAN_IOS_PROFILE` and use `ios`. |
-| Docker | `docker build -t lampbean:0.8.0 .` builds the server from source. It runs as UID 10001 and stores its library under `/data`. |
+| Docker | `docker build -t lampbean:0.8.1 .` builds the server from source. It runs as UID 10001 and stores its library under `/data`. |
 
 Platform archives are written to `dist/`. The [binary workflow](.github/workflows/package.yml) builds on each operating system and publishes `SHA256SUMS` with the downloads. The macOS ARM64 CLI archive is included if ready at publication time; the desktop app is independent. For iOS, choose the Apple Silicon simulator ZIP or the device ZIP for self-signing. A distribution certificate and provisioning profile enable the signed IPA.
 

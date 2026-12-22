@@ -1,4 +1,4 @@
-# 灯豆阅读 · Lampbean
+<h1><img src="logo.png" width="72" height="72" align="absmiddle" alt=""> 灯豆阅读 · Lampbean</h1>
 
 [English](README.en.md)
 
@@ -6,14 +6,14 @@
 
 ![导入三本书后的中文浅橡木书架](docs/screenshots/shelf-desktop-zh.png)
 
-本版为 v0.8.0，原生应用构建号为 16。[发行说明](docs/releases/v0.8.0.md)
+本版为 v0.8.1，原生应用构建号为 17。[发行说明](docs/releases/v0.8.1.md)
 
 ## 开始阅读
 
 从 [GitHub Releases](https://github.com/ca-x/Lampbean/releases/latest) 下载桌面端、Android APK、Apple 移动端构建和命令行包。自托管时可以直接运行官方镜像。
 
 ```sh
-docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/lampbean:0.8.0
+docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/lampbean:0.8.1
 ```
 
 | 使用方式 | 第一次打开 |
@@ -27,9 +27,9 @@ docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/l
 也可以直接加载打包好的镜像，然后创建数据卷并启动服务。
 
 ```sh
-gzip -dc dist/docker/lampbean-0.8.0-linux-amd64.tar.gz | docker load
+gzip -dc dist/docker/lampbean-0.8.1-linux-amd64.tar.gz | docker load
 docker run -d --name lampbean -p 8080:8080 \
-  -v lampbean-data:/data lampbean:0.8.0
+  -v lampbean-data:/data lampbean:0.8.1
 ```
 
 ### 初始化服务端
@@ -83,18 +83,18 @@ LAMPBEAN_ADMIN_PASSWORD_FILE="$PWD/admin-password" \
 
 ![同一书封下的五种层板局部，从左到右为浅橡木、胡桃木、哑光钢、磨砂玻璃和馆藏绿漆](docs/screenshots/shelf-finishes.png)
 
-| 平板上的分类与文件夹 | 手机阅读 |
+| 桌面阅读 | 手机阅读 |
 | --- | --- |
-| ![平板尺寸的中文书架](docs/screenshots/shelf-tablet-zh.png) | ![手机尺寸的中文阅读页](docs/screenshots/reader-phone-zh.png) |
+| ![英文书籍的桌面阅读页](docs/screenshots/reader-en.png) | ![手机尺寸的中文阅读页](docs/screenshots/reader-phone-zh.png) |
 
 <details>
-<summary>手机和平板上的原生书架（v0.3.0 build 3 正式签名 APK，Android 15 模拟器）</summary>
+<summary>手机与平板浏览器中的书架</summary>
 
-![同一 APK 在 Android 手机和平板模拟器中运行，手机使用底栏，平板使用侧栏](docs/screenshots/shelf-android.png)
+| 手机底部导航 | 平板侧栏 |
+| --- | --- |
+| ![手机上的书架与续读提示](docs/screenshots/shelf-phone-zh.png) | ![平板上的书架与侧栏](docs/screenshots/shelf-tablet-zh.png) |
 
-两张图展示同一个本机书库。重新启动应用后，《A Lunar Almanac》的进度仍为 50%。轻点右上角的「示例读者」可打开个人资料。
-
-[手机原图](docs/screenshots/android-phone-zh.png) · [平板原图](docs/screenshots/android-pad-zh.png)
+[历史截图：Android 15 模拟器中的原生书架（v0.3.0）](https://github.com/ca-x/Lampbean/blob/6725cce3d0841b6918d538efbcce39aa9ae31e01/docs/screenshots/shelf-android.png)
 
 </details>
 
@@ -172,7 +172,7 @@ python3 scripts/package.py docker
 | Linux / Windows / macOS 桌面 | 在相应系统运行 `python3 scripts/package.py linux`、`windows` 或 `macos`。Linux 需要 GTK4 和 WebKitGTK 6.0；Windows 与 macOS 分别使用系统 WebView2 和 WebKit。 |
 | Android 手机和平板 | `python3 scripts/package.py android` 生成包含 arm64-v8a 与 x86_64 的 APK。工作流使用 JDK 21、Android SDK 36、Build Tools 36.0.0、NDK 27.2.12479018、Clang 和对应的两个 Rust Android 目标。分发签名通过 keystore 配置。 |
 | iPhone 和 iPad | 在 macOS 与 Xcode 上运行 `python3 scripts/package.py ios-simulator`。未签名的真机应用使用 `ios`。构建可安装的签名 IPA 时设置 `LAMPBEAN_IOS_IDENTITY` 与 `LAMPBEAN_IOS_PROFILE`。 |
-| 容器 | `docker build -t lampbean:0.8.0 .` 从源码构建服务端；容器以 UID 10001 使用 `/data`。 |
+| 容器 | `docker build -t lampbean:0.8.1 .` 从源码构建服务端；容器以 UID 10001 使用 `/data`。 |
 
 按平台生成的文件位于 `dist/`。[二进制工作流](.github/workflows/package.yml) 在各平台打包，发布页附有 `SHA256SUMS`。macOS ARM64 命令行包在发布时已就绪才会附带，不影响桌面版。iOS 提供 Apple Silicon 模拟器 ZIP 和供自行签名的真机 ZIP；配置发行证书和描述文件后还会生成 IPA。
 
