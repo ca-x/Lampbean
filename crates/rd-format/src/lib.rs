@@ -285,6 +285,12 @@ pub fn inspect_with_limit(
             book.format = "fb2".into();
             fb2::inspect(&zip.read(&entry, MAX_ENTRY)?, output, &mut book)?;
             Source::Sections
+        } else if ext == "zip"
+            && let Some(entry) = reflow::markdown_entry(&zip)
+        {
+            book.format = "md.zip".into();
+            reflow::markdown_bundle(&mut zip, &entry, output, &mut book)?;
+            Source::Sections
         } else {
             book.format = "cbz".into();
             pictures::comic(&mut zip, output, &mut book)?

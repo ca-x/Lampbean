@@ -824,3 +824,50 @@ fn standalone_html_uses_sanitized_reflow_and_only_local_fragments() {
         }
     }
 }
+
+#[test]
+fn markdown_zip_resolves_bundled_images_only_and_preserves_tasks() {
+    let data = archive(&[("notes/readme.markdown", b"# Notes\n\n- [x] done\n- [ ] pending\n\n![chart](../pics/a%20b.png) ![outside](../../pics/a%20b.png) ![](file:///tmp/a.png) ![](https://example.org/a.png)"), ("pics/a b.png", &png(20, 30))]);
+    let (_temp, blob, out) = paths(&data);
+    let md = inspect("notes.zip", &blob, &out).unwrap();
+    assert_eq!(md.format, "md.zip");
+    let html = section(&out, 0).unwrap();
+    assert_eq!(html.matches("<img").count(), 1);
+    assert!(html.contains("../resources/") && html.contains("chart"));
+    assert!(html.contains("☑ done") && html.contains("☐ pending"));
+    let (_temp, blob, out) = paths(&data);
+    assert_eq!(inspect("comic.cbz", &blob, &out).unwrap().format, "cbz");
+}
+
+#[test]
+fn text_chapters_keep_preface_and_do_not_promote_sentences() {
+    let (_temp, blob, out) =
+        paths("序言\r\n第一章 初见\n第一章里说了很多。\n第２回：再见\n尾声".as_bytes());
+    let txt = inspect("故事.text", &blob, &out).unwrap();
+    assert_eq!(txt.title, "故事");
+    assert_eq!(txt.toc.len(), 2);
+    assert_eq!(txt.toc[0].index, 1);
+    assert!(txt.parts[1].contains("第一章里"));
+    assert!(txt.parts[2].contains("尾声"));
+}
+
+#[test]
+fn markdown_bundle_uses_root_entry_and_only_decodes_referenced_images() {
+    let data = archive(&[
+        (
+            "index.md",
+            br#"# Book
+
+<img src="photo.png" width="120" height="90000" onload="alert()">"#,
+        ),
+        ("other.md", b"# Other"),
+        ("photo.png", &png(30, 50)),
+        ("unused.png", b"broken"),
+    ]);
+    let (_temp, blob, out) = paths(&data);
+    let book = inspect("notes.zip", &blob, &out).unwrap();
+    assert_eq!(book.title, "Book");
+    let html = section(&out, 0).unwrap();
+    assert!(html.contains(r#"width="120""#));
+    assert!(!html.contains("onload") && !html.contains("90000"));
+}

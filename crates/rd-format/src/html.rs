@@ -81,6 +81,38 @@ pub(super) fn compact(s: &str) -> String {
 
 pub(super) fn sanitize(markup: &str, base: &str, links: &Links) -> Result<Section> {
     let dom = parse_document(RcDom::default(), Default::default()).one(markup);
+    sanitize_dom(dom, base, links)
+}
+
+/// A Markdown archive has no asset manifest. Inspect the parsed markup rather
+/// than decoding every image in the ZIP, including unrelated or broken files.
+pub(super) fn sanitize_bundle(
+    markup: &str,
+    base: &str,
+    links: &mut Links,
+    mut image: impl FnMut(&str) -> Result<Option<Asset>>,
+) -> Result<Section> {
+    let dom = parse_document(RcDom::default(), Default::default()).one(markup);
+    let mut nodes = vec![dom.document.clone()];
+    while let Some(node) = nodes.pop() {
+        nodes.extend(node.children.borrow().iter().cloned());
+        if let NodeData::Element { name, attrs, .. } = &node.data
+            && name.local.as_ref() == "img"
+            && let Some(path) = attrs
+                .borrow()
+                .iter()
+                .find(|a| a.name.local.as_ref() == "src")
+                .and_then(|a| resolve(base, &a.value))
+            && !links.assets.contains_key(&path)
+            && let Some(asset) = image(&path)?
+        {
+            links.assets.insert(path, asset);
+        }
+    }
+    sanitize_dom(dom, base, links)
+}
+
+fn sanitize_dom(dom: RcDom, base: &str, links: &Links) -> Result<Section> {
     let mut out = Section {
         syntax_budget: 128 * 1024,
         ..Section::default()
@@ -182,6 +214,14 @@ fn walk(
                 {
                     out.html.push_str("<img");
                     attr(&mut out.html, "src", &format!("../resources/{file}"));
+                    for dim in ["width", "height"] {
+                        if let Some(n) = get(dim)
+                            .and_then(|v| v.parse::<u16>().ok())
+                            .filter(|n| (1..=4096).contains(n))
+                        {
+                            attr(&mut out.html, dim, &n.to_string());
+                        }
+                    }
                     if let Some(alt) = get("alt") {
                         attr(&mut out.html, "alt", alt);
                     }

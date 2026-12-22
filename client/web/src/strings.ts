@@ -129,6 +129,7 @@ const words = {
   noMatchesHint: ["Try another word or clear the search.", "换个关键词，或清除搜索。"], clear: ["Clear", "清除"], close: ["Close", "关闭"],
   grid: ["Shelves", "层板书架"], gallery: ["Covers", "纯封面"], list: ["List", "列表"], sort: ["Sort", "排序"], recent: ["Recently read", "最近阅读"],
   title: ["Title", "书名"], added: ["Date added", "添加时间"], progress: ["Progress", "阅读进度"],
+  confirmOpenFiles: ["Upload %{n} file(s) to %{origin} and open the first book?", "上传 %{n} 个文件到 %{origin} 并打开第一本书？"],
   importBooks: ["Import books", "导入书籍"], importFiles: ["Choose files", "选择文件"], importPage: ["Import page", "导入页"],
   importing: ["Importing %{name}…", "正在导入《%{name}》…"], imported: ["Imported %{n}", "已导入 %{n} 本"],
   emptyShelf: ["Your shelf is ready", "书架已就绪"],

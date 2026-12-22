@@ -165,8 +165,15 @@ function Appearance({t,prefs,presets,reflow,fonts,narrow,change,fontSettingsURL,
       {slider('size','size',14,40,1)}{slider('type-weight','weight',400,700,75)}{slider('tracking','tracking',0,.12,.01)}{slider('leading','leading',1.25,2.5,.05)}{slider('paragraph-gap','gap',0,2,.05)}
       {slider('first-indent','indent',0,3,.25)}{slider('page-margins','margin',0,48,2)}{choice('alignment','align',['start','justify'])}
       {choice('overlap-lines','overlap',[['0',t('no-lines')],['1',t('one-line')],['2',t('two-lines')]])}
+      <div className="toggle-row">
+        <Action className="toggle" aria-pressed={settings.mode==='paged' && settings.facingPages}
+          onClick={()=>set({mode:'paged',facingPages:settings.mode!=='paged'||!settings.facingPages})}>{t('spread')}</Action>
+        <Action className="toggle" aria-pressed={settings.threeColumns}
+          onClick={()=>set({mode:'paged',facingPages:true,threeColumns:!settings.threeColumns})}>{t('three-columns')}</Action>
+      </div>
       {choice('embedded-fonts','bookFonts',['off','on'])}{choice('mode','mode',['scroll','paged'])}{choice('direction','direction',['auto','horizontal','vertical','rtl'])}
     </>:<>
+      <div className="toggle-row">{settings.pdfModes && toggle('spread','pdfFacing')}{toggle('original-paper','originalPaper')}</div>
       {choice('mode','mode',settings.pdfModes || (narrow?['paged']:['paged','spread']))}{slider('zoom','zoom',.6,2.5,.1)}
       {choice('direction','direction',['auto','horizontal','rtl'])}{choice('page-area','view',['whole','trim','columns','reflow'])}{choice('fit-page','fit',['width','height'])}{slider('scan-contrast','contrast',.7,1.8,.05)}
     </>}</div></details>
@@ -183,7 +190,7 @@ function pdfChoices(target,{t,fit,mode,popup}) {
   const props={size:'sm',side:'bottom',sideOffset:5,align:'start',alignItemWithTrigger:false,
     positionMethod:'fixed',container:popup,modal:false};
   const fits={width:t('width'),height:t('height'),actual:t('actual-size'),custom:{label:t('zoom'),disabled:true}};
-  const modes={scroll:t('scroll'),paged:t('paged'),spread:t('spread')};
+  const modes={scroll:t('scroll'),paged:t('paged')};
   const view=(fitValue,modeValue)=><>
     <Select {...props} aria-label={t('fit-page')} value={fitValue} items={fits}
       onValueChange={value=>{if(value!==null)fit(value);}}/>
@@ -196,4 +203,4 @@ function pdfChoices(target,{t,fit,mode,popup}) {
 
 // Let the bundled PDF.js engine resolve its own same-origin worker and font resources.
 import(/* @vite-ignore */ new URL('/assets/reader.js',location.origin).href)
-  .then(engine=>engine.startReader({navigation,contents,appearance,noteList,notePreview,markEditor,pdfChoices,choice:mountReaderChoice}));
+  .then(engine=>engine.startReader({loadEditor:()=>import('./markdown-editor.js'),navigation,contents,appearance,noteList,notePreview,markEditor,pdfChoices,choice:mountReaderChoice}));

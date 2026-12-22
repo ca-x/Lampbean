@@ -80,6 +80,11 @@ function Workspace() {
   const drag=signal(false);
   return <View class="flex-1 bg-background" style={{paddingTop:"env(safe-area-inset-top)",paddingBottom:"env(safe-area-inset-bottom)",
     paddingLeft:"env(safe-area-inset-left)",paddingRight:"env(safe-area-inset-right)"}}>
+    <If when={s.confirmFiles().length>0}><View class="flex-row flex-wrap items-center gap-2 bg-muted px-4 py-2">
+      <Text class="flex-1 text-sm text-foreground">{tr("confirmOpenFiles",{n:s.confirmFiles().length,origin:s.connection()?.origin??""})}</Text>
+      <Action quiet label={tr("cancel")} disabled={s.working()} onPress={()=>s.confirmUpload(false)}/>
+      <Action primary label={tr("importBooks")} disabled={s.working()} onPress={()=>void s.confirmUpload(true)}/>
+    </View></If>
     <Feedback/>
     <If when={s.offline()}><View class="flex-row items-center gap-2 bg-muted px-4 py-1">
       <Text class="flex-1 text-sm text-foreground">{tr("cachedShelf")}</Text>

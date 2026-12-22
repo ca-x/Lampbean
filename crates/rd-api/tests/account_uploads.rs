@@ -56,6 +56,12 @@ async fn recorded_prefix_survives_reopening_and_receipts_are_owned() {
     )
     .await;
     let owner = owner["token"].as_str().unwrap();
+    let (status, limits) = call(&app, owner, "GET", "/uploads/limits", vec![]).await;
+    assert_eq!(status, StatusCode::OK);
+    let native: Value = serde_json::from_str(include_str!("../../../client/nsh.json")).unwrap();
+    assert_eq!(limits["extensions"], native["fileTypes"][0]["extensions"]);
+    assert!(limits["converters"]["djvu"].is_boolean());
+    assert!(limits["converters"]["kindle"].is_boolean());
     post(
         &app,
         owner,

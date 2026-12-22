@@ -18,7 +18,7 @@ const host: NativeLibrary = {
   },
   async importPath(path, conn) {
     const name=path.split(/[\\/]/).pop() || path;
-    try { await LibraryHost.importFile(path,conn.origin,conn.token,(phase,percent)=>uploadProgress(conn,name,phase,percent)); }
+    try { return await LibraryHost.importFile(path,conn.origin,conn.token,(phase,percent)=>uploadProgress(conn,name,phase,percent)); }
     catch (e) {
       const limit=/BOOK_LIMIT=(\d+)/.exec(e instanceof Error?e.message:String(e));
       if (limit) throw new Error(tr("bookLimit",{limit:Number(limit[1])/1048576}));

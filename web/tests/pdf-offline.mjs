@@ -64,7 +64,9 @@ export async function checkOfflinePdf(browser, session, upstream, work) {
     await page.goto(origin + reader);
     await page.locator('body.ready').waitFor();
     assert.equal(await page.evaluate(() => !!navigator.serviceWorker.controller), false);
-    assert.ok(!requests.some(r => /\/(cmaps|standard_fonts)\//.test(r.url)));
+    // Hosts without a Helvetica substitute fetch this font to render page 1.
+    const firstPageFont = '/assets/pdf/standard_fonts/LiberationSans-Regular.ttf';
+    assert.ok(!requests.some(r => /\/(cmaps|standard_fonts)\//.test(r.url) && r.url !== firstPageFont));
     await page.locator('#tools').click();
     const save = page.getByRole('button', {name:'Save for offline reading'});
     await save.click();

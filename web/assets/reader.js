@@ -1,3 +1,4 @@
+import {ocrPanel} from './reader-ocr.js';
 import {otherDevicePlace, samePlace} from './reader-handoff.js';
 import { $, api, button, el, errorText, exitPage, json, lang, showError, t, uid, windowTitle } from './common.js';
 import { decorateIcons } from './icons.js';
@@ -30,6 +31,10 @@ let offlineDownload, clock;
 let offlineSaved=false;
 let noteCards, refreshPins, pdfView, pdfToolbar, outline, panning=false, sectionImages;
 const wholePdf=()=>doc?.format==='pdf' && prefs.view==='whole';
+function facingFixed(){
+  const enabled=doc.format==='pdf'?prefs.pdfFacing:prefs.mode==='spread';
+  return enabled && !narrow.matches && viewport.clientWidth>=650 && ['whole','trim'].includes(prefs.view);
+}
 async function documentPdf(){
   if(!pdf)pdf=openPdf(origin+'/file',offlineFile,doc.size,error=>{pdf=null;failed(error);}).catch(error=>{pdf=null;throw error;});
   return pdf;
@@ -63,8 +68,8 @@ async function showPdf(n,anchor,version){
   }
   const view=await pdfView;
   if(version!==renderVersion)return;
-  view.display(n,prefs);position=requestedPosition=n;paragraph=0;
-  pdfToolbar?.options(prefs);informPosition();queuePosition();
+  view.display(n,prefs,facingFixed());position=requestedPosition=n;paragraph=0;
+  pdfToolbar?.options(prefs,facingFixed());informPosition();queuePosition();
   await view.painted;
   if(anchor?.quote){
     const scope=article.querySelector('[data-page="'+n+'"]');
@@ -75,7 +80,7 @@ async function zoomPdf(factor,origin){
   const view=await pdfView;
   if(!view)return;
   const scale=view.zoom(factor,origin);
-  prefs.fit='actual';prefs.zoom=scale;storePrefs();pdfToolbar.options(prefs);
+  prefs.fit='actual';prefs.zoom=scale;storePrefs();pdfToolbar.options(prefs,facingFixed());
 }
 function pdfOption(name,value){
   prefs[name]=value;if(name==='fit')prefs.zoom=1;applyPrefs();showPage(position).catch(failed);
@@ -91,7 +96,7 @@ const key=field=>[owner,id,field].join('/');
 let session;
 const cached=entry=>readerEntry(session,'readonly',store=>store.get(entry),id);
 const remember=(entry,value)=>readerEntry(session,'readwrite',store=>store.put(value,entry),id);
-const defaults={theme:'system',font:'serif',...typePresets.standard,mode:'scroll',direction:'auto',zoom:1,view:'whole',fit:'width',contrast:1,align:'start',indent:0,margin:0,bookFonts:'off',immersive:true,highContrast:false,guide:false,facingPages:false,weight:400,tracking:0,overlap:'1'};
+const defaults={theme:'system',font:'serif',...typePresets.standard,mode:'scroll',direction:'auto',zoom:1,view:'whole',fit:'width',contrast:1,align:'start',indent:0,margin:0,bookFonts:'off',immersive:true,highContrast:false,guide:false,facingPages:false,threeColumns:false,pdfFacing:false,originalPaper:false,weight:400,tracking:0,overlap:'1'};
 function notice(text,action,fn,duration=action?7000:3500) {
   const box=$('notice');clearTimeout(noticeTimer);delete box.dataset.tapHint;delete box.dataset.newMark;box.hidden=false;box.replaceChildren(document.createTextNode(text));
   if(action)box.append(button(action,fn));
@@ -229,12 +234,12 @@ function locator(index=position,para=paragraph) {
 // reading position continue to belong to the current book.
 function profileValues(values) {
   const fields=doc.kind==='reflow'
-    ? ['font','size','leading','gap','weight','tracking','align','indent','margin','bookFonts','guide','overlap','facingPages']
-    : ['zoom','view','fit','rotation','contrast'];
+    ? ['font','size','leading','gap','weight','tracking','align','indent','margin','bookFonts','guide','overlap','facingPages','threeColumns']
+    : ['zoom','view','fit','rotation','contrast','pdfFacing','originalPaper'];
   return Object.fromEntries(['theme','highContrast','mode','direction',...fields]
     .filter(field=>Object.hasOwn(values,field)).map(field=>[field,values[field]]));
 }
-function profileKey(){return owner+'/layout-defaults/'+doc.kind;}
+function profileKey(){return owner+'/layout-defaults/'+(doc.format==='pdf'?'pdf':doc.kind);}
 function storedSettings(storageKey){
   try{return JSON.parse(localStorage.getItem(storageKey))||{};}catch{return {};}
 }
@@ -266,7 +271,11 @@ function layoutDefaults(){
   const builtIn={...defaults,rotation:0};
   if(doc.kind==='fixed' && doc.format!=='pdf')builtIn.mode='paged';
   if(doc.format==='pdf' && !narrow.matches)builtIn.fit='height';
-  return {...profileValues(builtIn),...profileValues(storedSettings(profileKey()))};
+  if(doc.kind==='fixed' && !['pdf','djvu'].includes(doc.format))builtIn.originalPaper=true;
+  const legacy=doc.format==='pdf' && !localStorage.getItem(profileKey()) ? owner+'/layout-defaults/fixed' : profileKey();
+  const layout={...profileValues(builtIn),...profileValues(storedSettings(legacy))};
+  if(doc.format==='pdf' && layout.mode==='spread')Object.assign(layout,{mode:'paged',pdfFacing:true});
+  return layout;
 }
 function storePrefs(){localStorage.setItem(key('settings'),JSON.stringify(prefs));}
 function applyPrefs() {
@@ -277,6 +286,7 @@ function applyPrefs() {
   article.style.setProperty('--indent',prefs.indent+'em');article.style.setProperty('--margin-extra',prefs.margin+'px');
   article.style.setProperty('--text-align',prefs.align);article.style.setProperty('--scan-contrast',String(prefs.contrast));
   article.dataset.bookFonts=prefs.bookFonts;
+  article.toggleAttribute('data-original-paper',prefs.originalPaper);
   const custom=fonts.find(f=>f.id===prefs.font);
   if(custom)installFont(custom).catch(e=>notice(errorText(e)));
   document.body.style.setProperty('--font',custom?'"lb-'+custom.id+'",serif':prefs.font==='sans'?'system-ui,sans-serif':'var(--serif)');
@@ -302,18 +312,19 @@ function prefsPanel(opener) {
   dialog.classList.toggle('rail-settings',trigger===$('rail-type'));
   const root=modal('appearance',trigger);
   const fontSettingsURL='/settings?'+new URLSearchParams({book:id,lang})+'#fonts';
-  unmountPanel=controls.appearance(root,{t,prefs:doc.format==='pdf'?{...prefs,pdfModes:narrow.matches?['scroll','paged']:['scroll','paged','spread']}:prefs,presets:typePresets,reflow:doc.kind==='reflow',fonts,narrow:narrow.matches,fontSettingsURL,tapZones,layouts:namedLayouts(),
+  unmountPanel=controls.appearance(root,{t,prefs:doc.format==='pdf'?{...prefs,pdfModes:['scroll','paged']}:prefs,presets:typePresets,reflow:doc.kind==='reflow',fonts,narrow:narrow.matches,fontSettingsURL,tapZones,layouts:namedLayouts(),
     saveDefaults(){localStorage.setItem(profileKey(),JSON.stringify(profileValues(prefs)));},
     resetDefaults:layoutDefaults,
     changeTapZones(next){tapZones=readTapZones(next);localStorage.setItem(owner+'/tap-zones',JSON.stringify(tapZones));},
     change(values,commit){
       if('theme' in values)delete prefs.railThemeBase;
+      if (doc.format==='pdf' && values.mode==='spread')values={...values,mode:'paged',pdfFacing:true};
       Object.assign(prefs,values);applyPrefs();updateGuide();
       if(values.theme && article.classList.contains('fixed'))article.className='fixed '+prefs.theme;
-      if(!commit || Object.keys(values).every(key=>['theme','guide','highContrast','contrast'].includes(key)))return;
+      if(!commit || Object.keys(values).every(key=>['theme','guide','highContrast','contrast','originalPaper'].includes(key)))return;
       if(doc.kind==='fixed'){showPage(position,paragraph).catch(failed);return;}
       layoutSection();
-      if('mode' in values||'direction' in values||'facingPages' in values){
+      if('mode' in values||'direction' in values||'facingPages' in values||'threeColumns' in values){
         viewport.scrollTo(0,0);
         alignParagraph(paragraph);
       }else if(paragraph>0)paragraphs()[paragraph]?.scrollIntoView({block:'nearest',inline:'nearest'});
@@ -446,8 +457,12 @@ function indexOf(a){return a.locator_start?.page??a.locator_start?.section??0;}
 function horizontalFlow(){return doc.kind==='reflow'&&(prefs.mode==='paged'||prefs.direction==='vertical');}
 function flowOffset(){return horizontalFlow()?Math.abs(viewport.scrollLeft):viewport.scrollTop;}
 function flowLimit(){return horizontalFlow()?viewport.scrollWidth-viewport.clientWidth:viewport.scrollHeight-viewport.clientHeight;}
+function spreadStart(index){return wholePdf() ? index-index%2 : index;}
 function readingPercent(){
-  if(doc.kind==='fixed')return Math.round(100*(position+1)/Math.max(1,doc.pages));
+  if(doc.kind==='fixed'){
+    const end=facingFixed()?spreadStart(position)+2:position+1;
+    return Math.min(100,Math.round(100*end/Math.max(1,doc.pages)));
+  }
   const limit=flowLimit(),fraction=limit>2?Math.min(1,flowOffset()/limit):1;
   return Math.min(100,Math.round(100*(position+fraction)/Math.max(1,doc.pages)));
 }
@@ -456,7 +471,9 @@ function updateFolio(){
   folio.hidden=!prefs.folio;
   if(folio.hidden)return;
   const chapter=chapterAt(position)?.title;
-  const text=[chapter,locationText(position),readingPercent()+'%'].filter(Boolean).join(' · ');
+  const screens=doc.kind==='reflow' && prefs.mode==='paged' && prefs.direction!=='vertical' && viewport.clientWidth
+    ? t('chapter-screen',{current:1+Math.round(flowOffset()/viewport.clientWidth),total:1+Math.round(flowLimit()/viewport.clientWidth)}) : '';
+  const text=[chapter,screens||locationText(position),readingPercent()+'%'].filter(Boolean).join(' · ');
   if(folio.textContent!==text)folio.textContent=text;
 }
 function informPosition() {
@@ -464,9 +481,10 @@ function informPosition() {
   pdfToolbar?.page(position);
   outline?.update(position,readingPercent());
   const canScroll=doc.kind==='reflow', offset=flowOffset();
+  const spread=doc.kind==='fixed'&&facingFixed();
   navigation({page:position,total:doc.pages,label:locationText(position),rtl:viewport.dir==='rtl',
-    previous:position>0 || canScroll&&offset>2 || prefs.view==='columns'&&column>0,
-    next:position<doc.pages-1 || canScroll&&offset<flowLimit()-2 || prefs.view==='columns'&&column<columns.length-1});
+    previous:(spread?spreadStart(position):position)>0 || canScroll&&offset>2 || prefs.view==='columns'&&column>0,
+    next:(spread?spreadStart(position)+1:position)<doc.pages-1 || canScroll&&offset<flowLimit()-2 || prefs.view==='columns'&&column<columns.length-1});
   updateBookmark();updateGuide();
 }
 async function createSheet(n,w) {
@@ -610,7 +628,7 @@ async function showPage(target,para=0,{end=false,anchor,animate=false}={}) {
     const lines=[...sheet.querySelectorAll('.textLayer span,.boxes span')].map(span=>span.textContent.trim()).filter(Boolean);
     body.append(el('h2',t('page')+' '+(n+1)),el('p',lines.join(' ')||t('no-text')));
   }else if(doc.kind==='fixed'){
-    const spread=prefs.mode==='spread'&&prefs.view!=='columns'&&!narrow.matches&&n+1<doc.pages;
+    const spread=facingFixed()&&n+1<doc.pages;
     const width=Math.max(200,(viewport.clientWidth-(spread?36:24))/(spread?2:1));
     for(const index of (spread?[n,n+1]:[n])){
       const sheet=await createSheet(index,width);
@@ -650,7 +668,7 @@ async function showPage(target,para=0,{end=false,anchor,animate=false}={}) {
   if(animate && canAnimate() && article.animate)turnMotion=article.animate([{opacity:.88},{opacity:1}],{duration:95,easing:'ease-out'});
 }
 function spreadAvailable(){
-  return wideReader.matches && viewport.clientWidth>=960 && prefs.direction!=='vertical';
+  return wideReader.matches && viewport.clientWidth>=Math.max(960,40*prefs.size+4*prefs.margin) && prefs.direction!=='vertical';
 }
 function syncRail(){
   if(doc?.kind!=='reflow')return;
@@ -690,6 +708,8 @@ function layoutSection() {
   article.classList.toggle('paged',prefs.mode==='paged');
   article.classList.toggle('vertical',prefs.direction==='vertical');
   article.classList.toggle('facing-pages',prefs.mode==='paged'&&prefs.facingPages&&spreadAvailable());
+  const three=prefs.threeColumns && viewport.clientWidth>=Math.max(1520,60*prefs.size+6*prefs.margin);
+  article.style.setProperty('--reading-columns',three?'3':'2');
   syncRail();
   viewport.classList.toggle('swipe-pages',prefs.mode==='paged'&&prefs.direction!=='vertical');
 
@@ -734,8 +754,10 @@ function go(step, automatic = false) {
       return;
     }
   }
-  const stride=doc.kind==='fixed'&&prefs.mode==='spread'&&prefs.view!=='columns'&&!narrow.matches?2:1;
-  const target=Math.max(0,Math.min(doc.pages-1,requestedPosition+step*stride));
+  const stride=doc.kind==='fixed'&&facingFixed()?2:1;
+  const start=stride===2?spreadStart(requestedPosition):requestedPosition;
+  if(stride===2 && (step>0?start+stride>=doc.pages:start===0))return;
+  const target=Math.max(0,Math.min(doc.pages-1,start+step*stride));
   if(target!==requestedPosition)showPage(target,0,{end:step<0&&doc.kind==='reflow',animate}).catch(failed);
 }
 function selection() {
@@ -946,7 +968,7 @@ function findPanel(selected) {
     if(!result.hits.length && doc.kind==='fixed'){
       rows.append(el('p',t('search-ocr-empty'),'subtle'));
       if(result.saved!==undefined)rows.append(el('p',t('search-ocr-online'),'subtle'));
-      else rows.append(button(t('ocr'),()=>api(resource+'/ocr?page='+position,{method:'POST'}).then(()=>notice(t('ocr-queued'))).catch(e=>notice(errorText(e)))));
+      else rows.append(button(t('ocr'),openOcr));
     }
   }
   async function run(query,signal){
@@ -1112,6 +1134,12 @@ function shortcutsPanel(){
 }
 function toolsPanel() {
   const root=modal('layout-tools'),items=el('div',null,'list');root.append(items);
+  if(doc.format==='md')items.append(button(t('md-edit'),async()=>{
+    try{
+      const {markdownEditor}=await controls.loadEditor();
+      if(dialog.open && items.isConnected)unmountPanel=markdownEditor(modal('md-edit'),doc,resource);
+    }catch(error){notice(errorText(error));}
+  }));
   const download=button(t('save-offline'),async()=>{
     if(offlineDownload){offlineDownload.abort();return;}
     const controller=new AbortController();offlineDownload=controller;
@@ -1142,7 +1170,16 @@ function toolsPanel() {
       dialog.addEventListener('close',()=>URL.revokeObjectURL(src),{once:true});
     }catch(e){notice(errorText(e));}
   }));
-  if(doc.kind==='fixed'){items.append(button(t('ocr'),()=>api(resource+'/ocr?page='+position,{method:'POST'}).then(()=>{closePanel();notice(t('ocr-queued'))}).catch(e=>notice(errorText(e)))));link('searchable-pdf',origin+'/searchable.pdf',doc.title+'.pdf');}
+  if(doc.kind==='fixed'){items.append(button(t('ocr'),openOcr));link('searchable-pdf',origin+'/searchable.pdf',doc.title+'.pdf');}
+}
+function openOcr(){
+  const index=position,loc=locator(index);
+  unmountPanel=ocrPanel(modal('ocr-review'),{
+    id,index,resource,label:locationText(index),lang,
+    preview:doc.format==='pdf'?async signal=>pageThumbnail(await documentPdf(),index,signal,6):null,
+    text:signal=>readData('boxes/'+index,()=>api(resource+'/pages/'+index+'/text',{signal})),
+    save:note=>saveAnnotation({id:uid(),author_id:owner,type:'note',note,quote:'',tags:[],color:'yellow',style:'solid',locator_start:loc,locator_end:loc})
+  });
 }
 function placeSelection() {
   const toolbar=$('selection'),r=selection();
@@ -1470,6 +1507,7 @@ async function init() {
     readData('service-mode',()=>api('/status')).catch(()=>null)
   ]);
   prefs={...defaults,...layoutDefaults(),...storedSettings(key('settings'))};
+  if(doc.format==='pdf' && prefs.mode==='spread')Object.assign(prefs,{mode:'paged',pdfFacing:true});
   serviceMode=status?.mode;
   const outbox=await changes(owner);
   for(const op of outbox)if(op.entity==='annotation'&&op.doc_id===id){
@@ -1510,7 +1548,7 @@ async function init() {
     if(!localStorage.getItem(key('settings')) && !narrow.matches){prefs.immersive=false;}
     const {pdfTools}=await import('./pdf-tools.js');
     pdfToolbar=pdfTools({total:doc.pages,jump:jumpIndex,mountChoices:controls.pdfChoices,zoom:f=>zoomPdf(f).catch(failed),
-      fit:value=>pdfOption('fit',value),mode:value=>pdfOption('mode',value),rotate:()=>pdfOption('rotation',((prefs.rotation||0)+90)%360),pan:value=>{panning=value;viewport.classList.toggle('hand-tool',value);}});
+      fit:value=>pdfOption('fit',value),mode:value=>pdfOption('mode',value),facing:()=>pdfOption('pdfFacing',!facingFixed()),rotate:()=>pdfOption('rotation',((prefs.rotation||0)+90)%360),pan:value=>{panning=value;viewport.classList.toggle('hand-tool',value);}});
     const css=el('link');css.rel='stylesheet';css.href='/assets/pdf/viewer.css';
     await new Promise((resolve,reject)=>{css.onload=resolve;css.onerror=()=>reject(Error(t('connection-error')));document.head.append(css);});
   }else if(doc.kind==='fixed' && prefs.mode==='scroll')prefs.mode='paged';applyPrefs();setImmersive(prefs.immersive);wire();

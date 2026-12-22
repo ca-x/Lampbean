@@ -2603,6 +2603,11 @@ export interface Operations {
   getAccountUploadLimits: {
     responses: {
       "200": {
+        extensions?: Array<string>;
+        converters?: {
+          djvu: boolean;
+          kindle: boolean;
+        };
         max_book_bytes: number;
         chunk_bytes: number;
       };

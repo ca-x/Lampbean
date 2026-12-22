@@ -1,3 +1,4 @@
+import {checkMarkdownEditor} from './markdown-editor.mjs';
 import {chooseReaderOption} from './choose-reader-option.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
@@ -210,6 +211,7 @@ try {
   await checkReadingJourney(context,origin,books.find(item=>item.id!==book.id && item.pages>1));
   await checkSavedLayouts(context,origin,books[0],books[1]);
   await checkAutomaticTurns(context,origin);
+  await checkMarkdownEditor(context,origin);
   await checkPdfToolbar(browser,context,origin,book.id,capture);
   await checkPdfOutlineAndMarks(browser,context,origin);
   await checkOfflinePdf(browser,context,origin,data);
@@ -303,6 +305,13 @@ async function checkFacingPages(page,context,origin){
   await page.keyboard.press('Enter');
   await page.getByRole('listbox').waitFor({state:'hidden'});
   assert.match(await font.innerText(),/serif/i);
+  await page.setViewportSize({width:1720,height:920});
+  await page.locator('#panel .details-settings > summary').first().click();
+  await page.getByRole('button',{name:'Three columns on wide screens'}).click();
+  const expectColumns=count=>page.waitForFunction(n=>getComputedStyle(document.querySelector('#article')).columnCount===n,count);
+  await expectColumns('3');
+  await page.setViewportSize({width:1140,height:880});
+  await expectColumns('2');
   await page.locator('#dismiss').click();
   await page.locator('#dialog[open]').waitFor({state:'hidden'});
   await page.locator('#rail-scroll').click();

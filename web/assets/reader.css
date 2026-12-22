@@ -373,6 +373,7 @@
 .pdf-workspace .fixed .pdfViewer canvas { filter: contrast(var(--scan-contrast,1)); }
 .pdf-workspace .fixed.night .pdfViewer canvas { filter: contrast(var(--scan-contrast,1)) invert(.92) hue-rotate(180deg); }
 .pdf-workspace .fixed.paper .pdfViewer canvas { filter: contrast(var(--scan-contrast,1)) sepia(.18); }
+#article.fixed[data-original-paper] :is(.sheet img,.sheet canvas,.pdfViewer canvas) { filter: contrast(var(--scan-contrast,1)); }
 @media(max-width:960px){
   .pdf-workspace .top { flex-wrap:wrap; gap:0; }
   .pdf-workspace #pdf-tools { order: 1; width: 100%; padding: 4px; }
@@ -496,8 +497,8 @@
     max-height: min(80dvh, 690px);
   }
   #article.paged.facing-pages:not(.fixed) {
-    column-count: 2;
-    padding-inline: max(calc(var(--inset) + 20px), calc((100% - 2 * var(--measure)) / 4));
+    column-count: var(--reading-columns, 2);
+    padding-inline: max(calc(var(--inset) + 20px), calc((100% / var(--reading-columns, 2) - var(--measure)) / 2));
   }
 }
 @media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
@@ -557,4 +558,38 @@
 @media (max-width: 390px) {
   .reader .top nav:has(#listen:not([hidden])) { gap:0; }
   .reader .top nav:has(#listen:not([hidden])) .ico { min-inline-size:35px; }
+}
+
+/* Proofread against the source, with the same focus trap and Escape as reader settings. */
+#dialog:is([data-panel=ocr-review],[data-panel=md-edit]) {
+  inset: 0; margin: auto; width: min(68rem, 96%); max-height: 90dvh;
+}
+#dialog:is([data-panel=ocr-review],[data-panel=md-edit]) #panel {
+  display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(18rem, 1fr); gap: 18px;
+}
+.ocr-source { background: var(--quiet); overflow: auto; max-height: 72dvh; border-radius: 6px; }
+.ocr-source :is(img,canvas) { display: block; width: 100%; }
+.ocr-editor { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.ocr-editor textarea { flex: 1; min-height: 12rem; width: 100%; resize: vertical; font: 1rem/1.65 var(--font); }
+.ocr-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.ocr-actions :is(select,button) { min-height: 44px; max-width: 100%; }
+.ocr-editor .subtle { min-height: 1.5em; }
+@media(max-width: 700px){
+  #dialog:is([data-panel=ocr-review],[data-panel=md-edit]) { margin: auto 0 0; width: 100%; max-height: 94dvh; border-radius: 16px 16px 0 0; }
+  #dialog:is([data-panel=ocr-review],[data-panel=md-edit]) #panel { grid-template-columns: minmax(0,1fr); gap: 12px; padding-bottom: max(16px,env(safe-area-inset-bottom)); }
+  .ocr-source { max-height: 28dvh; }
+  .ocr-editor textarea { min-height: 23dvh; }
+}
+
+#dialog[data-panel=md-edit] :is(textarea,.md-preview) {
+  width:100%; min-width:0; height:60dvh; padding:14px; overflow:auto; overscroll-behavior:contain;
+}
+#dialog[data-panel=md-edit] textarea { font:1rem/1.65 ui-monospace,monospace; resize:none; }
+.md-preview { font:1.08rem/1.65 var(--font); overflow-wrap:anywhere; }
+.md-preview > :first-child { margin-top:0; }
+.md-preview pre { overflow:auto; background:var(--quiet); padding:12px; }
+.md-preview :is(th,td) { border-bottom:1px solid var(--line); padding:4px 8px; }
+#dialog[data-panel=md-edit] .ocr-actions { grid-column:1/-1; align-items:center; }
+@media(max-width:700px){
+  #dialog[data-panel=md-edit] :is(textarea,.md-preview) { height:28dvh; }
 }

@@ -27,5 +27,6 @@ async function upload(files, ui, owner){
 export async function startUtility(ui) {
   let me;
   try{me=await api('/me');}catch(error){if(error.status!==401)showError(error);return;}
-  ui.dropArea($('intake'),{t,title:'drop',upload:files=>upload(files,ui,me.id)});
+  const capabilities=await api('/uploads/limits').catch(()=>null);
+  ui.dropArea($('intake'),{t,title:'drop',capabilities,upload:files=>upload(files,ui,me.id)});
 }

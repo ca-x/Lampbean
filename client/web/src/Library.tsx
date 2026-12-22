@@ -11,7 +11,6 @@ import { SearchScope, ShelfSearch } from "./ShelfSearch";
 import { BookContents } from "./BookContents";
 import { BookShelf, Cover, LayoutChoice, readingProgress } from "./BookShelf";
 import { collection } from "./Tools";
-import { eink } from "./display";
 import { countBooks, language, tr } from "./strings";
 import { Action, Choice, Empty, Field, Heading, inset, Muted, Row, shortPhone, touchLayout } from "./ui";
 
@@ -32,20 +31,26 @@ export function Library() {
     .sort((a,b)=>a.title.localeCompare(b.title,language()) || a.value.localeCompare(b.value)));
   const cloudSource=()=>sources().some(source=>source.value===selectedSource())?selectedSource():"";
   const catalog=computed<ShelfBook[]>(()=>cloudView()?cloudEntries():[...s.books(), ...cloudEntries().filter(b=>!b.docId)]);
+  const format=signal("");
+  const formatItems=computed(()=>{
+    const counts=new Map<string,number>();
+    for (const b of catalog()) counts.set(b.format,(counts.get(b.format)??0)+1);
+    return [{value:"",title:tr("allFormats")},...[...counts].sort().map(([value,n])=>({value,title:value.toUpperCase()+" · "+n}))];
+  });
   const source=computed(()=>{
     if (cloudView()) return cloudEntries().filter(book=>!cloudSource() || book.sourceId===cloudSource());
     const local = (active()?members.rows():s.books()).filter(b=>folders.accepts(b));
     const cloud = active() || choosing() || folders.scope()!=="all" ? [] : cloudEntries().filter(b=>!b.docId);
-    return [...local, ...cloud].filter(b=>matchesReadingState(b,reading(),s.recent()[b.id]));
+    return [...local, ...cloud].filter(b=>(!format()||format()===b.format)&&matchesReadingState(b,reading(),s.recent()[b.id]));
   });
   const visible=computed(()=>new Set(source().map(book=>book.id)));
   const scope=computed(()=>{
     if (cloudView()) return sources().find(source=>source.value===cloudSource())?.title ?? "";
     const folder=folders.current(), cat=categories.rows().find(c=>c.id===active());
     return [folder?tr("scopeFolder",{name:folder.name}):folders.scope()==="root"?ft("root"):"",
-      cat?tr("scopeCategory",{name:cat.name}):"",reading()==="allStates"?"":tr(reading())].filter(Boolean).join(" · ");
+      format().toUpperCase(),cat?tr("scopeCategory",{name:cat.name}):"",reading()==="allStates"?"":tr(reading())].filter(Boolean).join(" · ");
   });
-  function clearScope() {folders.select("all");category.set("");reading.set("allStates");selectedSource.set("");}
+  function clearScope() {format.set("");folders.select("all");category.set("");reading.set("allStates");selectedSource.set("");}
   const width=signal(720), details=signal<Book|null>(null), panel=signal<Panel>("books");
   const eligible=computed(()=>selection().filter(id=>s.books().some(b=>b.id===id)));
   const drag=createShelfDrag(()=>!cloudView() && folders.writable() && !s.working() && panel()==="books" && !details(),(source,target)=>{
@@ -150,6 +155,7 @@ export function Library() {
                 items={[{value:"",title:tr("allSources")},...sources()]} change={selectedSource.set}/></If></If></Row>
           </View>
         </If>
+        <If when={!cloudView() && (formatItems().length>2 || !!format())}><Choice label={tr("allFormats")} value={format()} items={formatItems()} change={format.set}/></If>
         <If when={!catalog().length}><LayoutChoice/></If>
         <If when={!cloudView() && (folders.rows().length || (categories.rows().length && !s.offline()))}><View class="flex-row items-center gap-2 border-t border-border pt-2">
           <If when={folders.rows().length}><FolderChoice browser={folders}/></If>
@@ -159,9 +165,9 @@ export function Library() {
       </View>;
   }
   const showFolders=()=>!cloudView() && folders.supported() && (folders.scope()!=="all" || !catalog().length) && (!q().trim() || choosing());
-  const folderCards=()=>showFolders() && !choosing() && !active() && reading()==="allStates" && folders.children().length>0;
+  const folderCards=()=>showFolders() && !choosing() && !active() && !format() && reading()==="allStates" && folders.children().length>0;
   function EmptyResults() {
-    return <If when={!folderCards()}><If when={!catalog().length} else={<If when={!q() && !active() && reading()==="allStates" && folders.scope()!=="all"} else={
+    return <If when={!folderCards()}><If when={!catalog().length} else={<If when={!q() && !active() && !format() && reading()==="allStates" && folders.scope()!=="all"} else={
             <Empty title={tr(!q()&&active()?"emptyCollection":"noMatches")} hint={tr(!q()&&active()?"emptyCollectionHint":"noMatchesHint")}>
               <If when={!q().trim()}><Action label={tr("clear")} onPress={clearScope}/></If></Empty>
           }><Empty title={tr("emptyFolder")} hint={s.offline()?undefined:tr("emptyFolderHint")}/></If>}>
@@ -172,6 +178,23 @@ export function Library() {
     return <View class="gap-2">
       <If when={shortPhone()}><ShelfControls/></If>
       <If when={q().trim() && !choosing() && !members.loading()}><SearchScope scope={scope()} hidden={titles().length-result().length} clearScope={clearScope}/></If>
+      <If when={!cloudView()&&!choosing()&&!q()&&!s.offline()&&!drag.source()?resumeBook():undefined}>{get=>
+        <View class="flex-row items-center gap-1 p-1.5 rounded-xl border border-border bg-muted">
+          <Button accessibilityLabel={tr("resume")+" · "+get().title} onPress={()=>{
+            const book=get();dismissResume(book);void s.openShelfBook(book);
+          }} class="flex-1 flex-row items-center gap-2 p-2 rounded-lg focus-visible:ring-2 focus-visible:ring-ring" style={{minWidth:0,minHeight:60}}>
+            <If when={!isCloudBook(get())}><Cover book={get()} width={34}/></If>
+            <View class="flex-1 gap-0.5" style={{minWidth:0}}><Text class="text-xs text-muted-foreground">{tr("resume")}</Text>
+              <Text class="text-sm font-medium text-foreground" style={{numberOfLines:1}}>{get().title}</Text>
+              <Text class="text-xs text-muted-foreground">{readingProgress(get())}</Text></View>
+            <Text class="text-muted-foreground" accessible={false}>›</Text>
+          </Button>
+          <Button accessibilityLabel={tr("dismissResume")} onPress={()=>dismissResume(get())}
+            class="items-center justify-center rounded-lg hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring" style={{width:44,height:44}}>
+            <Text class="text-lg text-muted-foreground" accessible={false}>×</Text>
+          </Button>
+        </View>}
+      </If>
       <If when={showFolders()}><FolderNavigation browser={folders} drag={drag} preview={folderCards()}/></If>
     </View>;
   }
@@ -199,24 +222,6 @@ export function Library() {
       }>
         <ShelfSearch query={q()} titles={titles()} visible={visible()} scope={scope()} clearScope={clearScope} scopeLoading={members.loading()} open={openResult}
           header={<If when={shortPhone()}><ShelfControls/></If>}/>
-      </If>
-      <If when={!cloudView()&&!choosing()&&!q()&&!s.offline()&&!drag.source()?resumeBook():undefined}>{get=>
-        <View class="absolute flex-row items-center gap-1 p-1.5 rounded-xl border border-floating-edge bg-floating" classList={{"shadow-md":!eink()}}
-          style={{right:12,bottom:12,width:Math.min(360,width()-24)}}>
-          <Button accessibilityLabel={tr("resume")+" · "+get().title} onPress={()=>{
-            const book=get();dismissResume(book);void s.openShelfBook(book);
-          }} class="flex-1 flex-row items-center gap-2 p-2 rounded-lg focus-visible:ring-2 focus-visible:ring-ring" style={{minWidth:0,minHeight:60}}>
-            <If when={!isCloudBook(get())}><Cover book={get()} width={34}/></If>
-            <View class="flex-1 gap-0.5" style={{minWidth:0}}><Text class="text-xs text-muted-foreground">{tr("resume")}</Text>
-              <Text class="text-sm font-medium text-foreground" style={{numberOfLines:1}}>{get().title}</Text>
-              <Text class="text-xs text-muted-foreground">{readingProgress(get())}</Text></View>
-            <Text class="text-muted-foreground" accessible={false}>›</Text>
-          </Button>
-          <Button accessibilityLabel={tr("dismissResume")} onPress={()=>dismissResume(get())}
-            class="items-center justify-center rounded-lg hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring" style={{width:44,height:44}}>
-            <Text class="text-lg text-muted-foreground" accessible={false}>×</Text>
-          </Button>
-        </View>}
       </If>
       <If when={drag.source() && folders.current()}><ParentDropZone drag={drag} label={ft("moveUp",folders.name(folders.current()?.parent_id ?? "root"))}/></If>
       <If when={choosing() && !drag.source()}><View testID="book-selection" class="flex-row flex-wrap items-center justify-between gap-2 rounded-xl border border-floating-edge bg-floating backdrop-blur-lg mx-3 mb-2 px-3 py-2 shadow-md">

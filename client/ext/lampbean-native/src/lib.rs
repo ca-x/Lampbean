@@ -65,7 +65,7 @@ impl LibraryHost {
         origin: String,
         token: String,
         #[args(phase, percent)] progress: Callback<(String, u32)>,
-    ) -> Result<(), String> {
+    ) -> Result<String, String> {
         let rt = RUNTIME
             .get_or_init(Runtime::new)
             .as_ref()

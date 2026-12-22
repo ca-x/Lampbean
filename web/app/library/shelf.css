@@ -96,14 +96,10 @@
 .lb-organizer .lb-index-scroll { gap:7px; }
 .lb-organizer :is(.lb-saved,.lb-shelf-error) { padding-block:5px; }
 .lb-resume {
-  position: fixed; z-index: 8;
-  inset-inline-end: max(16px, env(safe-area-inset-right));
-  inset-block-end: max(20px, env(safe-area-inset-bottom));
-  width: min(23rem, calc(100% - 32px));
-  display: flex; align-items: center; padding: 5px;
+  display: flex; align-items: center; padding: 5px; gap: 6px;
   background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
-  box-shadow: 0 10px 28px #151d1629, 0 2px 5px #151d1614;
 }
+.lb-resume-copy progress { width: min(100%, 20rem); height: 5px; accent-color: var(--brand); }
 .lb-resume-link {
   gap: 10px; flex: 1; min-width: 0; min-height: 64px; padding: 6px;
   border-radius: 7px; text-decoration: none; color: var(--ink);
@@ -114,9 +110,6 @@
 .lb-resume-link > svg { flex: none; color: var(--brand); }
 .lb-resume .lb-resume-close { flex: none; width: 44px; height: 44px; }
 @media (hover:hover) and (pointer:fine) { .lb-resume-link:hover { background: var(--rail); } }
-@media (max-width:649px), (max-height:490px) and (pointer:coarse) and (max-width:950px) {
-  .lb-resume { inset-block-end: calc(64px + env(safe-area-inset-bottom)); }
-}
 .lb-shelf-pagination {
   display: flex; align-items: center; justify-content: end; gap: 8px;
   color: var(--muted); font-variant-numeric: tabular-nums;

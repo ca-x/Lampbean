@@ -135,38 +135,16 @@ fn valid_relative(value: &str) -> bool {
             .all(|part| !matches!(part, "" | "." | ".."))
 }
 
+/// Extensions accepted by the intake UI and remote shelves. Conversion may be required.
+pub const BOOK_EXTENSIONS: &[&str] = &[
+    "pdf", "epub", "fb2", "zip", "cbz", "mobi", "azw", "azw3", "prc", "djv", "djvu", "txt", "text",
+    "md", "markdown", "html", "htm", "xhtml", "jpg", "jpeg", "png", "gif", "webp", "bmp", "tif",
+    "tiff",
+];
+
 fn is_book(path: &str) -> bool {
-    path.rsplit_once('.').is_some_and(|(_, ext)| {
-        matches!(
-            ext.to_ascii_lowercase().as_str(),
-            "pdf"
-                | "epub"
-                | "fb2"
-                | "zip"
-                | "cbz"
-                | "mobi"
-                | "azw"
-                | "azw3"
-                | "prc"
-                | "djv"
-                | "djvu"
-                | "txt"
-                | "text"
-                | "md"
-                | "markdown"
-                | "html"
-                | "htm"
-                | "xhtml"
-                | "jpg"
-                | "jpeg"
-                | "png"
-                | "gif"
-                | "webp"
-                | "bmp"
-                | "tif"
-                | "tiff"
-        )
-    })
+    path.rsplit_once('.')
+        .is_some_and(|(_, ext)| BOOK_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()))
 }
 
 const MAX_ENTRIES: usize = 10_000;

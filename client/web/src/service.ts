@@ -30,6 +30,7 @@ export const searchFocus = signal(0), revision = signal(0);
 let generation = 0, refreshSerial = 0, pageSerial = 0;
 let profilePending = false;
 let pendingFiles: string[] = [];
+export const confirmFiles = signal<string[]>([]);
 let clearReaderAccess: (origin: string) => Promise<void>;
 const prefix = "lampbean.";
 function save(key: string, value: string) { void Storage.setItem(prefix + key, value).catch(report); }
@@ -120,7 +121,7 @@ function adoptProfile(conn: Connection, user: User) {
 
 function reset(next: Mode, base: string) {
   profilePending = false;
-  ++generation; ++pageSerial; if (connection()) pendingFiles = [];
+  ++generation; ++pageSerial; if (connection()) pendingFiles = []; confirmFiles.set([]);
   batch(() => {
     mode.set(next); offline.set(false); origin.set(base); connection.set(null); books.set([]); recent.set({});
     remoteBooks.set([]); remoteAvailable.set(false); onlineBooksAvailable.set(false); downloading.set(null);
@@ -440,9 +441,33 @@ export function importDrop(files: SelectedFile[]) {
 }
 export function importPaths(paths: string[]) {
   if (!connection() || working()) { pendingFiles.push(...paths); return; }
-  const host = native();
-  if (!host?.importPath) return;
-  return action(() => importBatch(paths,p => p.split(/[\\/]/).pop() || p, (p, conn) => host.importPath!(p, conn)));
+  if (mode()!=="local") {
+    confirmFiles.update(previous=>[...previous,...paths]);
+    return;
+  }
+  return openPaths(paths);
+}
+export function confirmUpload(accept:boolean) {
+  if (working()) return;
+  const paths=confirmFiles();
+  confirmFiles.set([]);
+  if (accept && paths.length) return openPaths(paths);
+}
+function openPaths(paths:string[]) {
+  const send=native()?.importPath;
+  if (!send) return;
+  return action(async()=>{
+    const owner=connection();
+    let first="";
+    await importBatch(paths,p=>p.split(/[\\/]/).pop() || p,async (path,conn)=>{
+      const id=await send(path,conn);
+      if (!first) first=id;
+    });
+    if (first && owner===connection()) {
+      const book=books().find(book=>book.id===first);
+      if (book) await openBook(first,book.title);
+    }
+  });
 }
 
 function flushFiles() {

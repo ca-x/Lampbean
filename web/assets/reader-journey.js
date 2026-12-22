@@ -38,10 +38,10 @@ export function skimPanel(root, {t, doc, current, chapter, describe, commit, thu
   return ()=>{clearTimeout(timer);controller?.abort();};
 }
 
-export async function pageThumbnail(pdf,index,signal){
+export async function pageThumbnail(pdf,index,signal,scale=1){
   const page=await pdf.getPage(index+1);signal.throwIfAborted();
   const box=page.getViewport({scale:1});
-  const viewport=page.getViewport({scale:Math.min(320/box.width,220/box.height)});
+  const viewport=page.getViewport({scale:scale*Math.min(320/box.width,220/box.height)});
   const canvas=el('canvas');canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
   canvas.setAttribute('aria-hidden','true');
   const task=page.render({canvasContext:canvas.getContext('2d'),viewport});

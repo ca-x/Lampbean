@@ -5,7 +5,7 @@ import {FolderOpenIcon} from '@phosphor-icons/react/FolderOpen';
 import {Action, mount} from '../standalone.jsx';
 import transferIcon from '../../../client/web/assets/transfer.png';
 
-function DropArea({t, title, upload, directories = false}) {
+function DropArea({t, title, upload, capabilities, directories = false}) {
   const input = useRef(null), folder = useRef(null), dragDepth = useRef(0);
   const [dragging, setDragging] = useState(false);
   function picked(event) {
@@ -35,11 +35,15 @@ function DropArea({t, title, upload, directories = false}) {
       onDragOver={event => {event.preventDefault(); event.dataTransfer.dropEffect = 'copy';}} onDrop={drop}>
       <img className="drop-mark" src={transferIcon} alt=""/>
       <h2>{t(title)}</h2><p className="subtle">{t('formats')}</p>
+      {capabilities?.converters && <p className="subtle">
+        DjVu · {t(capabilities.converters.djvu?'convert-ready':'convert-missing')} (ddjvu)<br/>
+        MOBI / AZW / AZW3 / PRC · {t(capabilities.converters.kindle?'convert-ready':'convert-missing')} (Calibre)
+      </p>}
       <div className="actions">
         <Action id="choose" variant="primary" className="primary" icon={<FilesIcon size={18}/>} onClick={() => input.current.click()}>{t('upload')}</Action>
         {directories && <Action variant="secondary" icon={<FolderOpenIcon size={18}/>} onClick={() => folder.current.click()}>{t('choose-folder')}</Action>}
       </div>
-      <input id="files" ref={input} type="file" multiple hidden onChange={picked}/>
+      <input id="files" accept={capabilities?.extensions?.map(ext=>'.'+ext).join(',')} ref={input} type="file" multiple hidden onChange={picked}/>
       {directories && <input ref={folder} type="file" webkitdirectory="" multiple hidden onChange={picked}/>}
     </div>
   </div>;

@@ -212,6 +212,7 @@ pub(crate) fn mime(format: &str) -> &'static str {
         "pdf" => "application/pdf",
         "epub" => "application/epub+zip",
         "txt" => "text/plain; charset=utf-8",
+        "md.zip" => "application/zip",
         "md" | "markdown" => "text/markdown; charset=utf-8",
         "png" => "image/png",
         "jpg" | "jpeg" => "image/jpeg",

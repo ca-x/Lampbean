@@ -53,7 +53,34 @@ pub(super) fn router() -> Router<Store> {
         .route("/uploads/{id}/finish", post(finish))
 }
 async fn limits(_: User, Extension(svc): Extension<Services>) -> Json<Value> {
-    Json(json!({"max_book_bytes":svc.max_book_bytes,"chunk_bytes":CHUNK}))
+    Json(
+        json!({"max_book_bytes":svc.max_book_bytes,"chunk_bytes":CHUNK,
+            "extensions":rd_remote::BOOK_EXTENSIONS,
+            "converters":{"djvu":installed("ddjvu"),"kindle":installed("ebook-convert")}
+        }),
+    )
+}
+
+// Report installed tools, not a guarantee that any particular input can be converted.
+fn installed(name: &str) -> bool {
+    if cfg!(any(target_os = "android", target_os = "ios")) {
+        return false;
+    }
+    std::env::var_os("PATH").is_some_and(|paths| {
+        std::env::split_paths(&paths).any(|dir| {
+            let path = dir
+                .join(name)
+                .with_extension(std::env::consts::EXE_EXTENSION);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                path.metadata()
+                    .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+            }
+            #[cfg(not(unix))]
+            path.is_file()
+        })
+    })
 }
 async fn begin(
     user: User,

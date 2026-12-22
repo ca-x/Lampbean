@@ -58,19 +58,20 @@ export async function workspace({pdf,article,viewport,t,onPage,onText,onPaint,on
   let lastFit,lastZoom;
   return {
     painted,
-    display(n,prefs) {
+    display(n,prefs,facing) {
       if(viewer.pagesRotation!==(prefs.rotation||0))viewer.pagesRotation=prefs.rotation||0;
       const scrolling=prefs.mode==='scroll';
       const mode=scrolling?ScrollMode.VERTICAL:ScrollMode.PAGE;
-      const spread=prefs.mode==='spread'?SpreadMode.ODD:SpreadMode.NONE;
+      const spread=facing?SpreadMode.ODD:SpreadMode.NONE;
+      const changed=viewer.scrollMode!==mode||viewer.spreadMode!==spread;
       if(viewer.scrollMode!==mode)viewer.scrollMode=mode;
       if(viewer.spreadMode!==spread)viewer.spreadMode=spread;
-      if(prefs.zoom!==lastZoom||prefs.fit!==lastFit){
+      if(changed||prefs.zoom!==lastZoom||prefs.fit!==lastFit){
         viewer.currentScaleValue=prefs.fit==='width'?'page-width':prefs.fit==='actual'?'page-actual':'page-fit';
         if(prefs.zoom!==1)viewer.currentScale=viewer.currentScale*prefs.zoom;
         lastFit=prefs.fit;lastZoom=prefs.zoom;
       }
-      if(viewer.currentPageNumber!==n+1 || !scrolling)viewer.currentPageNumber=n+1;
+      if(changed || viewer.currentPageNumber!==n+1 || !scrolling)viewer.currentPageNumber=n+1;
       viewer.update();
     },
     zoom(factor,point){

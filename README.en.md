@@ -6,14 +6,14 @@ Lampbean is a self-hostable reader for your own PDFs, ebooks and comics. Highlig
 
 ![Desktop bookshelf with three imported books](docs/screenshots/shelf-desktop-en.png)
 
-This guide covers v0.7.1, native app build 15. [Release notes](docs/releases/v0.7.1.md#lampbean-v071)
+This guide covers v0.8.0, native app build 16. [Release notes](docs/releases/v0.8.0.md#lampbean-v080)
 
 ## Open a library
 
 Download the desktop apps, Android APK, Apple mobile builds and command-line tools from [GitHub Releases](https://github.com/ca-x/Lampbean/releases/latest). To host a library, start the published container image.
 
 ```sh
-docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/lampbean:0.7.1
+docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/lampbean:0.8.0
 ```
 
 | Edition | Getting started |
@@ -27,9 +27,9 @@ docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/l
 To start the packaged image directly, load the archive and mount a volume.
 
 ```sh
-gzip -dc dist/docker/lampbean-0.7.1-linux-amd64.tar.gz | docker load
+gzip -dc dist/docker/lampbean-0.8.0-linux-amd64.tar.gz | docker load
 docker run -d --name lampbean -p 8080:8080 \
-  -v lampbean-data:/data lampbean:0.7.1
+  -v lampbean-data:/data lampbean:0.8.0
 ```
 
 ### Set up the server
@@ -55,7 +55,11 @@ The same page lists your connected clients and identifies this device. Disconnec
 - A new shelf starts empty. Import your first book from your device. Use **Shelf layout** to switch between the grid and the list. In the grid, open **Shelf style** to choose light oak, dark walnut, matte steel, frosted glass or library green. The app remembers your choices on this device.
 - Give a book several categories and keep it in one folder. Drop one cover on another, name the new folder and both books move into it. You can also select several books and move them together. Long-press on a touch screen or use **Organize** to choose a destination with the keyboard.
 - Within a folder, drop books on the parent or shelf root to move them out. After moving the last book, choose whether to keep the empty folder. Lampbean checks for books and subfolders again before deleting it. New contents added by another device keep the folder in place. Deleting a folder explicitly in folder management moves its books and immediate subfolders up one level.
-- Import PDF, EPUB, TXT, Markdown, FB2, images and CBZ archives. Desktop and server installations can also use converters for DjVu, MOBI and AZW3. BLAKE3 deduplicates originals while each account owns its books, notes and progress.
+- Combine format filters with folders, categories and reading state. Import PDF, EPUB, TXT, Markdown, HTML, FB2, CBZ, image ZIPs, JPG, PNG, GIF, WebP, BMP and TIFF. DjVu requires DjVuLibre; DRM-free MOBI, AZW, AZW3 and PRC require Calibre. BLAKE3 deduplicates originals while each account owns its books, notes and progress.
+- New TXT imports use standalone Chinese chapter headings to build a table of contents. Choose facing pages or three columns for reflowable books. A smaller window or larger text reduces the column count automatically.
+- For Markdown with images, zip the document and image folders together, for example `notes.md` referencing `![Chart](images/chart.png)`. With multiple documents, include a root `index.md` or `README.md` as the entry point. Only images inside the ZIP are loaded, never host files or remote URLs. Use `.cbz` for comics.
+- For standalone UTF-8 Markdown up to 1 MiB, choose **Edit Markdown** in the reading tools. The preview scrolls with the source. Ctrl / ⌘ + S saves a copy to the current shelf without replacing the book or notes. Unsaved drafts last only until you leave the reader.
+- Combine facing PDF pages with continuous or paged reading and optionally keep the original page colors. Choose **Recognize this page** to compare with the scan and copy or save corrections as a page note without replacing the OCR index.
 - PDF supports selectable text, zoom, facing pages, margin trimming, column reading, contrast and experimental text reflow. OCR makes scanned pages selectable. EPUB settings include typeface, size, paragraph and line spacing, margins, alignment and writing direction.
 - Select text to highlight it or add a solid, dashed, double or wavy underline. Tap an underline or its margin marker to change its color or stroke, select the original passage, add a thought, or delete the mark. The notebook groups entries by their last edit date in your reading time zone. Switch to the list or export your notes as Markdown or JSON.
 - Open **Markup tools** to draw rectangles, lines or arrows, place a sticky note, or strike through selected text. Shapes in an EPUB stay anchored to their paragraph when the type size changes. Export a PDF copy with standard annotations while keeping the original.
@@ -168,7 +172,7 @@ python3 scripts/package.py docker
 | Linux, Windows and macOS desktop | Run `python3 scripts/package.py linux`, `windows` or `macos` on the corresponding system. Linux requires GTK4 and WebKitGTK 6.0. Windows uses WebView2 and macOS uses WebKit. |
 | Android phones and tablets | `python3 scripts/package.py android` builds one APK with arm64-v8a and x86_64. The workflow uses JDK 21, Android SDK 36, Build Tools 36.0.0, NDK 27.2.12479018, Clang and both Rust Android targets. Configure a keystore for distribution signing. |
 | iPhone and iPad | Run `python3 scripts/package.py ios-simulator` on macOS with Xcode. Use `ios` for an unsigned device app. To produce an installable signed IPA, set `LAMPBEAN_IOS_IDENTITY` and `LAMPBEAN_IOS_PROFILE` and use `ios`. |
-| Docker | `docker build -t lampbean:0.7.1 .` builds the server from source. It runs as UID 10001 and stores its library under `/data`. |
+| Docker | `docker build -t lampbean:0.8.0 .` builds the server from source. It runs as UID 10001 and stores its library under `/data`. |
 
 Platform archives are written to `dist/`. The Package and release Lampbean workflow builds on the respective operating systems and publishes a `SHA256SUMS` file with the downloads. For iOS, choose the Apple Silicon simulator ZIP or the device ZIP for self-signing. A distribution certificate and provisioning profile enable the signed IPA. [Packaging workflow](.github/workflows/package.yml)
 

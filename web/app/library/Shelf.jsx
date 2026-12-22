@@ -41,6 +41,7 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
   const books = library.data || noRows, folders = folderData.data || noRows, categories = categoryData.data || noRows;
   const [folder, setFolder] = useState(all), [category, setCategory] = useState(all);
   const [query, setQuery] = useState(''), [fullText, setFullText] = useState(false);
+  const [format, setFormat] = useState(all);
   const [reading, setReading] = useState('allStates'), [filters, setFilters] = useState(false);
   const [material] = usePreference('material', materials);
   const [tiers] = usePreference('shelf-tiers', shelfDepths);
@@ -118,11 +119,16 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
   const members = useResource(api, currentCategory && '/collections/' + encodeURIComponent(currentCategory.id) + '/docs', revision);
   const searchInside = fullText && !offline && !choosing;
   const term = query.trim();
+  const formatCounts = useMemo(() => {
+    const counts = new Map();
+    for (const {format} of books) counts.set(format, (counts.get(format) || 0) + 1);
+    return [...counts].sort(([a],[b]) => a.localeCompare(b));
+  }, [books]);
   const visibleIds = useMemo(() => {
     const ids = currentCategory && new Set((members.data || noRows).map(book => book.id));
     return new Set(books.filter(book => (!ids || ids.has(book.id)) && (currentFolder === all || (book.folder_id || 'root') === currentFolder)
-      && matchesReadingState(book, reading, recent[book.id])).map(book => book.id));
-  }, [books, members.data, currentCategory, currentFolder, reading, recent]);
+      && (format === all || book.format === format) && matchesReadingState(book, reading, recent[book.id])).map(book => book.id));
+  }, [books, members.data, currentCategory, currentFolder, format, reading, recent]);
   const titles = useMemo(() => sortedBooks(books, term, sort, recent, lang), [books, term, sort, recent, lang]);
   const shown = useMemo(() => titles.filter(book => visibleIds.has(book.id)), [titles, visibleIds]);
   const lead = useMemo(() => {
@@ -138,11 +144,12 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
   const activeFolder = folders.find(f => f.id === currentFolder);
   const contents = useMemo(() => folderContents(folders, books), [folders, books]);
   const children = useMemo(() => folders.filter(f => (f.parent_id || 'root') === (activeFolder?.id || 'root')), [folders, activeFolder]);
-  const folderCards = !choosing && !term && !currentCategory && reading === 'allStates' && !searchInside
+  const folderCards = !choosing && !term && !currentCategory && reading === 'allStates' && format === all && !searchInside
     && (currentFolder !== all || !books.length) && children.length > 0;
   const scope = [
     activeFolder ? t('文件夹「' + activeFolder.name + '」', 'Folder “' + activeFolder.name + '”') : currentFolder === 'root' ? t('书架根目录', 'Shelf root') : '',
     currentCategory && t('分类「' + currentCategory.name + '」', 'Category “' + currentCategory.name + '”'),
+    format !== all && format.toUpperCase(),
     reading !== 'allStates' && STATES[reading],
   ].filter(Boolean);
   const filterCount = scope.length + Number(searchInside);
@@ -150,6 +157,7 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
     setFolder(all);
     setCategory(all);
     setReading('allStates');
+    setFormat(all);
   }
   const byId = useMemo(() => new Map(books.map(book => [book.id,book])), [books]);
   const close = () => {
@@ -297,6 +305,8 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
       </div>
       {filters && <div id="shelf-filters" className="lb-shelf-filters">
         <Select label={t('排序', 'Sort by')} value={sort} onValueChange={setSort} items={SORTS}/>
+        <Select label={t('格式', 'Format')} value={format} onValueChange={setFormat}
+          items={{[all]:t('全部格式', 'All formats'), ...Object.fromEntries(formatCounts.map(([name,n])=>[name, name.toUpperCase()+' · '+n]))}}/>
         <Select label={t('阅读状态', 'Reading state')} value={reading} onValueChange={setReading} items={STATES}/>
         {!!folders.length && <Select label={t('文件夹', 'Folder')} value={currentFolder} onValueChange={setFolder}
           items={[{ value:all, label:t('所有文件夹', 'All folders') }, ...fChoices]} />}
@@ -305,6 +315,23 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
         {filterCount > 0 && <Button variant="ghost" onClick={clearFilters}>{t('清除筛选', 'Clear filters')}</Button>}
       </div>}
     </>}
+    {lead && !shownPanel && !dragged && !dismissed.has(lead.id) && <aside className="lb-resume"
+      aria-label={t('继续阅读', 'Continue reading')} onKeyDown={event => {
+        if (event.key === 'Escape') { event.stopPropagation(); dismissResume(lead.id); search.current?.focus({preventScroll:true}); }
+      }}>
+      <a className="lb-resume-link" href={readerPath(lead.id, lang)} onClick={() => { remember(lead.id); dismissResume(lead.id); }}>
+        <BookCover book={lead}/>
+        <span className="lb-resume-copy"><span>{t('继续阅读', 'Continue reading')}</span><strong>{lead.title}</strong>
+          <span>{lead.format.toUpperCase()} · {progressLabel(lead, recent[lead.id], t)}</span>
+          <progress value={lead.percent} max="100" aria-label={t('阅读进度', 'Reading progress')}/></span>
+        <CaretRightIcon size={16} aria-hidden="true"/>
+      </a>
+      <Button variant="ghost" shape="square" className="lb-resume-close"
+        aria-label={t('关闭继续阅读提示', 'Dismiss continue reading')} onClick={() => {
+          dismissResume(lead.id);
+          search.current?.focus({preventScroll:true});
+        }}><XIcon size={18} aria-hidden="true"/></Button>
+    </aside>}
     {choosing ? <Organizer {...{ t, categories, placement, feedback, create }} folderOptions={fChoices} currentFolder={activeFolder}
       manage={() => setPanel({ mode:'manage' })} remove={() => setPanel({ mode:'delete', ids:selected })}
       groupSelected={() => groupBooks(byId.get(selected[0]), selected.slice(1))}
@@ -328,22 +355,6 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
         : t('这里暂时没有书', 'No books here')}
         contents={(!term || !scope.length) && <Button onClick={clearFilters}>{t('查看全部书籍', 'Show all books')}</Button>}/>)}
     {folderCards && <ShelfFolders {...{children, contents, layout, placement, t}} chooseFolder={setFolder}/>}
-    {lead && !shownPanel && !dragged && !dismissed.has(lead.id) && <aside className="lb-resume"
-      aria-label={t('继续阅读', 'Continue reading')} onKeyDown={event => {
-        if (event.key === 'Escape') { event.stopPropagation(); dismissResume(lead.id); search.current?.focus({preventScroll:true}); }
-      }}>
-      <a className="lb-resume-link" href={readerPath(lead.id, lang)} onClick={() => { remember(lead.id); dismissResume(lead.id); }}>
-        <BookCover book={lead}/>
-        <span className="lb-resume-copy"><span>{t('继续阅读', 'Continue reading')}</span><strong>{lead.title}</strong>
-          <span>{progressLabel(lead, recent[lead.id], t)}</span></span>
-        <CaretRightIcon size={16} aria-hidden="true"/>
-      </a>
-      <Button variant="ghost" shape="square" className="lb-resume-close"
-        aria-label={t('关闭继续阅读提示', 'Dismiss continue reading')} onClick={() => {
-          dismissResume(lead.id);
-          search.current?.focus({preventScroll:true});
-        }}><XIcon size={18} aria-hidden="true"/></Button>
-    </aside>}
     <CatalogDialogs panel={shownPanel} {...{ close, api, lang, t, folders, categories, currentFolder, mutate, revision, remember, offline, grouped }}
       deletedEmpty={deleted => { if (currentFolder === deleted.id) setFolder(deleted.parent_id || 'root'); close(); reload(); }}
       organizeBook={id => organize([id])}

@@ -98,7 +98,7 @@ impl Upload<'_> {
         .await?)
     }
 
-    async fn transfer(&self, file: &mut File, previous: &mut Option<String>) -> Result<()> {
+    async fn transfer(&self, file: &mut File, previous: &mut Option<String>) -> Result<String> {
         // The server owns the committed offset. A repeated begin after a restart
         // identifies the same owner's file by its name, size and full digest.
         let session = if let Some(id) = previous.as_deref() {
@@ -174,7 +174,7 @@ impl Upload<'_> {
                 .bearer_auth(self.token),
         )
         .await?;
-        Ok(())
+        Ok(doc)
     }
 }
 
@@ -183,7 +183,7 @@ pub async fn file(
     origin: String,
     token: String,
     progress: watch::Sender<(&'static str, u32)>,
-) -> Result<()> {
+) -> Result<String> {
     let mut url = Url::parse(&origin)?;
     ensure!(
         matches!(url.scheme(), "http" | "https") && url.origin().ascii_serialization() == origin,
@@ -231,7 +231,7 @@ pub async fn file(
     let Some(limits) = limits.filter(|l| size > l.chunk_bytes) else {
         url.set_path("/api/v1/docs");
         url.query_pairs_mut().append_pair("name", name);
-        checked(
+        let document = checked(
             client
                 .post(url)
                 .bearer_auth(token)
@@ -242,8 +242,14 @@ pub async fn file(
                     tokio_util::io::ReaderStream::new(file),
                 )),
         )
+        .await?
+        .json::<Value>()
         .await?;
-        return Ok(());
+        return document["id"]
+            .as_str()
+            .filter(|id| !id.is_empty())
+            .map(str::to_owned)
+            .context("Import returned no document");
     };
     let mut hash = Sha256::new();
     let mut scanned = 0;

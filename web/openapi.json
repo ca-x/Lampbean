@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Lampbean reader API",
-    "version": "0.7.1",
+    "version": "0.8.0",
     "license": {
       "name": "Apache License 2.0",
       "identifier": "Apache-2.0"
@@ -8054,6 +8054,18 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "extensions": {
+                      "type": "array",
+                      "items": { "type": "string" }
+                    },
+                    "converters": {
+                      "type": "object",
+                      "properties": {
+                        "djvu": { "type": "boolean" },
+                        "kindle": { "type": "boolean" }
+                      },
+                      "required": ["djvu", "kindle"]
+                    },
                     "max_book_bytes": {
                       "type": "integer",
                       "minimum": 1

@@ -1,8 +1,8 @@
 {
   "name": "Lampbean",
   "id": "io.github.cax.lampbean",
-  "version": "0.7.1",
-  "build": 15,
+  "version": "0.8.0",
+  "build": 16,
   "appearance": "system",
   "icon": {
     "android": "web/assets/lampbean.png",
@@ -117,15 +117,32 @@
     {
       "name": "Books",
       "extensions": [
-        "epub",
         "pdf",
-        "txt",
-        "md",
-        "cbz",
+        "epub",
         "fb2",
+        "zip",
+        "cbz",
         "mobi",
+        "azw",
         "azw3",
-        "djvu"
+        "prc",
+        "djv",
+        "djvu",
+        "txt",
+        "text",
+        "md",
+        "markdown",
+        "html",
+        "htm",
+        "xhtml",
+        "jpg",
+        "jpeg",
+        "png",
+        "gif",
+        "webp",
+        "bmp",
+        "tif",
+        "tiff"
       ],
       "mimeTypes": [
         "application/epub+zip",

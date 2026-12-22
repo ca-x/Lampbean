@@ -67,6 +67,10 @@ export async function checkPdfToolbar(browser, session, origin, epubId, capture 
     }
     const fit = tools.getByRole('combobox', {name: 'Fit to', exact: true});
     const layout = tools.getByRole('combobox', {name: 'Page layout', exact: true});
+    const facing = tools.getByRole('button', {name:'Facing pages',exact:true});
+    await facing.click();
+    await page.locator('#viewport:not(.swipe-pages) .pdfViewer .spread .page + .page').waitFor();
+    assert.equal(await facing.getAttribute('aria-pressed'), 'true');
     await fit.click();
     await page.getByRole('option', {name: 'Page width', exact: true}).click();
     await fit.getByText('Page width', {exact: true}).waitFor();
@@ -74,6 +78,10 @@ export async function checkPdfToolbar(browser, session, origin, epubId, capture 
     await page.getByRole('option', {name: 'Page by page', exact: true}).click();
     await layout.getByText('Page by page', {exact: true}).waitFor();
     assert.ok(await page.locator('#viewport.swipe-pages').count());
+    await page.locator('#viewport.swipe-pages .pdfViewer .spread .page + .page').waitFor();
+    await facing.click();
+    await page.locator('.pdfViewer .spread .page + .page').waitFor({state:'hidden'});
+    assert.equal(await facing.getAttribute('aria-pressed'), 'false');
     await layout.press('Enter');
     await page.getByRole('listbox').waitFor();
     await page.keyboard.press('Escape');
@@ -150,6 +158,16 @@ export async function checkPdfToolbar(browser, session, origin, epubId, capture 
       assert.ok(file.suggestedFilename().endsWith(extension), file.suggestedFilename());
       assert.equal(await file.failure(), null);
     }
+    await dialog.getByRole('button',{name:'Recognize this page',exact:true}).click();
+    await dialog.locator('.ocr-source canvas').waitFor();
+    const draft = dialog.getByRole('textbox',{name:'Proofreading draft'});
+    const note = 'Page transcribed by hand';
+    await draft.fill(note);
+    await dialog.getByRole('button',{name:'Save as note'}).click();
+    await dialog.getByText(/Saved as a page note/).waitFor();
+    const saved = await session.request.get(origin+'/api/v1/docs/'+id+'/annotations');
+    assert.ok((await saved.json()).some(row=>row.type==='note' && row.note===note));
+    assert.ok(await dialog.evaluate(node=>node.scrollWidth<=node.clientWidth));
     await page.locator('#dismiss').click();
     await dialog.waitFor({state:'hidden'});
 

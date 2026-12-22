@@ -150,6 +150,10 @@ export async function shelfSearchAndScale(page, origin, count = 144) {
   await nearbyChild.waitFor();
   await button(page, 'Journals, 1 book').click();
   await page.getByRole('button', {name:/^Filters/}).click();
+  await choose(page, 'Format', 'TXT · '+count);
+  await books.first().waitFor({state:'hidden'});
+  await choose(page, 'Format', 'All formats');
+  await books.first().waitFor();
   await choose(page, 'Reading state', 'Unread');
   const search = page.getByRole('searchbox', {name:'Search bookshelf'});
   await search.fill('lunar');

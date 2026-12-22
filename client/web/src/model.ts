@@ -73,10 +73,10 @@ export interface NativeLibrary {
   cameraAvailable?(): Promise<boolean>;
   scanOrigin?(camera:boolean): Promise<string | null>;
   beforePage?(origin:string):Promise<void>;
-  importPath?(path: string, connection: Connection): Promise<void>;
+  importPath?(path: string, connection: Connection): Promise<string>;
 }
 export const sections: Section[] = ["shelf", "notes", "stats", "transfer", "settings"];
-export const formats = ["pdf","epub","txt","md","html","htm","xhtml","cbz","fb2","png","jpg","jpeg","webp","mobi","azw3","djvu"];
+export const formats = ["pdf", "epub", "fb2", "zip", "cbz", "mobi", "azw", "azw3", "prc", "djv", "djvu", "txt", "text", "md", "markdown", "html", "htm", "xhtml", "jpg", "jpeg", "png", "gif", "webp", "bmp", "tif", "tiff"];
 
 export function serverOrigin(value: string): string | null {
   try {
