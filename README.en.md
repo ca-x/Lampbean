@@ -174,7 +174,9 @@ python3 scripts/package.py docker
 | iPhone and iPad | Run `python3 scripts/package.py ios-simulator` on macOS with Xcode. Use `ios` for an unsigned device app. To produce an installable signed IPA, set `LAMPBEAN_IOS_IDENTITY` and `LAMPBEAN_IOS_PROFILE` and use `ios`. |
 | Docker | `docker build -t lampbean:0.8.0 .` builds the server from source. It runs as UID 10001 and stores its library under `/data`. |
 
-Platform archives are written to `dist/`. The Package and release Lampbean workflow builds on the respective operating systems and publishes a `SHA256SUMS` file with the downloads. For iOS, choose the Apple Silicon simulator ZIP or the device ZIP for self-signing. A distribution certificate and provisioning profile enable the signed IPA. [Packaging workflow](.github/workflows/package.yml)
+Platform archives are written to `dist/`. The [binary workflow](.github/workflows/package.yml) builds on each operating system and publishes `SHA256SUMS` with the downloads. The macOS ARM64 CLI archive is included if ready at publication time; the desktop app is independent. For iOS, choose the Apple Silicon simulator ZIP or the device ZIP for self-signing. A distribution certificate and provisioning profile enable the signed IPA.
+
+The separate [Docker workflow](.github/workflows/docker.yml) builds and smoke-tests the server, pushes to GHCR, and provides the offline image in its `release-docker` artifact. Pushing a `v*` tag starts both workflows. For manual publication, select `publish` on `main` in each workflow separately. The binary workflow accepts `reuse_run` to recover packages from an earlier run with identical sources and all required checks passed.
 
 ## Connect a reading assistant
 

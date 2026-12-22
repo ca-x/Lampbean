@@ -9,7 +9,6 @@ def collect(incoming, output, version):
     expected = {
         f"lampbean-{version}-x86_64-unknown-linux-musl.tar.gz",
         f"lampbean-{version}-x86_64-pc-windows-msvc.zip",
-        f"lampbean-{version}-aarch64-apple-darwin.tar.gz",
         f"Lampbean-{version}-linux-x86_64.tar.gz",
         f"lampbean-{version}-1-x86_64.pkg.tar.zst",
         f"Lampbean-{version}-windows-x86_64.zip",
@@ -17,9 +16,12 @@ def collect(incoming, output, version):
         f"Lampbean-{version}-android-arm64-v8a-x86_64.apk",
         f"Lampbean-{version}-ios-simulator.zip",
         f"Lampbean-{version}-ios.zip",
-        f"lampbean-{version}-linux-amd64.tar.gz",
     }
-    optional = {f"Lampbean-{version}-ios-arm64.ipa", f"Lampbean-{version}-windows-x86_64-setup.exe"}
+    optional = {
+        f"lampbean-{version}-aarch64-apple-darwin.tar.gz",
+        f"Lampbean-{version}-ios-arm64.ipa",
+        f"Lampbean-{version}-windows-x86_64-setup.exe",
+    }
     files = {}
     for path in incoming.rglob("*"):
         if path.is_file():

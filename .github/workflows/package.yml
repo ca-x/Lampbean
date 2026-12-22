@@ -1,11 +1,15 @@
-name: Package and release Lampbean
+name: Build and release Lampbean binaries
 on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish the workspace version to GitHub Releases and GHCR after testing
+        description: Publish tested binaries to GitHub Releases
         type: boolean
         default: false
+      reuse_run:
+        description: Optional main-branch package run ID with tested binaries from identical sources
+        type: string
+        default: ''
   push:
     tags: ["v*"]
 
@@ -31,6 +35,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Test binary release requirements
+        run: python3 scripts/test_release.py
       - id: version
         name: Check release version
         shell: python
@@ -67,6 +73,7 @@ jobs:
   binaries:
     name: CLI and tests (${{ matrix.target }})
     needs: web
+    if: ${{ !inputs.reuse_run }}
     strategy:
       fail-fast: false
       matrix:
@@ -75,10 +82,8 @@ jobs:
             target: x86_64-unknown-linux-musl
           - os: windows-2025
             target: x86_64-pc-windows-msvc
-          - os: macos-26
-            target: aarch64-apple-darwin
     runs-on: ${{ matrix.os }}
-    steps:
+    steps: &cli-steps
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -135,9 +140,23 @@ jobs:
           compression-level: 0
           if-no-files-found: error
 
+  # A capacity-limited macOS runner must not delay the other downloads.
+  # Include this archive when it is ready by the time publication starts.
+  mac-cli:
+    name: Optional CLI and tests (aarch64-apple-darwin)
+    needs: web
+    if: ${{ !inputs.reuse_run }}
+    continue-on-error: true
+    runs-on: macos-26
+    strategy:
+      matrix:
+        target: [aarch64-apple-darwin]
+    steps: *cli-steps
+
   desktop:
     name: Desktop (${{ matrix.platform }})
     needs: web
+    if: ${{ !inputs.reuse_run }}
     strategy:
       fail-fast: false
       matrix:
@@ -205,6 +224,7 @@ jobs:
   android:
     name: Android phone and tablet
     needs: web
+    if: ${{ !inputs.reuse_run }}
     runs-on: ubuntu-24.04
     env:
       CARGO_TARGET_DIR: ${{ github.workspace }}/target
@@ -264,6 +284,7 @@ jobs:
   ios:
     name: iPhone and iPad
     needs: web
+    if: ${{ !inputs.reuse_run }}
     runs-on: macos-26
     env:
       CARGO_TARGET_DIR: ${{ github.workspace }}/target
@@ -345,51 +366,42 @@ jobs:
           compression-level: 0
           if-no-files-found: error
 
-  image:
-    name: Build and run Docker image
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - run: python3 scripts/package.py docker
-      - name: Start the packaged server
-        run: |
-          version=$(python3 -c 'import json; print(json.load(open("client/nsh.json"))["version"])')
-          docker run -d --name reader -p 127.0.0.1:8080:8080 "lampbean:$version"
-          curl -fsS --retry 15 --retry-connrefused http://127.0.0.1:8080/health
-          curl -fsS http://127.0.0.1:8080/ -o "$RUNNER_TEMP/shelf.html"
-          grep -q '/assets/app/library.js' "$RUNNER_TEMP/shelf.html"
-          curl -fsS http://127.0.0.1:8080/assets/app/library.js -o /dev/null
-          curl -fsS http://127.0.0.1:8080/setup -o "$RUNNER_TEMP/setup.html"
-          cmp "$RUNNER_TEMP/shelf.html" "$RUNNER_TEMP/setup.html"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-docker
-          path: dist/docker/*.tar.gz
-          compression-level: 0
-          if-no-files-found: error
-
   publish:
-    name: Publish GitHub Release and GHCR image
-    needs: [web, binaries, desktop, android, ios, image]
-    if: github.ref_type == 'tag' || (inputs.publish && github.ref_name == github.event.repository.default_branch)
+    name: Publish binary downloads
+    needs: [web, binaries, desktop, android, ios]
+    if: >-
+      !cancelled() && needs.web.result == 'success' &&
+      (github.ref_type == 'tag' || (inputs.publish && github.ref_name == github.event.repository.default_branch)) &&
+      (inputs.reuse_run != '' || (needs.binaries.result == 'success' && needs.desktop.result == 'success' &&
+      needs.android.result == 'success' && needs.ios.result == 'success'))
     runs-on: ubuntu-24.04
     concurrency:
       group: release-${{ needs.web.outputs.version }}
       cancel-in-progress: false
     permissions:
+      actions: read
       contents: write
-      packages: write
     env:
       VERSION: ${{ needs.web.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify the source commit and required jobs before reusing packages
+        if: inputs.reuse_run != ''
+        env:
+          SOURCE_RUN: ${{ inputs.reuse_run }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/verify_package_run.py
       - uses: actions/download-artifact@v4
         with:
-          pattern: release-*
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.reuse_run || github.run_id }}
+          pattern: 'release-{cli-*,desktop-*,android,ios}'
           path: incoming
       - name: Assemble release downloads and calculate checksums
         run: python3 scripts/release_assets.py incoming release "$VERSION"
-      - name: Upload packages and publish
+      - name: Verify and publish downloads
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/publish-release.sh release "$VERSION"

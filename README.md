@@ -174,7 +174,9 @@ python3 scripts/package.py docker
 | iPhone 和 iPad | 在 macOS 与 Xcode 上运行 `python3 scripts/package.py ios-simulator`。未签名的真机应用使用 `ios`。构建可安装的签名 IPA 时设置 `LAMPBEAN_IOS_IDENTITY` 与 `LAMPBEAN_IOS_PROFILE`。 |
 | 容器 | `docker build -t lampbean:0.8.0 .` 从源码构建服务端；容器以 UID 10001 使用 `/data`。 |
 
-按平台生成的文件位于 `dist/`。GitHub Actions 的 Package and release Lampbean 工作流在各平台打包，发布页附有 `SHA256SUMS`。iOS 提供 Apple Silicon 模拟器 ZIP 和供自行签名的真机 ZIP；配置发行证书和描述文件后还会生成 IPA。[打包工作流](.github/workflows/package.yml)
+按平台生成的文件位于 `dist/`。[二进制工作流](.github/workflows/package.yml) 在各平台打包，发布页附有 `SHA256SUMS`。macOS ARM64 命令行包在发布时已就绪才会附带，不影响桌面版。iOS 提供 Apple Silicon 模拟器 ZIP 和供自行签名的真机 ZIP；配置发行证书和描述文件后还会生成 IPA。
+
+[Docker 工作流](.github/workflows/docker.yml) 独立构建、启动并检查服务，发布到 GHCR，离线镜像包在该工作流的 `release-docker` 产物中。推送 `v*` 标签会触发两个工作流；手动发布时分别在 `main` 选择 `publish`。二进制工作流可填写 `reuse_run`，复用同一源码、必选测试与打包都已通过的旧运行。
 
 ## 连接 AI 阅读助手
 
