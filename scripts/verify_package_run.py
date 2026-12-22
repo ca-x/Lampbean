@@ -51,7 +51,7 @@ def main():
     ], check=True)
     print(f"Using verified packages built from {sha}")
     with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
-        print(f"RELEASE_SHA={sha}", file=env)
+        print(f"BUILD_SHA={sha}", file=env)
 
 
 if __name__ == "__main__":
