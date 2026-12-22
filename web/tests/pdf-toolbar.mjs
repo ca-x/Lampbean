@@ -158,9 +158,18 @@ export async function checkPdfToolbar(browser, session, origin, epubId, capture 
       assert.ok(file.suggestedFilename().endsWith(extension), file.suggestedFilename());
       assert.equal(await file.failure(), null);
     }
+    // Both OCR and native text layers return separate word boxes, not lines.
+    const boxes=['The','garden','is','green','.','第','一','章'].map((text,i)=>{
+      const y=i<5?0.1:0.2, x=(i%5)*0.1;
+      return {text,rect:[x,y+(i%2)*0.01,x+0.08,y+0.05]};
+    });
+    await page.route('**/pages/*/text',route=>route.fulfill({json:boxes}));
     await dialog.getByRole('button',{name:'Recognize this page',exact:true}).click();
     await dialog.locator('.ocr-source canvas').waitFor();
     const draft = dialog.getByRole('textbox',{name:'Proofreading draft'});
+    await page.waitForFunction(()=>document.querySelector('.ocr-editor textarea')?.value);
+    assert.equal(await draft.inputValue(),'The garden is green.\n第一章');
+    await page.unroute('**/pages/*/text');
     const note = 'Page transcribed by hand';
     await draft.fill(note);
     await dialog.getByRole('button',{name:'Save as note'}).click();

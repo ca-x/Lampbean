@@ -17,6 +17,11 @@ export async function checkMarkdownEditor(session,origin){
     const preview=page.getByRole('region',{name:'Live preview'});
     await preview.getByRole('heading',{name:'Original'}).waitFor();
     assert.equal(await input.inputValue(),source);
+    await input.evaluate(el=>{
+      el.value='文'.repeat(350000);
+      el.dispatchEvent(new Event('input'));
+    });
+    assert.ok(await page.getByRole('button',{name:'Save a copy to bookshelf'}).isDisabled());
     const revised='# Revised\n\n- [x] Read\n\n![alt](https://example.org/a.png) <img src="file:///a.png">';
     await input.fill(revised);
     await preview.getByRole('heading',{name:'Revised'}).waitFor();

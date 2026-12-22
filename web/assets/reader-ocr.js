@@ -1,5 +1,24 @@
 import {api,button,el,errorText,t} from './common.js';
 
+// Both Poppler and Tesseract return individual words in reading order.
+// Use vertical overlap rather than identical tops, which vary with ascenders.
+function pageText(blocks){
+  const parts=[];
+  let previous;
+  for(const block of blocks){
+    if(previous){
+      const [,top,,bottom]=block.rect, [,lastTop,,lastBottom]=previous.rect;
+      const overlap=Math.min(lastBottom,bottom)-Math.max(lastTop,top);
+      if(overlap<0.4*Math.min(bottom-top,lastBottom-lastTop))parts.push('\n');
+      else if(!/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}，。！？、：（「《(]$/u.test(previous.text)
+        && !/^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}，。！？、：）」》.,;:!?)]/u.test(block.text))parts.push(' ');
+    }
+    parts.push(block.text);
+    previous=block;
+  }
+  return parts.join('');
+}
+
 // One draft per open page, in memory only. No edits to the indexed OCR layer.
 const drafts=new Map();
 export function ocrPanel(root,{id,index,resource,label,lang,preview,text,save}) {
@@ -35,7 +54,7 @@ export function ocrPanel(root,{id,index,resource,label,lang,preview,text,save}) 
   async function loadText(){
     const blocks=await text(signal);
     if(signal.aborted)return;
-    original=blocks.map(block=>block.text).join('\n');
+    original=pageText(blocks);
     if(!drafts.has(index))editor.value=original;
     sync();
   }

@@ -20,19 +20,23 @@ export function markdownEditor(root,doc,resource){
   status.setAttribute('role','status');
   actions.append(save,status);root.append(source,view,actions);
   source.disabled=save.disabled=true;
-  let timer,writing=false;
-  function sync(){save.disabled=writing||!draft?.trim()||draft===saved||draft.length>limit;}
+  let timer,writing=false,tooLarge=false;
+  function sync(){save.disabled=writing||!draft?.trim()||draft===saved||tooLarge;}
   function align(){
     const max=source.scrollHeight-source.clientHeight;
     view.scrollTop=max>0?source.scrollTop/max*(view.scrollHeight-view.clientHeight):0;
   }
   function render(){
-    if(draft.length>limit){view.textContent=t('md-limit');return;}
+    if(tooLarge){view.textContent=t('md-limit');return;}
     view.innerHTML=md.render(draft);align();
   }
   source.onscroll=align;
+  function update(){
+    tooLarge=draft.length>limit||(draft.length>limit/3&&new Blob([draft]).size>limit);
+    sync();status.textContent=t(tooLarge?'md-limit':'md-hint');
+  }
   source.oninput=()=>{
-    draft=source.value;sync();status.textContent=t('md-hint');
+    draft=source.value;update();
     clearTimeout(timer);timer=setTimeout(render,140);
     window.addEventListener('beforeunload',warn);
   };
@@ -64,7 +68,7 @@ export function markdownEditor(root,doc,resource){
       try{saved=draft=new TextDecoder('utf-8',{fatal:true}).decode(data);}
       catch{throw Error(t('md-limit'));}
     }
-    source.value=draft;source.disabled=false;render();sync();source.focus();
+    source.value=draft;source.disabled=false;update();render();source.focus();
   }
   init().catch(e=>{if(!signal.aborted)status.textContent=errorText(e);});
   return ()=>{clearTimeout(timer);life.abort();};
