@@ -1,6 +1,8 @@
 import React, {useState} from 'react';
 import {Popover} from '@cloudflare/kumo/components/popover';
-import {PencilSimpleIcon, XIcon} from '@phosphor-icons/react';
+import PencilIcon from 'kubai-icons-react/line/icons/pencil';
+import XIcon from 'kubai-icons-react/line/icons/x';
+import { Glyph } from '../Glyph.jsx';
 import {ReaderChoice} from './reader-choice.jsx';
 import {Action, mount} from '../standalone.jsx';
 
@@ -9,7 +11,7 @@ const noteMark = 'mark[data-mark-id]';
 
 function EditNote({t, onClick}) {
   return <Action className="note-icon" aria-label={t('note-pencil')} title={t('note-pencil')} onClick={onClick}>
-    <PencilSimpleIcon size={18} aria-hidden="true"/>
+    <Glyph as={PencilIcon} size={18}/>
   </Action>;
 }
 
@@ -53,7 +55,7 @@ function NoteCard({detail, open, t, canEdit, act, close, stay, leave}) {
             <Popover.Title id="note-preview-title">{t(hasNote ? canEdit ? 'note-preview-own' : 'note-preview-reader' : 'marked-passage')}</Popover.Title>
             {canEdit && hasNote && <EditNote t={t} onClick={() => act('note')}/>}
             <Action className="note-icon" aria-label={t('close')} title={t('close')} onClick={() => close(true)}>
-              <XIcon aria-hidden="true"/>
+              <Glyph as={XIcon}/>
             </Action>
           </header>
           <Popover.Description className={'note-preview-text' + (hasNote ? '' : ' mark-excerpt')} dir="auto">{hasNote ? detail.note.note : detail?.note.quote}</Popover.Description>

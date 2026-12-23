@@ -70,6 +70,7 @@ export function locationIndex(locator: Locator): number {
 }
 export interface NativeLibrary {
   open(): Promise<Connection>;
+  shareCard?(path:string, title:string): Promise<void>;
   cameraAvailable?(): Promise<boolean>;
   scanOrigin?(camera:boolean): Promise<string | null>;
   beforePage?(origin:string):Promise<void>;

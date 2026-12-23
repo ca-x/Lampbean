@@ -1,8 +1,9 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Button, Tree, TreeItem, TreeItemContent } from 'react-aria-components';
-import { BookOpenIcon } from '@phosphor-icons/react/BookOpen';
-import { CaretRightIcon } from '@phosphor-icons/react/CaretRight';
-import { MagnifyingGlassIcon } from '@phosphor-icons/react/MagnifyingGlass';
+import BookOpenIcon from 'kubai-icons-react/line/icons/book-open';
+import ChevronRightIcon from 'kubai-icons-react/line/icons/chevron-right';
+import SearchIcon from 'kubai-icons-react/line/icons/search';
+import { Glyph } from '../Glyph.jsx';
 import { mount } from '../standalone.jsx';
 
 const pageSize = 64;
@@ -95,13 +96,13 @@ function Contents({ book, entries, current, locationLabel, percent, t, choose })
         <TreeItemContent>{({ level, isExpanded, hasChildItems }) =>
           <div className="toc-entry" style={{ '--depth': Math.min(level - 1, 5) }} data-branch-indent={hasBranches && !hasChildItems || undefined}>
             {hasChildItems && <Button slot="chevron" className="toc-disclosure" data-open={isExpanded || undefined} aria-label={t(isExpanded ? 'collapse' : 'expand')}>
-              <CaretRightIcon size={15} aria-hidden="true"/>
+              <Glyph as={ChevronRightIcon} size={15}/>
             </Button>}
             <span className="toc-title">{entry.title}
               {entry === current && Number.isFinite(percent) && <small className="toc-percent">{t('toc-read-percent',{percent})}</small>}
             </span>
             <span className="toc-leader" aria-hidden="true"/>
-            {entry === current && <BookOpenIcon className="toc-ribbon" size={16} aria-hidden="true"/>}
+            {entry === current && <Glyph as={BookOpenIcon} className="toc-ribbon" size={16}/>}
             <span className="folio">{entry.index + 1}</span>
           </div>}
         </TreeItemContent>
@@ -112,11 +113,11 @@ function Contents({ book, entries, current, locationLabel, percent, t, choose })
   return <>
     <div className="toc-publication">
       {book.cover_url && !coverFailed ? <img src={'/api/v1/docs/' + encodeURIComponent(book.id) + '/cover'} alt="" onError={() => setCoverFailed(true)}/>
-        : <span className="toc-book-placeholder" aria-hidden="true"><BookOpenIcon size={25}/></span>}
+        : <span className="toc-book-placeholder" aria-hidden="true"><Glyph as={BookOpenIcon} size={25}/></span>}
       <div><strong>{book.title}</strong><span>{locationLabel}</span></div>
     </div>
     {entries.length > 7 && <label className="toc-filter">
-      <MagnifyingGlassIcon size={18} aria-hidden="true"/>
+      <Glyph as={SearchIcon} size={18}/>
       <input type="search" aria-label={t('toc-filter')} placeholder={t('toc-filter')} value={query} onChange={e => { setQuery(e.target.value); setPage(0); }}/>
     </label>}
     <div className="toc-scroll" ref={scroll} onKeyDownCapture={jump}>
@@ -124,9 +125,9 @@ function Contents({ book, entries, current, locationLabel, percent, t, choose })
         : <p className="toc-empty" role="status">{t('toc-no-results')}</p>}
     </div>
     {lastPage > 0 && <nav className="toc-pages" aria-label={t('contents')}>
-      <Button aria-label={t('previous')} isDisabled={!page} onPress={() => setPage(page - 1)}><CaretRightIcon className="toc-back" size={16}/></Button>
+      <Button aria-label={t('previous')} isDisabled={!page} onPress={() => setPage(page - 1)}><Glyph as={ChevronRightIcon} className="toc-back" size={16}/></Button>
       <span aria-live="polite">{offset + 1}–{Math.min(offset + pageSize, matches.length)} / {matches.length}</span>
-      <Button aria-label={t('next')} isDisabled={page === lastPage} onPress={() => setPage(page + 1)}><CaretRightIcon size={16}/></Button>
+      <Button aria-label={t('next')} isDisabled={page === lastPage} onPress={() => setPage(page + 1)}><Glyph as={ChevronRightIcon} size={16}/></Button>
     </nav>}
   </>;
 }

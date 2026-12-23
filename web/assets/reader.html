@@ -20,14 +20,12 @@
   </nav>
 </header>
 <main id="reading-space">
-  <template id="outline-template">
-  <button id="outline-toggle" class="outline-arrow" aria-expanded="false" aria-controls="reader-outline" data-label="contents" hidden><img src="/assets/pdf-outline.svg" alt=""></button>
+  <button id="outline-toggle" data-icon="expandOutline" class="outline-arrow" aria-expanded="false" aria-controls="reader-outline" data-label="contents" hidden></button>
   <dialog id="reader-outline" aria-labelledby="outline-title">
-    <header><h2 id="outline-title" data-msg="contents"></h2><button id="outline-close" class="outline-arrow" data-label="collapse" aria-expanded="true" aria-controls="reader-outline"><img src="/assets/pdf-outline.svg" alt=""></button></header>
+    <header><h2 id="outline-title" data-msg="contents"></h2><button id="outline-close" data-icon="collapseOutline" class="outline-arrow" data-label="collapse" aria-expanded="true" aria-controls="reader-outline"></button></header>
     <div id="outline-body"></div>
     <div id="outline-resize" role="separator" tabindex="0" aria-orientation="vertical" aria-labelledby="outline-title" aria-controls="reader-outline"></div>
   </dialog>
-  </template>
   <div id="viewport" tabindex="0" role="region" data-label="reader"><article id="article"></article></div>
   <div id="mark-pins"></div>
 </main>

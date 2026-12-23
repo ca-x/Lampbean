@@ -3,7 +3,15 @@ import { Button } from '@cloudflare/kumo/components/button';
 import { useDraggable } from '@dnd-kit/core';
 import { useDrag } from 'react-aria-components/useDrag';
 import { defaultRangeExtractor, useWindowVirtualizer } from '@tanstack/react-virtual';
-import { ArrowClockwiseIcon, ArrowUpIcon, CaretLeftIcon, CaretRightIcon, CheckIcon, CloudArrowDownIcon, CloudCheckIcon, DotsThreeIcon } from '@phosphor-icons/react';
+import RotateCwIcon from 'kubai-icons-react/line/icons/rotate-cw';
+import ArrowUpIcon from 'kubai-icons-react/line/icons/arrow-up';
+import ChevronLeftIcon from 'kubai-icons-react/line/icons/chevron-left';
+import ChevronRightIcon from 'kubai-icons-react/line/icons/chevron-right';
+import CheckIcon from 'kubai-icons-react/line/icons/check';
+import CloudDownloadIcon from 'kubai-icons-react/line/icons/cloud-download';
+import CloudCheckIcon from 'kubai-icons-react/line/icons/cloud-check';
+import MoreHorizontalIcon from 'kubai-icons-react/line/icons/more-horizontal';
+import { Glyph } from '../Glyph.jsx';
 import { columns, lastReadAt, readerPath } from '../../../client/web/src/model.ts';
 import oak from '../../../client/web/assets/shelf-oak.png';
 import walnut from '../../../client/web/assets/shelf-walnut.png';
@@ -21,9 +29,9 @@ const backboards = { light: oakBack, dark: walnutBack };
 function CloudStatus({ book, t }) {
   if (!book.remoteId && !book.cloud_downloaded) return null;
   const downloaded = book.cloud_downloaded || book.doc_id;
-  const Icon = downloaded ? CloudCheckIcon : CloudArrowDownIcon;
+  const Icon = downloaded ? CloudCheckIcon : CloudDownloadIcon;
   const label = downloaded ? t('已下载到书库', 'Downloaded to library') : t('尚未下载', 'Not downloaded');
-  return <span className="lb-cloud-status" role="img" aria-label={label} title={label}><Icon size={17} aria-hidden="true"/></span>;
+  return <span className="lb-cloud-status" role="img" aria-label={label} title={label}><Glyph as={Icon} size={17}/></span>;
 }
 
 export function BookCover({ book }) {
@@ -100,14 +108,14 @@ function BookAction({ book, lang, t, choosing, selected, selection, toggle, hold
       if (choosing) { event.preventDefault(); toggle(book.id); } else remember(book.id);
     }}>
     {children}
-    {choosing && <span className="lb-book-check" aria-hidden="true">{selected && <CheckIcon weight="bold"/>}</span>}
+    {choosing && <span className="lb-book-check" aria-hidden="true">{selected && <Glyph as={CheckIcon} strokeWidth={2.5}/>}</span>}
     {over && <span className="lb-group-hover"><FolderPreview books={[book, ...placement.carried.current.slice(0,2).map(id => placement.byId.get(id)).filter(Boolean)]}/>
       <span>{t('新建文件夹', 'New folder')}</span></span>}
   </a>;
 }
 
 function BookInfoButton({ book, t, onDetails }) {
-  return <Button shape="square" variant="ghost" className="lb-book-info" icon={<DotsThreeIcon size={22} weight="bold"/>}
+  return <Button shape="square" variant="ghost" className="lb-book-info" icon={<Glyph as={MoreHorizontalIcon} size={22} strokeWidth={2.5}/>}
     aria-label={t('书籍详情', 'Book details') + ' · ' + book.title} onClick={() => onDetails(book)} />;
 }
 
@@ -188,7 +196,7 @@ export default function BookDisplay({ books, layout, material, tiers = 0, backbo
   function redownload(book) {
     const label = t('重新下载', 'Download again');
     return <Button variant="ghost" className="lb-remote-redownload" onClick={event => openRemote(book, event.currentTarget)}
-      aria-label={label + ' · ' + book.title} title={label} icon={<ArrowClockwiseIcon size={16} aria-hidden="true"/>}>
+      aria-label={label + ' · ' + book.title} title={label} icon={<Glyph as={RotateCwIcon} size={16}/>}>
       {!list && label}
     </Button>;
   }
@@ -218,7 +226,7 @@ export default function BookDisplay({ books, layout, material, tiers = 0, backbo
         aria-label={(choosing ? t('勾选书籍', 'Select book') : t('书籍详情', 'Book details')) + ' · ' + book.title}
         onClick={() => choosing ? toggle(book.id) : onDetails(book)}>
         <span className="lb-book-caption"><strong>{book.title}</strong>
-          <span className="lb-author-line"><span>{authors(book)}</span>{!choosing && <CaretRightIcon aria-hidden="true" size={13}/>}</span>
+          <span className="lb-author-line"><span>{authors(book)}</span>{!choosing && <Glyph as={ChevronRightIcon} size={13}/>}</span>
           <span className="lb-book-progress">{progressLabel(book, recent[book.id], t)}</span>
         </span>
       </Button>)}</div>
@@ -233,12 +241,12 @@ export default function BookDisplay({ books, layout, material, tiers = 0, backbo
     {sectionCount > 1 && <nav className="lb-shelf-pagination" aria-label={t('书架分组', 'Shelf sections')}>
       <Button ref={previousSection} variant="ghost" shape="square" aria-disabled={currentSection === 0}
         aria-label={t('上一组', 'Previous shelf section')} onClick={() => stepSection(-1)}
-        icon={<CaretLeftIcon aria-hidden="true" size={18}/>}/>
+        icon={<Glyph as={ChevronLeftIcon} size={18}/>}/>
       <span aria-live="polite">{t('第 ' + (currentSection + 1) + ' 组，共 ' + sectionCount + ' 组',
         'Section ' + (currentSection + 1) + ' of ' + sectionCount)}</span>
       <Button ref={nextSection} variant="ghost" shape="square" aria-disabled={currentSection + 1 === sectionCount}
         aria-label={t('下一组', 'Next shelf section')} onClick={() => stepSection(1)}
-        icon={<CaretRightIcon aria-hidden="true" size={18}/>}/>
+        icon={<Glyph as={ChevronRightIcon} size={18}/>}/>
     </nav>}
     <Container className={list ? 'lb-book-list' : 'lb-grid-rows'} data-windowed={windowed || undefined}
       style={windowed ? {height:virtualizer.getTotalSize()} : undefined}
@@ -248,7 +256,7 @@ export default function BookDisplay({ books, layout, material, tiers = 0, backbo
       })) : Array.from({length:visibleRows}, (_, index) => renderRow(firstRow + index))}
     </Container>
     {sectionCount > 1 && <div className="lb-shelf-pagination">
-      <Button className="lb-pager-return" variant="ghost" icon={<ArrowUpIcon size={16} aria-hidden="true"/>}
+      <Button className="lb-pager-return" variant="ghost" icon={<Glyph as={ArrowUpIcon} size={16}/>}
         onClick={() => (currentSection === 0 ? nextSection : previousSection).current?.focus()}>
         {t('返回书架分组', 'Back to shelf sections')}
       </Button>

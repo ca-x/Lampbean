@@ -6,14 +6,16 @@ Lampbean is a self-hostable reader for your own PDFs, ebooks and comics. Highlig
 
 ![Desktop bookshelf with three imported books](docs/screenshots/shelf-desktop-en.png)
 
-This guide covers v0.8.1, native app build 17. [Release notes](docs/releases/v0.8.1.md#lampbean-v081)
+[View the bookshelf in dark mode](docs/screenshots/shelf-desktop-dark-en.png)
+
+This guide covers v0.8.2, native app build 18. [Release notes](docs/releases/v0.8.2.md#lampbean-v082)
 
 ## Open a library
 
 Download the desktop apps, Android APK, Apple mobile builds and command-line tools from [GitHub Releases](https://github.com/ca-x/Lampbean/releases/latest). To host a library, start the published container image.
 
 ```sh
-docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/lampbean:0.8.1
+docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/lampbean:0.8.2
 ```
 
 | Edition | Getting started |
@@ -27,9 +29,9 @@ docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/l
 To start the packaged image directly, load the archive and mount a volume.
 
 ```sh
-gzip -dc dist/docker/lampbean-0.8.1-linux-amd64.tar.gz | docker load
+gzip -dc dist/docker/lampbean-0.8.2-linux-amd64.tar.gz | docker load
 docker run -d --name lampbean -p 8080:8080 \
-  -v lampbean-data:/data lampbean:0.8.1
+  -v lampbean-data:/data lampbean:0.8.2
 ```
 
 ### Set up the server
@@ -98,9 +100,9 @@ The same page lists your connected clients and identifies this device. Disconnec
 
 </details>
 
-| Desktop notebook timeline | Connecting a phone |
+| Desktop notebook | Connecting a phone |
 | --- | --- |
-| ![Reading notes grouped by date in the desktop timeline](docs/screenshots/notebook-desktop-en.png) | ![Library QR code and the current client in phone settings](docs/screenshots/connection-phone-en.png) |
+| ![Reading notes in the native desktop app](docs/screenshots/notebook-desktop-en.png) | ![Library QR code and the current client in phone settings](docs/screenshots/connection-phone-en.png) |
 
 ![Chapter navigation in the reader](docs/screenshots/reader-contents.png)
 
@@ -155,7 +157,7 @@ The reader ships Mozilla PDF.js for PDFs and Readium CSS for flowing publication
 
 ## Build and package
 
-Use stable Rust, Node.js 22 or later, npm, Python 3.12 or later, and NSH 0.7.2. Run these commands from the repository root.
+Use stable Rust, Node.js 22 or later, npm, Python 3.12 or later, and NSH 0.10.1. Run these commands from the repository root.
 
 ```sh
 # The installer prints the directory containing the nsh executable.
@@ -172,7 +174,7 @@ python3 scripts/package.py docker
 | Linux, Windows and macOS desktop | Run `python3 scripts/package.py linux`, `windows` or `macos` on the corresponding system. Linux requires GTK4 and WebKitGTK 6.0. Windows uses WebView2 and macOS uses WebKit. |
 | Android phones and tablets | `python3 scripts/package.py android` builds one APK with arm64-v8a and x86_64. The workflow uses JDK 21, Android SDK 36, Build Tools 36.0.0, NDK 27.2.12479018, Clang and both Rust Android targets. Configure a keystore for distribution signing. |
 | iPhone and iPad | Run `python3 scripts/package.py ios-simulator` on macOS with Xcode. Use `ios` for an unsigned device app. To produce an installable signed IPA, set `LAMPBEAN_IOS_IDENTITY` and `LAMPBEAN_IOS_PROFILE` and use `ios`. |
-| Docker | `docker build -t lampbean:0.8.1 .` builds the server from source. It runs as UID 10001 and stores its library under `/data`. |
+| Docker | `docker build -t lampbean:0.8.2 .` builds the server from source. It runs as UID 10001 and stores its library under `/data`. |
 
 Platform archives are written to `dist/`. The [binary workflow](.github/workflows/package.yml) builds on each operating system and publishes `SHA256SUMS` with the downloads. The macOS ARM64 CLI archive is included if ready at publication time; the desktop app is independent. For iOS, choose the Apple Silicon simulator ZIP or the device ZIP for self-signing. A distribution certificate and provisioning profile enable the signed IPA.
 
@@ -184,7 +186,7 @@ Create an MCP key in **Settings → MCP** and connect a client such as Codex to 
 
 ## Development
 
-`crates/rd-format` imports documents, renders pages and runs OCR. `crates/rd-store` owns SQLite, accounts, library records, notes and synchronization. `crates/rd-api` serves the CLI and native hosts. `client/` holds the NSH desktop, phone and tablet interfaces. `web/` contains the React and Kumo browser application and the reading, import and transfer pages shared with native WebViews.
+`crates/rd-format` imports documents, renders pages and runs OCR. `crates/rd-store` owns SQLite, accounts, library records, notes and synchronization. `crates/rd-api` serves the CLI and native hosts. `client/` holds the NSH desktop, phone and tablet interfaces. Desktop uses nsh-longbridge and nsh-icon. `web/` contains the React, Kumo and Kubai Icons browser application and the reading, import and transfer pages shared with native WebViews.
 
 ```sh
 python3 scripts/package.py web

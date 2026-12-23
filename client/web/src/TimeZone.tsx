@@ -2,7 +2,7 @@ import { computed, Text, View } from "nsh";
 import { Select } from "nsh/base";
 import * as s from "./service";
 import { language, tr } from "./strings";
-import { menuEdge, menuSurface, Muted, touchLayout } from "./ui";
+import { menuEdge, menuSurface, Muted, touchLayout, Disclosure } from "./ui";
 
 // Host ICU versions differ. These regions also provide Chinese city search
 // on hosts that only expose IANA identifiers or do not enumerate their zones.
@@ -49,7 +49,7 @@ export function TimeZoneChoice() {
       trigger={<View class="flex-row items-center gap-3 rounded-lg border border-border bg-card px-3 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
         style={{minHeight:48}}>
         <View class="flex-1"><Text class="text-sm font-medium text-foreground">{zoneName(current())}</Text><Muted>{current()}</Muted></View>
-        <Text accessible={false} class="text-muted-foreground">▾</Text>
+        <Disclosure/>
       </View>}/>
     <Muted>{tr("zoneHint")}</Muted>
   </View>;

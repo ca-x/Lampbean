@@ -1,5 +1,7 @@
 import React from "react";
-import { ArrowDownIcon, ArrowUpRightIcon } from "@phosphor-icons/react";
+import ArrowDownIcon from 'kubai-icons-react/line/icons/arrow-down';
+import ArrowUpRightIcon from 'kubai-icons-react/line/icons/arrow-up-right';
+import { Glyph } from '../Glyph.jsx';
 import { version, build } from "../../../client/web/nsh.json";
 
 const releases = "https://github.com/ca-x/Lampbean/releases";
@@ -11,7 +13,7 @@ export default function SettingsAbout({ t, status }) {
       {platforms.map(([name, detail, file, label]) => <li key={file}>
         <div className="st-item-text"><strong>{name}</strong><small>{detail}</small></div>
         <a className="st-text-link" href={download + file}
-          aria-label={t("下载", "Download") + " " + name + " · " + label}>{label}<ArrowDownIcon size={15} aria-hidden="true"/></a>
+          aria-label={t("下载", "Download") + " " + name + " · " + label}>{label}<Glyph as={ArrowDownIcon} size={15}/></a>
       </li>)}
     </ul></section>;
   }
@@ -24,7 +26,7 @@ export default function SettingsAbout({ t, status }) {
       <div className="st-box">
         <div className="st-row"><strong>{t("当前书库", "Current library")}</strong><span>{status.mode === "local" ? t("本机书库", "Local library") : t("服务器书库", "Server library")}</span></div>
         <div className="st-row"><strong>{t("版本说明", "Release notes")}</strong>
-          <a className="st-text-link" href={releases + "/tag/v" + version} target="_blank" rel="noreferrer">v{version}<ArrowUpRightIcon size={15}/></a></div>
+          <a className="st-text-link" href={releases + "/tag/v" + version} target="_blank" rel="noreferrer">v{version}<Glyph as={ArrowUpRightIcon} size={15}/></a></div>
       </div>
     </section>
     {clients(t("桌面客户端", "Desktop clients"), [

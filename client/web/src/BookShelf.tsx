@@ -1,3 +1,4 @@
+import { Desktop } from "./DesktopKit";
 import { eink } from "./display";
 import { Canvas, cleanup, computed, effect, Image, List, Path2D, signal, Text, token, View, type JSX, type ListRef, type ViewStyle } from "nsh";
 import { Button, Select, Toggle, Toolbar } from "nsh/base";
@@ -13,7 +14,7 @@ import * as s from "./service";
 import { tr } from "./strings";
 import { ft } from "./folder-strings";
 import type { ShelfDrag } from "./ShelfDrag";
-import { Action, Choice, inset, menuEdge, menuSurface, phone, SelectFace, touchLayout } from "./ui";
+import { Action, Choice, Hint, inset, menuEdge, menuSurface, phone, SelectFace, touchLayout } from "./ui";
 
 const surfaces = {
   oak, walnut, metal, glass, enamel
@@ -26,16 +27,18 @@ const layoutIcons = {
   list:"M2.5 4h1 M7 4h10.5 M2.5 10h1 M7 10h10.5 M2.5 16h1 M7 16h10.5",
 } as const;
 export function LayoutChoice() {
+  const kit=Desktop();
   return <Toolbar accessibilityLabel={tr("layoutMenu")} class="flex-row rounded-lg border border-border bg-card">
     <Each of={layouts}>{layout=>
-      <Toggle testID={"shelf-layout-"+layout()} pressed={s.layout()===layout()} accessibilityLabel={tr(layout())} tooltip={tr(layout())}
+      <Toggle testID={"shelf-layout-"+layout()} pressed={s.layout()===layout()} accessibilityLabel={tr(layout())} tooltip={<Hint label={tr(layout())}/>}
         onChange={()=>s.chooseLayout(layout())} class="items-center justify-center rounded-md hover:bg-muted aria-pressed:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
         style={{width:touchLayout()?44:36,height:touchLayout()?44:36}}>
+        {kit ? <kit.Symbol name={layout()} selected={s.layout()===layout()} size={18}/> :
         <Canvas accessible={false} style={{width:20,height:20}} draw={ctx=>{
           ctx.strokeStyle=token(s.layout()===layout()?"accent-foreground":"muted-foreground");
           ctx.lineWidth=1.5;ctx.lineCap="round";ctx.lineJoin="round";
           ctx.stroke(new Path2D(layoutIcons[layout()]));
-        }}/>
+        }}/> }
       </Toggle>
     }</Each>
   </Toolbar>;
@@ -124,7 +127,7 @@ export function bookReadLabel(book: ShelfBook) {
 }
 export function CloudMark(p:{book:ShelfBook}) {
   return <If when={cloudStatus(p.book)}>{status=>
-    <Text accessible={false} testID={"cloud-status-"+p.book.id} tooltip={tr(status())}
+    <Text accessible={false} testID={"cloud-status-"+p.book.id} tooltip={<Hint label={tr(status())}/>}
       class="text-sm text-muted-foreground" style={{flexShrink:0}}>
       {status()==="cloudDownloading"?"…":status()==="cloudDownloaded"?"✓":"☁︎"}
     </Text>
@@ -176,7 +179,7 @@ function Progress(p:{book:ShelfBook;compact?:boolean;details:(b:Book)=>void;redo
       class="items-center justify-center rounded-md hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
       style={{minWidth:touchLayout()?44:32,minHeight:touchLayout()?44:28}}><Text class="font-semibold text-muted-foreground">···</Text></Button>}</If>
     <If when={isCloudBook(p.book) && p.book.docId ? p.book : null}>{book=><Button
-      testID={"redownload-"+book().remoteId} accessibilityLabel={tr("downloadAgain")+" · "+book().title} tooltip={tr("downloadAgain")}
+      testID={"redownload-"+book().remoteId} accessibilityLabel={tr("downloadAgain")+" · "+book().title} tooltip={<Hint label={tr("downloadAgain")}/>}
       disabled={s.working()} onPress={()=>p.redownload(book())}
       class="items-center justify-center rounded-md hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
       style={{minWidth:touchLayout()?44:32,minHeight:touchLayout()?44:28}}>

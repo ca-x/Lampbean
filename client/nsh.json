@@ -1,8 +1,8 @@
 {
   "name": "Lampbean",
   "id": "io.github.cax.lampbean",
-  "version": "0.8.1",
-  "build": 17,
+  "version": "0.8.2",
+  "build": 18,
   "appearance": "system",
   "icon": {
     "android": "web/assets/lampbean.png",
@@ -44,7 +44,11 @@
     },
     "picker": true,
     "share": true,
-    "fs": { "read": ["${dataDir}/downloads"] },
+    "fs": {
+      "read": [
+        "${dataDir}/downloads"
+      ]
+    },
     "clipboard": true,
     "application": true,
     "windows": {
@@ -60,9 +64,15 @@
       "path": "ext/lampbean-native"
     },
     "nsh-extra": {
-      "version": "0.7.2",
-      "features": ["camera"]
-    }
+      "version": "0.10.1",
+      "features": [
+        "camera",
+        "share"
+      ]
+    },
+    "nsh-icon": "^0.2.5",
+    "nsh-icon-lucide": "^0.2.5",
+    "nsh-longbridge": "^0.1.0"
   },
   "android": {
     "usesCleartextTraffic": true,

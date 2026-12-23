@@ -2,14 +2,19 @@ import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef,
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { Button } from '@cloudflare/kumo/components/button';
-import { HardDrivesIcon } from '@phosphor-icons/react/HardDrives';
-import { CaretRightIcon } from '@phosphor-icons/react/CaretRight';
-import { WifiSlashIcon } from '@phosphor-icons/react/WifiSlash';
+import HardDriveIcon from 'kubai-icons-react/line/icons/hard-drive';
+import ChevronRightIcon from 'kubai-icons-react/line/icons/chevron-right';
+import WifiOffIcon from 'kubai-icons-react/line/icons/wifi-off';
+import Bookshelf from 'kubai-icons-react/icons/bookshelf';
+import NotebookIcon from 'kubai-icons-react/icons/notebook';
+import ChartBar from 'kubai-icons-react/icons/chart-bar';
+import Send from 'kubai-icons-react/icons/send';
+import SettingsIcon from 'kubai-icons-react/icons/settings';
+import ShieldUser from 'kubai-icons-react/icons/shield-user';
+import { Glyph, IconMotion } from './Glyph.jsx';
 import { api, applicationPaths, loadSession, preferredLanguage, returnPath } from './api.js';
 import Access, { Brand } from './Access.jsx';
 import ProfileMenu from './ProfileMenu.jsx';
-import { navigationIcons } from '../../client/web/src/navigationIcons.ts';
-import { useEink } from './useEink.js';
 import { signOut as clearOffline, rememberSession, shelfSession } from '../assets/offline.js';
 import '@cloudflare/kumo/styles/standalone';
 import './shell.css';
@@ -21,11 +26,11 @@ const Settings = lazy(() => import('./pages/Settings.jsx'));
 const Admin = lazy(() => import('./pages/Admin.jsx'));
 const Transfer = lazy(() => import('./pages/Transfer.jsx'));
 const navigation = [
-  ['/', '书架', 'Bookshelf', 'shelf'],
-  ['/notes', '笔记', 'Notebook', 'notes'],
-  ['/stats', '阅读统计', 'Reading stats', 'stats'],
-  ['/send-books', '传书', 'Transfer', 'transfer'],
-  ['/settings', '设置', 'Settings', 'settings'],
+  ['/', '书架', 'Bookshelf', Bookshelf],
+  ['/notes', '笔记', 'Notebook', NotebookIcon],
+  ['/stats', '阅读统计', 'Reading stats', ChartBar],
+  ['/send-books', '传书', 'Transfer', Send],
+  ['/settings', '设置', 'Settings', SettingsIcon],
 ];
 
 function LibraryApp({ initialSession, Shelf = LazyShelf }) {
@@ -34,7 +39,6 @@ function LibraryApp({ initialSession, Shelf = LazyShelf }) {
   const [appearance, setAppearanceValue] = useState(() => localStorage.getItem('lampbean.appearance') || 'system');
   const [systemDark, setSystemDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches);
   const dark = appearance === 'dark' || (appearance === 'system' && systemDark);
-  const icons = navigationIcons[useEink() ? 'eink' : dark ? 'dark' : 'light'];
   const [session, setSession] = useState(initialSession);
   const owner = session?.user?.id;
   const scopedApi = useCallback((path, options = {}) => {
@@ -188,26 +192,26 @@ function LibraryApp({ initialSession, Shelf = LazyShelf }) {
       <Link className="brand-home" to="/"><Brand t={t}/></Link>
       <nav className="library-nav" aria-label={t('书库导航','Library navigation')}>
         {navigation.map(([href, zh, en, icon]) => {
-          const children = <><img src={icons[icon]} alt="" /><span>{t(zh,en)}</span></>;
+          const children = <><Glyph as={icon}/><span>{t(zh,en)}</span></>;
           return <NavLink key={href} end to={href}
             data-parent-current={href === '/settings' && path === '/admin' || undefined}>{children}</NavLink>;
         })}
-        {admin && <NavLink className="admin-link" to="/admin"><img src={icons.admin} alt=""/><span>{t('管理','Administration')}</span></NavLink>}
+        {admin && <NavLink className="admin-link" to="/admin"><Glyph as={ShieldUser}/><span>{t('管理','Administration')}</span></NavLink>}
       </nav>
-      {status.mode === 'local' && <Link className="connection-link" to="/settings#connection"><HardDrivesIcon size={22} aria-hidden="true"/><span>
+      {status.mode === 'local' && <Link className="connection-link" to="/settings#connection"><Glyph as={HardDriveIcon} size={22}/><span>
         <strong>{t('本机书库','Device library')}</strong><small>{offline ? t('离线','Offline') : t('已连接','Connected')}</small>
-      </span><CaretRightIcon size={14} aria-hidden="true"/></Link>}
+      </span><Glyph as={ChevronRightIcon} size={14}/></Link>}
     </aside>
     <header className="library-topbar"><ProfileMenu key={user.id} {...props}/></header>
     <main className="library-content" id="content" tabIndex={-1}>
-      {offline && <div className="offline-banner" role="status"><WifiSlashIcon size={18} aria-hidden="true"/>{t('正在浏览已缓存的书库。','Viewing your cached library.')}</div>}
+      {offline && <div className="offline-banner" role="status"><Glyph as={WifiOffIcon} size={18}/>{t('正在浏览已缓存的书库。','Viewing your cached library.')}</div>}
       <Suspense fallback={waiting}><Routes>
         <Route path="/" element={<Shelf key={user.id} {...props}/>}/>
         <Route path="/notes" element={<Notebook {...props}/>}/>
         <Route path="/stats" element={<Statistics {...props}/>}/>
         <Route path="/send-books" element={<Transfer {...props}/>}/>
         <Route path="/settings" element={<Settings key={user.id} {...props} adminLink={admin &&
-          <Link className="settings-admin-link" to="/admin"><img src={icons.admin} alt=""/>{t('管理成员','Manage members')}</Link>}/>}/>
+          <Link className="settings-admin-link" to="/admin"><Glyph as={ShieldUser}/>{t('管理成员','Manage members')}</Link>}/>}/>
         <Route path="/admin" element={admin ? <Admin {...props}/> : <Navigate replace to="/"/>}/>
         <Route path="*" element={<Navigate replace to="/"/>}/>
       </Routes></Suspense>
@@ -216,5 +220,5 @@ function LibraryApp({ initialSession, Shelf = LazyShelf }) {
 }
 
 export function renderLibrary(container, initialSession, home) {
-  createRoot(container).render(<BrowserRouter><LibraryApp initialSession={initialSession} Shelf={home}/></BrowserRouter>);
+  createRoot(container).render(<IconMotion><BrowserRouter><LibraryApp initialSession={initialSession} Shelf={home}/></BrowserRouter></IconMotion>);
 }

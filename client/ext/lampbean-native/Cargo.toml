@@ -1,6 +1,6 @@
 [package]
 name = "lampbean-native"
-version = "0.8.1"
+version = "0.8.2"
 edition = "2024"
 publish = false
 license = "Apache-2.0"
@@ -10,7 +10,7 @@ license = "Apache-2.0"
 [dependencies]
 anyhow = "1"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
-nsh-core = "=0.7.2"
+nsh-core = "=0.10.1"
 quircs = "0.10"
 rd-api = { path = "../../../crates/rd-api", default-features = false, features = ["web-shell"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }

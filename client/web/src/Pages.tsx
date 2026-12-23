@@ -5,7 +5,7 @@ import { eink } from "./display";
 import type { Appearance, Locale } from "./model";
 import * as s from "./service";
 import { language, tr, type Word } from "./strings";
-import { Action, Choice, Empty, Field, Glyph, Heading, inset, Mark, Muted, phone, Row, touchLayout } from "./ui";
+import { Action, Choice, Empty, Field, Glyph, Heading, Hint, inset, Mark, Muted, phone, Row, touchLayout, Disclosure } from "./ui";
 
 import { ShelfEditor } from "./Collections";
 import { collection, Devices, Fonts, Jobs } from "./Tools";
@@ -132,7 +132,7 @@ export function Statistics() {
         <View class="flex-1 gap-1"><Muted>{tr("activeDays")}</Muted><Heading small>{tr(active().length===1?"oneDay":"readingDays",{n:active().length})}</Heading></View></Row>
       <View class="flex-row items-end gap-1 border-b border-border" style={{height:94}}>
         <Each of={series()} key={d=>d.day}>{d=><View class="flex-1 bg-ring rounded-t-sm"
-          accessibilityLabel={d().day+" · "+minutes(d().seconds)} tooltip={d().day+" · "+minutes(d().seconds)}
+          accessibilityLabel={d().day+" · "+minutes(d().seconds)} tooltip={<Hint label={d().day+" · "+minutes(d().seconds)}/>}
           style={{height:Math.max(2,90*d().seconds/peak()),opacity:d().seconds?1:0.25}}/>}</Each>
       </View>
       <View class="flex-row justify-between"><Muted>{series()[0]?.day}</Muted><Muted>{series().at(-1)?.day}</Muted></View>
@@ -235,7 +235,7 @@ export function Settings() {
           <View accessible={false} class="rounded-md bg-secondary items-center justify-center" style={{width:44,height:44}}>
             <Text class="text-lg font-semibold text-secondary-foreground">Aa</Text></View>
           <View class="flex-1 gap-1"><Text class="font-semibold text-foreground">{tr("readerFonts")}</Text><Muted>{tr("fontHint")}</Muted></View>
-          <Text accessible={false} class="text-muted-foreground">{fonts()?"▾":"›"}</Text>
+          <Disclosure collapsed={!fonts()}/>
         </Button>
         <If when={fonts() && !s.offline()}><Fonts/></If>
         <TimeZoneChoice/>

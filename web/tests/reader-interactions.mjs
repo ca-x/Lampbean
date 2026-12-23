@@ -93,8 +93,10 @@ try {
   await page.locator('#settings').click();await page.locator('[data-choice=large]').click();
   assert.equal(await page.locator('#article').evaluate(n=>getComputedStyle(n).fontSize),'26px');
   await page.locator('[data-choice=night]').click();await page.keyboard.press('Escape');
+  assert.equal(await page.locator('button[data-icon]:not(:has(> svg.kubai-icon))').count(),0);
   await page.locator('#bookmark').click();
   await page.waitForFunction(()=>document.querySelector('#bookmark')?.getAttribute('aria-pressed')==='true');
+  await page.waitForFunction(()=>document.querySelector('#bookmark .kubai-icon-bookmark [data-n=ribF]')?.getAttribute('opacity')==='1');
   await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
   await page.locator('#tools').click();await page.getByRole('button',{name:'Save for offline reading'}).click();
   await page.getByText('Available offline',{exact:true}).waitFor();

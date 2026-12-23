@@ -1,4 +1,4 @@
-// The Web and native shells use the same imported navigation artwork.
+// Static artwork for the NSH shell. The React app uses Kubai SVGs.
 import shelfLight from "../assets/navigation/light/shelf.png";
 import notesLight from "../assets/navigation/light/notes.png";
 import statsLight from "../assets/navigation/light/stats.png";

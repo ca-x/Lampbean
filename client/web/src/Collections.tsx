@@ -2,7 +2,7 @@ import { cleanup, computed, effect, Scroll, signal, Text, View } from "nsh";
 import { Button, Select } from "nsh/base";
 import { api, action, connection, revision, status, working } from "./service";
 import { countBooks, tr } from "./strings";
-import { Action, Choice, Field, menuEdge, menuSurface, Muted, phone, Row, touchLayout } from "./ui";
+import { Action, Choice, Field, menuEdge, menuSurface, Muted, phone, Row, touchLayout, Disclosure } from "./ui";
 import { collection } from "./Tools";
 import type { Book } from "./model";
 import type { Schemas } from "./generated-api";
@@ -28,7 +28,7 @@ export function CategoryIndex(p:{categories:Schemas["Collection"][]; total:numbe
         <View accessible={false} class="border-y-2 border-ring" style={{width:12,height:9}}/>
         <Text class="text-sm font-medium text-secondary-foreground" style={{flexShrink:1,numberOfLines:1}}>{phone()?current().name:tr("collections")}</Text>
         <If when={phone()}><Text class="text-xs text-secondary-foreground">{current().doc_count}</Text></If>
-        <Text accessible={false} class="text-xs text-muted-foreground">▾</Text>
+        <Disclosure/>
       </View>}/>
     <If when={!phone()}><Scroll horizontal class="flex-1" contentClass="flex-row items-center gap-1"
       style={{height:rowHeight()+2}} scrollbar={false}>

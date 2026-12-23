@@ -1,7 +1,17 @@
 import React from 'react';
 import { Button } from '@cloudflare/kumo/components/button';
 import { DropdownMenu } from '@cloudflare/kumo/components/dropdown';
-import { ArrowBendUpLeftIcon, BooksIcon, CaretRightIcon, CheckIcon, DotsThreeIcon, FolderIcon, FoldersIcon, PlusIcon, TagIcon, TrashIcon } from '@phosphor-icons/react';
+import CornerUpLeftIcon from 'kubai-icons-react/line/icons/corner-up-left';
+import BookshelfIcon from 'kubai-icons-react/line/icons/bookshelf';
+import ChevronRightIcon from 'kubai-icons-react/line/icons/chevron-right';
+import CheckIcon from 'kubai-icons-react/line/icons/check';
+import MoreHorizontalIcon from 'kubai-icons-react/line/icons/more-horizontal';
+import FolderIcon from 'kubai-icons-react/line/icons/folder';
+import FoldersIcon from 'kubai-icons-react/line/icons/folders';
+import PlusIcon from 'kubai-icons-react/line/icons/plus';
+import TagIcon from 'kubai-icons-react/line/icons/tag';
+import TrashIcon from 'kubai-icons-react/line/icons/trash';
+import { Glyph } from '../Glyph.jsx';
 import { folderTrail, maxSelection } from './catalog.js';
 import useShelfDrop from './useShelfDrop.js';
 import { FolderPreview } from './BookDisplay.jsx';
@@ -27,7 +37,7 @@ export function FolderExit({ folder, folders, t, placement, choosing, chooseFold
   return <Button {...dropProps} ref={attach} variant="ghost" className="lb-exit-folder" data-drop-target={over || undefined}
     aria-label={choosing ? label : t('返回上一级', 'Go to parent folder') + ' · ' + name}
     onClick={() => choosing && placement.selected.length ? placement.place(target, placement.selected) : chooseFolder(id)}>
-    <ArrowBendUpLeftIcon size={19}/><span>{name}</span>
+    <Glyph as={CornerUpLeftIcon} size={19}/><span>{name}</span>
     <small>{t('拖到这里移出文件夹', 'Drop here to move out')}</small>
   </Button>;
 }
@@ -49,33 +59,33 @@ export function ShelfIndex({ t, folders, categories, folder, children, folderCar
   const root = t('书架根目录', 'Shelf root');
   return <div className="lb-shelf-index">
     <nav className="lb-index-row lb-category-index" aria-label={t('按分类浏览', 'Browse by category')}>
-      <span className="lb-index-label"><TagIcon size={17}/>{t('分类', 'Categories')}</span>
+      <span className="lb-index-label"><Glyph as={TagIcon} size={17}/>{t('分类', 'Categories')}</span>
       <Button variant="ghost" className="lb-index-item" aria-pressed={!category} onClick={() => chooseCategory('all')}>
-        {!category && <CheckIcon size={14}/>}<span>{t('全部', 'All')}</span><span className="lb-index-count">{total}</span>
+        {!category && <Glyph as={CheckIcon} size={14}/>}<span>{t('全部', 'All')}</span><span className="lb-index-count">{total}</span>
       </Button>
       <div className="lb-index-scroll">
         {categories.map(c => <Destination key={c.id} target={categoryTarget(c)} placement={placement} active={c.id === category?.id}
           label={t(c.name + '，' + c.doc_count + ' 本书', c.name + ', ' + c.doc_count + (c.doc_count === 1 ? ' book' : ' books'))}
           onClick={() => chooseCategory(c.id)}>
-          {c.id === category?.id && <CheckIcon size={14}/>}<span className="lb-index-name">{c.name}</span><span className="lb-index-count">{c.doc_count}</span>
+          {c.id === category?.id && <Glyph as={CheckIcon} size={14}/>}<span className="lb-index-name">{c.name}</span><span className="lb-index-count">{c.doc_count}</span>
         </Destination>)}
-        {!placement.offline && !categories.length && <Button variant="ghost" className="lb-new-index" onClick={() => create('category')} icon={<PlusIcon size={14}/>}>{t('新建分类', 'New category')}</Button>}
+        {!placement.offline && !categories.length && <Button variant="ghost" className="lb-new-index" onClick={() => create('category')} icon={<Glyph as={PlusIcon} size={14}/>}>{t('新建分类', 'New category')}</Button>}
       </div>
     </nav>
     {!!folders.length && <nav className="lb-index-folders" aria-label={t('文件夹路径', 'Folder path')}>
       {folder !== 'all' && <div className="lb-breadcrumbs">
-        <Button variant="ghost" onClick={() => chooseFolder('all')}>{t('所有文件夹', 'All folders')}</Button><CaretRightIcon size={13}/>
+        <Button variant="ghost" onClick={() => chooseFolder('all')}>{t('所有文件夹', 'All folders')}</Button><Glyph as={ChevronRightIcon} size={13}/>
         <Destination target={folderTarget('root',root)} placement={placement} onClick={() => chooseFolder('root')} label={root} active={folder === 'root'}>
           <FolderPreview books={[]}/><span>{root}</span>
         </Destination>
-        {trail.map(f => <React.Fragment key={f.id}><CaretRightIcon size={13}/>
+        {trail.map(f => <React.Fragment key={f.id}><Glyph as={ChevronRightIcon} size={13}/>
           <Destination target={folderTarget(f.id,f.name)} placement={placement} onClick={() => chooseFolder(f.id)} label={f.name} active={folder === f.id}>
             <FolderPreview books={contents.get(f.id).covers}/><span className="lb-index-name">{f.name}</span>
           </Destination>
         </React.Fragment>)}
       </div>}
       {(!folderCards || hasBooks) && !!children.length && <div className="lb-index-row">
-        <span className="lb-index-label"><FoldersIcon size={17}/>{t('文件夹', 'Folders')}</span>
+        <span className="lb-index-label"><Glyph as={FoldersIcon} size={17}/>{t('文件夹', 'Folders')}</span>
         <div className="lb-index-scroll">{children.map(f => <Destination key={f.id} target={folderTarget(f.id,f.name)} placement={placement}
           onClick={() => chooseFolder(f.id)} label={f.name}>
           <FolderPreview books={contents.get(f.id).covers}/>
@@ -99,7 +109,7 @@ export function ShelfFolders({ children, contents, layout, placement, chooseFold
           label={f.name} onClick={() => chooseFolder(f.id)}>
           <FolderPreview books={covers}/>
           <span className="lb-folder-caption"><strong>{f.name}</strong><small>{count}</small></span>
-          <CaretRightIcon size={15} aria-hidden="true"/>
+          <Glyph as={ChevronRightIcon} size={15}/>
         </Destination>;
       })}
     </div>
@@ -107,7 +117,7 @@ export function ShelfFolders({ children, contents, layout, placement, chooseFold
 }
 
 function NewTarget({ label, onClick }) {
-  return <Button variant="ghost" className="lb-new-index" onClick={onClick} icon={<PlusIcon size={15}/>}>{label}</Button>;
+  return <Button variant="ghost" className="lb-new-index" onClick={onClick} icon={<Glyph as={PlusIcon} size={15}/>}>{label}</Button>;
 }
 
 export function Organizer({ t, folderOptions, categories, currentFolder, placement, manage, create, groupSelected, selectAll, allSelected, remove, feedback }) {
@@ -123,34 +133,34 @@ export function Organizer({ t, folderOptions, categories, currentFolder, placeme
       <div className="lb-organizer-actions">
         <Button variant="ghost" onClick={selectAll}>{allSelected ? t('清空选择', 'Deselect all') : t('全选', 'Select all')}</Button>
         <DropdownMenu>
-          <DropdownMenu.Trigger render={<Button variant="ghost" shape="square" aria-label={t('更多整理操作', 'More organizing actions')} icon={<DotsThreeIcon size={22} weight="bold"/>}/>}/>
+          <DropdownMenu.Trigger render={<Button variant="ghost" shape="square" aria-label={t('更多整理操作', 'More organizing actions')} icon={<Glyph as={MoreHorizontalIcon} size={22} strokeWidth={2.5}/>}/>}/>
           <DropdownMenu.Content align="end" className="lb-shelf-menu">
-            <DropdownMenu.Item disabled={count < 2 || count > maxSelection || placement.locked} onClick={groupSelected}><FolderIcon size={17}/>{t('用所选书籍新建文件夹', 'New folder from selection')}</DropdownMenu.Item>
-            <DropdownMenu.Item onClick={manage}><FoldersIcon size={17}/>{t('管理文件夹与分类', 'Manage folders and categories')}</DropdownMenu.Item>
-            <DropdownMenu.Item disabled={!count || count > maxSelection || placement.locked} onClick={remove}><TrashIcon size={17}/>{t('移除所选书籍', 'Remove selected books')}</DropdownMenu.Item>
+            <DropdownMenu.Item disabled={count < 2 || count > maxSelection || placement.locked} onClick={groupSelected}><Glyph as={FolderIcon} size={17}/>{t('用所选书籍新建文件夹', 'New folder from selection')}</DropdownMenu.Item>
+            <DropdownMenu.Item onClick={manage}><Glyph as={FoldersIcon} size={17}/>{t('管理文件夹与分类', 'Manage folders and categories')}</DropdownMenu.Item>
+            <DropdownMenu.Item disabled={!count || count > maxSelection || placement.locked} onClick={remove}><Glyph as={TrashIcon} size={17}/>{t('移除所选书籍', 'Remove selected books')}</DropdownMenu.Item>
           </DropdownMenu.Content>
         </DropdownMenu>
       </div>
     </div>
     <div className="lb-index-row" role="group" aria-label={t('移至文件夹', 'Move to folder')}>
-      <span className="lb-index-label"><FolderIcon size={17}/>{t('移至', 'Move to')}</span>
+      <span className="lb-index-label"><Glyph as={FolderIcon} size={17}/>{t('移至', 'Move to')}</span>
       <div className="lb-index-scroll">
         {destinations.map(({value, label}) => {
           const isParent = currentFolder && value === parent;
           const name = isParent ? t('上一级 · ', 'Parent · ') + label : label;
-          const Icon = isParent ? ArrowBendUpLeftIcon : value === 'root' ? BooksIcon : FolderIcon;
+          const Icon = isParent ? CornerUpLeftIcon : value === 'root' ? BookshelfIcon : FolderIcon;
           return <Destination key={value} target={folderTarget(value,label)} placement={placement} label={t('移至', 'Move to') + ' · ' + name}>
-            <Icon size={17} weight="duotone"/><span className="lb-index-name">{name}</span>
+            <Glyph as={Icon} size={17}/><span className="lb-index-name">{name}</span>
           </Destination>;
         })}
         <NewTarget label={t('新建文件夹', 'New folder')} onClick={() => create('folder')}/>
       </div>
     </div>
     <div className="lb-index-row" role="group" aria-label={t('加入分类', 'Add to category')}>
-      <span className="lb-index-label"><TagIcon size={17}/>{t('归类', 'Tag with')}</span>
+      <span className="lb-index-label"><Glyph as={TagIcon} size={17}/>{t('归类', 'Tag with')}</span>
       <div className="lb-index-scroll">
         {categories.map(c => <Destination key={c.id} target={categoryTarget(c)} placement={placement} label={t('加入分类', 'Add to category') + ' · ' + c.name}>
-          <TagIcon size={16}/><span className="lb-index-name">{c.name}</span><span className="lb-index-count">{c.doc_count}</span>
+          <Glyph as={TagIcon} size={16}/><span className="lb-index-name">{c.name}</span><span className="lb-index-count">{c.doc_count}</span>
         </Destination>)}
         <NewTarget label={t('新建分类', 'New category')} onClick={() => create('category')}/>
       </div>

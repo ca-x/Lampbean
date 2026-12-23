@@ -3,8 +3,10 @@ import { cleanup, effect, keymap, mount, Picker, platform, Text, View, type View
 import { Button } from "nsh/base";
 import { Application, Menu, Window, type MenuItem } from "nsh/desktop";
 import { LibraryHost } from "lampbean-native";
-import { Camera } from "nsh-extra";
+import { Camera, Share } from "nsh-extra";
 import { Shell } from "./web/src/Shell";
+import { Desktop } from "./web/src/DesktopKit";
+import { desktopKit } from "./Desktop";
 import * as s from "./web/src/service";
 import { uploadProgress } from "./web/src/uploads";
 import { sections, type Connection, type NativeLibrary, type Section } from "./web/src/model";
@@ -25,6 +27,7 @@ const host: NativeLibrary = {
       throw e;
     }
   },
+  async shareCard(path, title) { await Share.show({files:[path],title}); },
   cameraAvailable: () => Camera.available(),
   async scanOrigin(camera) {
     const image = camera
@@ -120,7 +123,9 @@ function DesktopCommands() {
   cleanup(Application.on("openFiles", e => { void s.importPaths(e.paths); }));
   return <View class="flex-1 bg-background">
     <If when={platform.os === "linux" || platform.os === "windows"}><MenuBar/></If>
-    <Shell nativeHost={host} clearReader={signOutReader}/>
+    <Desktop.Provider value={(platform.os==="macos" || platform.os==="linux" || platform.os==="windows")?desktopKit:null}>
+      <Shell nativeHost={host} clearReader={signOutReader}/>
+    </Desktop.Provider>
     <ReaderSession/>
   </View>;
 }

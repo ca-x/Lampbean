@@ -1,7 +1,6 @@
 import {ocrPanel} from './reader-ocr.js';
 import {otherDevicePlace, samePlace} from './reader-handoff.js';
 import { $, api, button, el, errorText, exitPage, json, lang, showError, t, uid, windowTitle } from './common.js';
-import { decorateIcons } from './icons.js';
 import { applyReadingType } from './reader-type.js';
 import { readTapZones, tapZone } from './reader-taps.js';
 import { readingClock } from './reader-clock.js';
@@ -352,6 +351,7 @@ function currentBookmark() {
 }
 function updateBookmark() {
   const saved=Boolean(currentBookmark()),b=$('bookmark');
+  navigation.setBookmark(saved);
   b.setAttribute('aria-pressed',String(saved));b.title=t(saved?'remove-bookmark':'bookmark');b.setAttribute('aria-label',b.title);
 }
 function updateGuide() {
@@ -482,7 +482,7 @@ function informPosition() {
   outline?.update(position,readingPercent());
   const canScroll=doc.kind==='reflow', offset=flowOffset();
   const spread=doc.kind==='fixed'&&facingFixed();
-  navigation({page:position,total:doc.pages,label:locationText(position),rtl:viewport.dir==='rtl',
+  navigation.update({page:position,total:doc.pages,label:locationText(position),rtl:viewport.dir==='rtl',
     previous:(spread?spreadStart(position):position)>0 || canScroll&&offset>2 || prefs.view==='columns'&&column>0,
     next:(spread?spreadStart(position)+1:position)<doc.pages-1 || canScroll&&offset<flowLimit()-2 || prefs.view==='columns'&&column<columns.length-1});
   updateBookmark();updateGuide();
@@ -1580,7 +1580,7 @@ function entryError(error){
   if(error.status!==401)failed(error);
 }
 export function startReader(ui){
-  controls=ui;decorateIcons();
+  controls=ui;
   noteCards=ui.notePreview({article,t,lookup:markedAnnotation,owns,edit:(note,mark,style)=>edit(note,false,mark,style),select:selectPassage,remove:deleteMark,
     canOpen:()=>ready&&!dialog.open&&!selection()});
   refreshPins=markPins({article,viewport,t,open:mark=>{getSelection()?.removeAllRanges();noteCards.show(mark,'press');}});

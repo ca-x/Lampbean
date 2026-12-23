@@ -4,16 +4,18 @@
 
 灯豆阅读是一款可以自托管的个人文档阅读器。用它打开自己的 PDF、EPUB 和漫画，在原文上划线，切换设备时继续阅读。桌面、手机和平板客户端都包含本地 Rust 服务，第一次启动即可建立自己的离线书库。要在几台设备上读同一本书，可以在「设置 → 书库连接」登录同一个服务端账号。浏览器可以直接打开服务器上的书架、笔记和阅读统计。
 
-![导入三本书后的中文浅橡木书架](docs/screenshots/shelf-desktop-zh.png)
+![Linux 原生桌面版书架](docs/screenshots/shelf-desktop-zh.png)
 
-本版为 v0.8.1，原生应用构建号为 17。[发行说明](docs/releases/v0.8.1.md)
+[查看深色模式书架](docs/screenshots/shelf-desktop-dark-zh.png)
+
+本版为 v0.8.2，原生应用构建号为 18。[发行说明](docs/releases/v0.8.2.md)
 
 ## 开始阅读
 
 从 [GitHub Releases](https://github.com/ca-x/Lampbean/releases/latest) 下载桌面端、Android APK、Apple 移动端构建和命令行包。自托管时可以直接运行官方镜像。
 
 ```sh
-docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/lampbean:0.8.1
+docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/lampbean:0.8.2
 ```
 
 | 使用方式 | 第一次打开 |
@@ -27,9 +29,9 @@ docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/l
 也可以直接加载打包好的镜像，然后创建数据卷并启动服务。
 
 ```sh
-gzip -dc dist/docker/lampbean-0.8.1-linux-amd64.tar.gz | docker load
+gzip -dc dist/docker/lampbean-0.8.2-linux-amd64.tar.gz | docker load
 docker run -d --name lampbean -p 8080:8080 \
-  -v lampbean-data:/data lampbean:0.8.1
+  -v lampbean-data:/data lampbean:0.8.2
 ```
 
 ### 初始化服务端
@@ -98,11 +100,13 @@ LAMPBEAN_ADMIN_PASSWORD_FILE="$PWD/admin-password" \
 
 </details>
 
-| 桌面笔记时间轴 | 手机上连接书库 |
+| 桌面版笔记 | 手机上连接书库 |
 | --- | --- |
-| ![深色模式的中文笔记时间轴，按笔记的更新日期汇集书摘与想法](docs/screenshots/notebook-desktop-zh.png) | ![手机设置中的书库二维码和已连接客户端](docs/screenshots/connection-phone-zh.png) |
+| ![原生桌面版书摘与笔记](docs/screenshots/notebook-desktop-zh.png) | ![手机设置中的书库二维码和已连接客户端](docs/screenshots/connection-phone-zh.png) |
 
 ![阅读中的章节目录](docs/screenshots/reader-contents.png)
+
+桌面浏览器中，将鼠标移到左边缘或目录上，便能看到居中的浮动按钮。拖动目录右边线可调节宽度。[查看长目录的滚动条和浮动按钮](docs/screenshots/reader-outline-zh.png)
 
 <details>
 <summary>查看独立登录页与书架上的章节目录</summary>
@@ -155,7 +159,7 @@ OneDrive 支持 Microsoft 设备代码登录。自托管管理员可在 Entra �
 
 ## 构建与打包
 
-需要稳定版 Rust、Node.js 22 或更新版本、npm、Python 3.12 或更新版本，以及 NSH 0.7.2。以下命令从仓库根目录运行。
+需要稳定版 Rust、Node.js 22 或更新版本、npm、Python 3.12 或更新版本，以及 NSH 0.10.1。以下命令从仓库根目录运行。
 
 ```sh
 # 安装 CLI，脚本输出包含 nsh 的目录
@@ -172,7 +176,7 @@ python3 scripts/package.py docker
 | Linux / Windows / macOS 桌面 | 在相应系统运行 `python3 scripts/package.py linux`、`windows` 或 `macos`。Linux 需要 GTK4 和 WebKitGTK 6.0；Windows 与 macOS 分别使用系统 WebView2 和 WebKit。 |
 | Android 手机和平板 | `python3 scripts/package.py android` 生成包含 arm64-v8a 与 x86_64 的 APK。工作流使用 JDK 21、Android SDK 36、Build Tools 36.0.0、NDK 27.2.12479018、Clang 和对应的两个 Rust Android 目标。分发签名通过 keystore 配置。 |
 | iPhone 和 iPad | 在 macOS 与 Xcode 上运行 `python3 scripts/package.py ios-simulator`。未签名的真机应用使用 `ios`。构建可安装的签名 IPA 时设置 `LAMPBEAN_IOS_IDENTITY` 与 `LAMPBEAN_IOS_PROFILE`。 |
-| 容器 | `docker build -t lampbean:0.8.1 .` 从源码构建服务端；容器以 UID 10001 使用 `/data`。 |
+| 容器 | `docker build -t lampbean:0.8.2 .` 从源码构建服务端；容器以 UID 10001 使用 `/data`。 |
 
 按平台生成的文件位于 `dist/`。[二进制工作流](.github/workflows/package.yml) 在各平台打包，发布页附有 `SHA256SUMS`。macOS ARM64 命令行包在发布时已就绪才会附带，不影响桌面版。iOS 提供 Apple Silicon 模拟器 ZIP 和供自行签名的真机 ZIP；配置发行证书和描述文件后还会生成 IPA。
 
@@ -184,7 +188,7 @@ python3 scripts/package.py docker
 
 ## 开发
 
-`crates/rd-format` 解析文档、渲染页面和识别文字。`crates/rd-store` 管理 SQLite、账号、书库、笔记和同步。`crates/rd-api` 为 CLI 与原生宿主提供 HTTP 接口。`client/` 包含 NSH 桌面、手机和平板界面。`web/` 包含 React + Kumo 浏览器应用，以及浏览器和原生 WebView 共用的阅读、导入和传书页面。
+`crates/rd-format` 解析文档、渲染页面和识别文字。`crates/rd-store` 管理 SQLite、账号、书库、笔记和同步。`crates/rd-api` 为 CLI 与原生宿主提供 HTTP 接口。`client/` 包含 NSH 桌面、手机和平板界面。桌面端使用 nsh-longbridge 控件和 nsh-icon 图标。`web/` 包含 React + Kumo + Kubai Icons 浏览器应用，以及浏览器和原生 WebView 共用的阅读、导入和传书页面。
 
 ```sh
 python3 scripts/package.py web

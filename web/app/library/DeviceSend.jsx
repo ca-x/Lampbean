@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Button, LinkButton } from "@cloudflare/kumo/components/button";
-import { DeviceTabletIcon, PaperPlaneTiltIcon } from "@phosphor-icons/react";
+import TabletIcon from 'kubai-icons-react/line/icons/tablet';
+import SendIcon from 'kubai-icons-react/line/icons/send';
+import { Glyph } from '../Glyph.jsx';
 import { Feedback, jsonRequest } from "../pages/PageParts.jsx";
 
 import "./device-send.css";
@@ -107,14 +109,14 @@ export function DeviceSendBook({ book, api, state, kind:only, offline, disabled,
     <div className="lb-device-actions">
       {kinds.map(kind => {
         const plugin = state.value[kind], label = deviceName(kind, t);
-        const Icon = kind === "kindle" ? PaperPlaneTiltIcon : DeviceTabletIcon;
+        const Icon = kind === "kindle" ? SendIcon : TabletIcon;
         if (!deviceReady(kind, plugin)) return !only && !offline &&
-          <LinkButton key={kind} variant="secondary" href={"/settings#" + deviceHash(kind)} icon={<Icon size={16} aria-hidden="true"/>}>
+          <LinkButton key={kind} variant="secondary" href={"/settings#" + deviceHash(kind)} icon={<Glyph as={Icon} size={16}/>}>
             {kind === "kindle" ? t("配置 Kindle", "Configure Kindle") : t("配置文石", "Configure Boox")}
           </LinkButton>;
         const unsupported = kind === "kindle" && !kindleFormats.has(String(book.format).toLowerCase());
         return <Button key={kind} ref={node => { actions.current[kind] = node; }} variant="secondary"
-          icon={<Icon size={16} aria-hidden="true"/>} disabled={unavailable || unsupported || sending}
+          icon={<Glyph as={Icon} size={16}/>} disabled={unavailable || unsupported || sending}
           aria-describedby={unsupported ? confirmationId + "-format" : undefined}
           aria-expanded={confirm?.kind === kind} aria-controls={confirm?.kind === kind ? confirmationId : undefined}
           onClick={() => prepare(kind, plugin)}>{label}</Button>;

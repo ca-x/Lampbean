@@ -1,6 +1,7 @@
+import { Desktop } from "./DesktopKit";
 import { eink, staticDisplay } from "./display";
 import { colorScheme, Image, platform, Text, token, View, windowSize, type InputRef, type JSX, type ViewStyle, type ViewRef } from "nsh";
-import { Button, Input, Select } from "nsh/base";
+import { Button, Input, Select, Tooltip } from "nsh/base";
 import type { Section } from "./model";
 import { shelfSize } from "./model";
 import { navigationIcons } from "./navigationIcons";
@@ -11,7 +12,17 @@ export const phone = () => form() === "phone";
 export const touchLayout = () => form() !== "desktop";
 export const shortPhone = () => phone() && windowSize().height < 480 && windowSize().width > windowSize().height;
 export const inset = () => phone() ? 16 : form() === "pad" ? 22 : 34;
-export function Glyph(p: { name: Section; size?: number }) {
+export function Hint(p:{label:string}) {
+  return <Tooltip class="rounded-md bg-foreground px-2 py-1"><Text class="text-xs text-background">{p.label}</Text></Tooltip>;
+}
+export function Disclosure(p:{collapsed?:boolean}) {
+  const kit=Desktop();
+  if (kit) return <kit.Symbol name={p.collapsed?"next":"down"} size={14}/>;
+  return <Text accessible={false} class="text-xs text-muted-foreground">{p.collapsed?"›":"▾"}</Text>;
+}
+export function Glyph(p: { name: Section; size?: number; selected?:boolean }) {
+  const kit=Desktop();
+  if (kit) return <kit.Symbol name={p.name} selected={p.selected} size={p.size ?? 20}/>;
   return <Image src={navigationIcons[eink() ? "eink" : colorScheme()][p.name]}
     style={{width:p.size ?? 26,height:p.size ?? 26,objectFit:"contain"}} />;
 }
@@ -19,7 +30,7 @@ export function Mark(p: {size: number}) {
   return <Image src={mark} style={{width:p.size,height:p.size,objectFit:"contain"}} />;
 }
 export function Heading(p: {children: JSX.Element; small?: boolean}) {
-  return <Text role="header" class="font-semibold text-foreground" style={{fontSize:p.small ? 19 : phone() ? 27 : 34}}>{p.children}</Text>;
+  return <Text role="header" class="font-semibold text-foreground" style={{fontSize:p.small ? 19 : phone() ? 27 : Desktop() ? 28 : 34}}>{p.children}</Text>;
 }
 export function Muted(p: {children: JSX.Element}) {
   return <Text class="text-sm text-muted-foreground">{p.children}</Text>;
@@ -60,7 +71,7 @@ export function SelectFace(p:{label:string; preview?:JSX.Element}) {
     style={{minHeight:touchLayout()?44:36,minWidth:44}}>
     {p.preview}
     <Text class="text-sm font-medium text-foreground" style={{numberOfLines:1,minWidth:0,flexShrink:1}}>{p.label}</Text>
-    <Text accessible={false} class="text-xs text-muted-foreground">▾</Text>
+    <Disclosure/>
   </View>;
 }
 export function Choice(p: {value:string; label:string; items:{value:string;title:string}[]; change:(v:string)=>void}) {

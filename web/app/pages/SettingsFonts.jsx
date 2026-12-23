@@ -1,7 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Combobox } from "@cloudflare/kumo/components/combobox";
 import { Button } from "@cloudflare/kumo/components/button";
-import { ArrowLeftIcon, ArrowRightIcon, UploadSimpleIcon } from "@phosphor-icons/react";
+import ArrowLeftIcon from 'kubai-icons-react/line/icons/arrow-left';
+import ArrowRightIcon from 'kubai-icons-react/line/icons/arrow-right';
+import UploadIcon from 'kubai-icons-react/line/icons/upload';
+import { Glyph } from '../Glyph.jsx';
 import { Choice, Feedback, Modal, jsonRequest, useAction, useResources } from "./PageParts.jsx";
 
 const fontPaths = ["/fonts"];
@@ -109,7 +112,7 @@ export default function SettingsFonts({ api, t, lang, user, status, offline, boo
         <div className="st-row-actions">
           {typeof window.queryLocalFonts === "function" && <Button variant="ghost" disabled={unavailable || action.busy || localAccess.busy || localImport.busy} onClick={chooseInstalled}>
             {t("本机字体", "Installed fonts")}</Button>}
-          <Button variant="primary" icon={<UploadSimpleIcon size={17}/>} disabled={action.busy || unavailable} onClick={() => fileInput.current?.click()}>
+          <Button variant="primary" icon={<Glyph as={UploadIcon} size={17}/>} disabled={action.busy || unavailable} onClick={() => fileInput.current?.click()}>
             {t("上传字体", "Upload font")}</Button>
         </div>
       </div>
@@ -120,9 +123,9 @@ export default function SettingsFonts({ api, t, lang, user, status, offline, boo
           <Choice label={t("预览字体", "Preview typeface")} value={preview.id}
             options={catalog.map(font => ({ value: font.id, label: font.label }))} onChange={setSelected}/>
           <p>{t("在 EPUB、TXT 等书籍的「Aa 阅读设置」中选择字体。", "Choose a typeface in the Aa menu of an EPUB, TXT, or other reflowable book.")}</p>
-          <a className="st-text-link" href={reader || "/"}>{book ? <ArrowLeftIcon size={15}/> : null}
+          <a className="st-text-link" href={reader || "/"}>{book ? <Glyph as={ArrowLeftIcon} size={15}/> : null}
             {book ? t("返回本书选用字体", "Choose a typeface in this book") : t("前往书架", "Go to bookshelf")}
-            {book ? null : <ArrowRightIcon size={15}/>}</a>
+            {book ? null : <Glyph as={ArrowRightIcon} size={15}/>}</a>
         </div>
       </div>
     </section>

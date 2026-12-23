@@ -2,7 +2,8 @@ import React, { useRef, useState } from 'react';
 import { Button } from '@cloudflare/kumo/components/button';
 import { Dialog } from '@cloudflare/kumo/components/dialog';
 import { Input } from '@cloudflare/kumo/components/input';
-import { XIcon } from '@phosphor-icons/react/X';
+import XIcon from 'kubai-icons-react/line/icons/x';
+import { Glyph } from './Glyph.jsx';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 export function Avatar({ user }) {
@@ -131,7 +132,7 @@ export default function ProfileMenu(props) {
     </Dialog.Trigger>
     <Dialog className="profile-dialog">
       <div className="profile-title"><Dialog.Title>{t('个人资料','Profile')}</Dialog.Title>
-        <Dialog.Close className="profile-close" aria-label={t('关闭','Close')}><XIcon size={20}/></Dialog.Close></div>
+        <Dialog.Close className="profile-close" aria-label={t('关闭','Close')}><Glyph as={XIcon} size={20}/></Dialog.Close></div>
       {(opened || deepLink) && <ProfileFields key={user.id} {...props}/>}
     </Dialog>
   </Dialog.Root>;

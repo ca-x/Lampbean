@@ -1,7 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Button } from "@cloudflare/kumo/components/button";
 import { Select } from "@cloudflare/kumo/components/select";
-import { ImageIcon, UploadSimpleIcon, TrashIcon } from "@phosphor-icons/react";
+import ImageIcon from 'kubai-icons-react/line/icons/image';
+import UploadIcon from 'kubai-icons-react/line/icons/upload';
+import TrashIcon from 'kubai-icons-react/line/icons/trash';
+import { Glyph } from '../Glyph.jsx';
 import { createStore, get, update } from "idb-keyval";
 import fern from "../art/card-fern.webp";
 import moon from "../art/card-moon.webp";
@@ -100,7 +103,7 @@ export function PictureFile({ t, save, label, disabled = false }) {
   const input = useRef(null), action = useAction();
   return <div className="nc-file">
     <Button variant="secondary" disabled={disabled || action.busy} onClick={() => input.current?.click()}>
-      <UploadSimpleIcon size={17} aria-hidden="true"/>{label}
+      <Glyph as={UploadIcon} size={17}/>{label}
     </Button>
     <input hidden ref={input} type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/heic,image/heif" aria-label={label}
       onChange={event => {
@@ -114,12 +117,12 @@ export function PictureFile({ t, save, label, disabled = false }) {
 export function PictureChoice({ items, selected, choose, label, disabled }) {
   const current = items.find(item => item.id === selected);
   return <div className="nc-choice">
-    <span className="nc-mini" aria-hidden="true">{current?.src ? <img src={current.src} alt=""/> : <ImageIcon size={20}/>}</span>
+    <span className="nc-mini" aria-hidden="true">{current?.src ? <img src={current.src} alt=""/> : <Glyph as={ImageIcon} size={20}/>}</span>
     <Select aria-label={label} disabled={disabled} value={selected} onValueChange={id => { if (id) choose(id); }}
       renderValue={id => items.find(item => item.id === id)?.name || ""}>
       {items.map(item => <Select.Option key={item.id} value={item.id} label={item.name}>
         <span className="nc-option"><span className="nc-mini" aria-hidden="true">
-          {item.src ? <img src={item.src} alt=""/> : <ImageIcon size={18}/>}</span>{item.name}</span>
+          {item.src ? <img src={item.src} alt=""/> : <Glyph as={ImageIcon} size={18}/>}</span>{item.name}</span>
       </Select.Option>)}
     </Select>
   </div>;
@@ -142,7 +145,7 @@ export function NoteCardSettings({ user, t, headingRef }) {
           change(prefs => ({ ...prefs, photos: [...prefs.photos, photo] }))}/></div>
       {personal.map(item => <div key={item.id} className="st-row nc-personal"><div><img src={item.src} alt=""/><span>{item.name}</span></div>
         <Button variant="ghost" aria-label={t("移除配图 ", "Remove picture ") + item.name} disabled={action.busy}
-          onClick={() => action.run(() => removePicture(item.id))}><TrashIcon size={17} aria-hidden="true"/></Button></div>)}
+          onClick={() => action.run(() => removePicture(item.id))}><Glyph as={TrashIcon} size={17}/></Button></div>)}
     </div>
     <Feedback error={failed ? t("当前浏览器无法保存个人配图。", "Personal pictures cannot be stored in this browser.") : action.error} t={t}/>
   </section>;

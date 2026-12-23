@@ -2,7 +2,11 @@ import React, { useEffect, useState } from "react";
 import { Button } from "@cloudflare/kumo/components/button";
 import { DropdownMenu } from "@cloudflare/kumo/components/dropdown";
 import { Input } from "@cloudflare/kumo/components/input";
-import { ArrowUpRightIcon, DotsThreeIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
+import ArrowUpRightIcon from 'kubai-icons-react/line/icons/arrow-up-right';
+import MoreHorizontalIcon from 'kubai-icons-react/line/icons/more-horizontal';
+import PlusIcon from 'kubai-icons-react/line/icons/plus';
+import TrashIcon from 'kubai-icons-react/line/icons/trash';
+import { Glyph } from '../Glyph.jsx';
 import { forgetCachedBooks } from "../../assets/offline.js";
 import { Feedback, Modal, jsonRequest, useAction, useResources } from "./PageParts.jsx";
 
@@ -79,7 +83,7 @@ export default function SettingsLibrary({ api, t, lang, offline, status, user })
       <div className="st-heading-actions">
         <div><h2>{t("分类索引", "Category index")}</h2>
           <p className="st-hint">{t("一本书可以收录到多个分类。", "A book can belong to more than one category.")}</p></div>
-        <Button variant="primary" icon={<PlusIcon size={17}/>} disabled={unavailable} onClick={() => open("create")}>{t("新建分类", "New category")}</Button>
+        <Button variant="primary" icon={<Glyph as={PlusIcon} size={17}/>} disabled={unavailable} onClick={() => open("create")}>{t("新建分类", "New category")}</Button>
       </div>
       <Feedback error={categories.error} retry={categories.error && categories.reload} t={t}/>
       {categories.data && (list.length ? <ul className="st-index st-category-index">
@@ -88,7 +92,7 @@ export default function SettingsLibrary({ api, t, lang, offline, status, user })
           <div className="st-item-text"><strong>{category.name}</strong>
             <small>{t(category.doc_count + " 本书", category.doc_count + (category.doc_count === 1 ? " book" : " books"))}</small></div>
           <DropdownMenu>
-            <DropdownMenu.Trigger render={<Button shape="square" variant="ghost" icon={<DotsThreeIcon size={23} weight="bold"/>}
+            <DropdownMenu.Trigger render={<Button shape="square" variant="ghost" icon={<Glyph as={MoreHorizontalIcon} size={23} strokeWidth={2.5}/>}
               aria-label={t("管理分类 ", "Manage category ") + category.name} disabled={unavailable}/>}/>
             <DropdownMenu.Content align="end">
               <DropdownMenu.Item onClick={() => open("rename", category)}>{t("重命名", "Rename")}</DropdownMenu.Item>
@@ -103,7 +107,7 @@ export default function SettingsLibrary({ api, t, lang, offline, status, user })
       <div className="st-box">
         <div className="st-row">
           <strong>{t("从文件导入", "Import from a file")}</strong>
-          <a className="st-text-link" href={"/import?lang=" + encodeURIComponent(lang)}>{t("打开导入页", "Open import page")}<ArrowUpRightIcon size={15}/></a>
+          <a className="st-text-link" href={"/import?lang=" + encodeURIComponent(lang)}>{t("打开导入页", "Open import page")}<Glyph as={ArrowUpRightIcon} size={15}/></a>
         </div>
       </div>
     </section>
@@ -121,7 +125,7 @@ export default function SettingsLibrary({ api, t, lang, offline, status, user })
         <div className="st-row-actions"><Button variant="secondary" disabled={action.busy || unavailable} onClick={() => action.run(async () => {
           await api("/trash/" + encodeURIComponent(book.id) + "/restore", { method: "POST" }); trash.reload();
         }, t("已恢复到书架", "Restored to shelf"))}>{t("恢复", "Restore")}</Button>
-          <Button shape="square" variant="ghost" icon={<TrashIcon size={18}/>} disabled={action.busy || unavailable}
+          <Button shape="square" variant="ghost" icon={<Glyph as={TrashIcon} size={18}/>} disabled={action.busy || unavailable}
             title={t("永久删除", "Delete permanently")} aria-label={t("永久删除 · ", "Delete permanently · ") + book.title}
             onClick={() => setPurge({ books: [book], bulk: false })}/>
         </div>

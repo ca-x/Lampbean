@@ -2,9 +2,10 @@ import React, { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Button } from '@cloudflare/kumo/components/button';
 import { Input } from '@cloudflare/kumo/components/input';
-import { TranslateIcon } from '@phosphor-icons/react/Translate';
-import { EyeIcon } from '@phosphor-icons/react/Eye';
-import { EyeSlashIcon } from '@phosphor-icons/react/EyeSlash';
+import LanguagesIcon from 'kubai-icons-react/line/icons/languages';
+import EyeIcon from 'kubai-icons-react/line/icons/eye';
+import EyeOffIcon from 'kubai-icons-react/line/icons/eye-off';
+import { Glyph } from './Glyph.jsx';
 import { api, returnPath } from './api.js';
 import fieldNotes from './art/field-notes.webp';
 import tides from './art/tides.webp';
@@ -76,7 +77,7 @@ export default function Access({ t, lang, setLang, mode, onSuccess, local }) {
 
   return <div className="access-view">
     <header className="access-header"><Brand t={t} />
-      <Button variant="ghost" lang={lang === 'en' ? 'zh-CN' : 'en'} icon={<TranslateIcon size={18} />} onClick={() => setLang(lang === 'en' ? 'zh-CN' : 'en')}>{lang === 'en' ? '简体中文' : 'English'}</Button>
+      <Button variant="ghost" lang={lang === 'en' ? 'zh-CN' : 'en'} icon={<Glyph as={LanguagesIcon} size={18} />} onClick={() => setLang(lang === 'en' ? 'zh-CN' : 'en')}>{lang === 'en' ? '简体中文' : 'English'}</Button>
     </header>
     <main className="access-main">
       <section className="access-form" aria-labelledby="access-title">
@@ -90,7 +91,7 @@ export default function Access({ t, lang, setLang, mode, onSuccess, local }) {
           <div className="access-password">
             <Input label={t('密码', 'Password')} id="account-password" name="password" type={visiblePassword ? 'text' : 'password'} autoComplete={setup || join ? 'new-password' : 'current-password'} required {...fieldState('password')}/>
             <button type="button" className="password-reveal" aria-label={t('显示密码', 'Show password')} aria-pressed={visiblePassword}
-              onClick={() => setVisiblePassword(value => !value)}>{visiblePassword ? <EyeSlashIcon size={19}/> : <EyeIcon size={19}/>}</button>
+              onClick={() => setVisiblePassword(value => !value)}>{visiblePassword ? <Glyph as={EyeOffIcon} size={19}/> : <Glyph as={EyeIcon} size={19}/>}</button>
           </div>
           {join && <Input label={t('邀请码', 'Invitation code')} name="invite" autoComplete="off" autoCapitalize="none" spellCheck={false} defaultValue={query.get('invite') || ''} {...fieldState('invite')}/>}
           {failure && <p className="form-error" role="alert" id="account-error">{messages[failure.code]}</p>}

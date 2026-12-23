@@ -3,8 +3,9 @@ import { Button } from "@cloudflare/kumo/components/button";
 import { Input } from "@cloudflare/kumo/components/input";
 import { Switch } from "@cloudflare/kumo/components/switch";
 import { Table } from "@cloudflare/kumo/components/table";
-import { CaretLeftIcon } from "@phosphor-icons/react/CaretLeft";
-import { CaretRightIcon } from "@phosphor-icons/react/CaretRight";
+import ChevronLeftIcon from 'kubai-icons-react/line/icons/chevron-left';
+import ChevronRightIcon from 'kubai-icons-react/line/icons/chevron-right';
+import { Glyph } from '../Glyph.jsx';
 import ReadingPlanProgress from "./ReadingPlanProgress.jsx";
 import { Feedback, Modal, jsonRequest, readerURL, useAction, useResources } from "./PageParts.jsx";
 
@@ -51,9 +52,9 @@ function DailyReading({ days, lang, t }) {
   return <section className="stats-activity" aria-labelledby="activity-title">
     <div className="stats-chart-head"><h2 id="activity-title">{t("每日阅读", "Daily reading")}</h2>
       {highest > 0 && <div className="stats-day-controls">
-        <button type="button" aria-label={t("前一天","Previous day")} disabled={!picked} onClick={() => setPicked(picked - 1)}><CaretLeftIcon/></button>
+        <button type="button" aria-label={t("前一天","Previous day")} disabled={!picked} onClick={() => setPicked(picked - 1)}><Glyph as={ChevronLeftIcon}/></button>
         <span className="stats-readout">{readout}</span>
-        <button type="button" aria-label={t("后一天","Next day")} disabled={picked === days.length - 1} onClick={() => setPicked(picked + 1)}><CaretRightIcon/></button>
+        <button type="button" aria-label={t("后一天","Next day")} disabled={picked === days.length - 1} onClick={() => setPicked(picked + 1)}><Glyph as={ChevronRightIcon}/></button>
       </div>}
     </div>
     {highest > 0 ? <div className="stats-graph" style={{"--bar-count": days.length}}>

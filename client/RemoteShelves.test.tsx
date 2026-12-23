@@ -251,3 +251,22 @@ test("an enabled online catalog opens through the active library's bridge",async
   expect(paths).toEqual(["/?shelf=remote&online=zlibrary&lang=en"]);
   expect(app.openedUrls()).toEqual([origin+"/bridge/online-catalog"]);
 });
+
+test("desktop search and layout survive a compact window and a return to the wide sidebar",async()=>{
+  const app=await open("./App.tsx",{...options,network:{...fixtures,
+    [api+"/docs"]:{body:[book]}, [api+"/remote/books"]:{body:[]}
+  }});
+  await signIn(app,"Lin");
+  await app.waitFor("id:shelf-search");
+  await app.press("id:shelf-layout-list");
+  await app.keyboard.press("mod+f");
+  await app.type("id:shelf-search","unknown");
+  await app.waitFor("No matches");
+  await app.setViewport(820,700);
+  expect(app.value("id:shelf-search")).toBe("unknown");
+  await app.press("Clear");
+  await app.setViewport(1180,760);
+  await app.waitFor("id:book-local");
+  expect(app.value("id:shelf-search")).toBe("");
+  expect(app.storage()["lampbean.layout"]).toBe("list");
+});

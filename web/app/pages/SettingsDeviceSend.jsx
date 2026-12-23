@@ -3,7 +3,10 @@ import { Button } from "@cloudflare/kumo/components/button";
 import { Input } from "@cloudflare/kumo/components/input";
 import { Switch } from "@cloudflare/kumo/components/switch";
 import { Link } from "react-router-dom";
-import { CheckIcon, DeviceTabletIcon, PaperPlaneTiltIcon } from "@phosphor-icons/react";
+import CheckIcon from 'kubai-icons-react/line/icons/check';
+import TabletIcon from 'kubai-icons-react/line/icons/tablet';
+import SendIcon from 'kubai-icons-react/line/icons/send';
+import { Glyph } from '../Glyph.jsx';
 import { DeviceSendBook, deviceHash, deviceKinds, deviceName, devicePath, deviceReady, useDeviceSend } from "../library/DeviceSend.jsx";
 import { Feedback, jsonRequest, useAction } from "./PageParts.jsx";
 
@@ -151,7 +154,7 @@ function BooxSettings({ plugin, api, state, t }) {
         <p role="status">{devices.length ? t("选择要发送到的文石", "Choose a Boox reader") : t("未找到设备。请确认文石已打开 BooxDrop，或手动填入地址。", "No devices found. Open BooxDrop on your reader, or enter its address manually.")}</p>
         {devices.length > 0 && <ul>{devices.map(device => <li key={device.address}>
           <Button type="button" variant="secondary" aria-pressed={draft.address === device.address} disabled={action.busy}
-            icon={draft.address === device.address ? <CheckIcon size={16} aria-hidden="true"/> : undefined}
+            icon={draft.address === device.address ? <Glyph as={CheckIcon} size={16}/> : undefined}
             onClick={() => setDraft({...draft, address:device.address})}>{device.model} · {device.address}</Button>
         </li>)}</ul>}
       </div>}
@@ -193,12 +196,12 @@ function BookOnDevicePage({ bookId, api, kind, state, t }) {
 function PluginRow({ kind, plugin, api, state, t }) {
   const action = useAction();
   const label = deviceName(kind, t);
-  const Icon = kind === "kindle" ? PaperPlaneTiltIcon : DeviceTabletIcon;
+  const Icon = kind === "kindle" ? SendIcon : TabletIcon;
   const toggleLabel = kind === "kindle" ? t("启用 Kindle 发送", "Enable Send to Kindle") : t("启用文石发送", "Enable Send to Boox");
   return <>
     <div className="st-row st-send-plugin-row">
       <div className="st-person">
-        <Icon size={20} aria-hidden="true"/>
+        <Glyph as={Icon} size={20}/>
         <div className="st-item-text"><strong>{label}</strong>
           <small>{kind === "kindle" ? t("通过邮件发送到 Kindle 书库。", "Send books to your Kindle library by email.")
             : t("在局域网内通过 BooxDrop 传书。", "Send books over your local network with BooxDrop.")}</small>

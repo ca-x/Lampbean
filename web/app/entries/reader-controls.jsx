@@ -6,32 +6,61 @@ import {ReaderChoice,mountReaderChoice} from './reader-choice.jsx';
 import {noteList, notePreview} from './note-preview.jsx';
 import {markEditor} from './mark-editor.jsx';
 import {Label,Slider,SliderOutput,SliderTrack,SliderThumb} from 'react-aria-components';
-import {BookOpenIcon} from '@phosphor-icons/react/BookOpen';
-import {CaretLeftIcon} from '@phosphor-icons/react/CaretLeft';
-import {CaretRightIcon} from '@phosphor-icons/react/CaretRight';
-import {ListIcon} from '@phosphor-icons/react/List';
+import {createPortal} from 'react-dom';
+import Bookmark from 'kubai-icons-react/icons/bookmark';
+import BookmarkIcon from 'kubai-icons-react/line/icons/bookmark';
+import BookOpenIcon from 'kubai-icons-react/line/icons/book-open';
+import BotIcon from 'kubai-icons-react/line/icons/bot';
+import ChevronLeftIcon from 'kubai-icons-react/line/icons/chevron-left';
+import ChevronRightIcon from 'kubai-icons-react/line/icons/chevron-right';
+import FileTextIcon from 'kubai-icons-react/line/icons/file-text';
+import HeadphonesIcon from 'kubai-icons-react/line/icons/headphones';
+import LayoutPanelTopIcon from 'kubai-icons-react/line/icons/layout-panel-top';
+import ListIcon from 'kubai-icons-react/line/icons/list';
+import MoonIcon from 'kubai-icons-react/line/icons/moon';
+import MoreHorizontalIcon from 'kubai-icons-react/line/icons/more-horizontal';
+import NotebookIcon from 'kubai-icons-react/line/icons/notebook';
+import PanelLeftOpenIcon from 'kubai-icons-react/line/icons/panel-left-open';
+import PanelLeftCloseIcon from 'kubai-icons-react/line/icons/panel-left-close';
+import SearchIcon from 'kubai-icons-react/line/icons/search';
+import TextSizeIcon from 'kubai-icons-react/line/icons/text-size';
+import XIcon from 'kubai-icons-react/line/icons/x';
+import {Glyph, useIconMotion} from '../Glyph.jsx';
 import {contents} from './reader-contents.jsx';
 import {Action,mount} from '../standalone.jsx';
-import {iconPaths} from '../../assets/icons.js';
 import {equalZones,maxSideWidth,minSideWidth} from '../../assets/reader-taps.js';
 
+const toolbarIcons = {
+  expandOutline:PanelLeftOpenIcon, collapseOutline:PanelLeftCloseIcon,
+  controls:LayoutPanelTopIcon, back:ChevronLeftIcon, find:SearchIcon, notes:NotebookIcon,
+  assistant:BotIcon, listen:HeadphonesIcon, more:MoreHorizontalIcon, close:XIcon,
+  type:TextSizeIcon, single:FileTextIcon, spread:BookOpenIcon, moon:MoonIcon,
+};
+
+// The engine owns the buttons and persists bookmarks. Only animate a confirmed change.
+function BookmarkGlyph({saved}) {
+  const animate=useIconMotion();
+  return animate ? <Bookmark variant="soft" active={saved} trigger="auto"/>
+    : <BookmarkIcon variant={saved?'fill':'outline'} trigger="none"/>;
+}
+
 function Navigation({state,t,turn,jump,contents,settings,preview,skim}) {
-  function icon(id,name,label,action,attrs={}) {
+  function icon(id,Icon,label,action,attrs={}) {
     return <Action id={id} className="ico" aria-label={t(label)} title={t(label)} onClick={action} {...attrs}>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d={iconPaths[name]}/></svg>
+      <Glyph as={Icon} size={20}/>
     </Action>;
   }
   return <>
     <Action id="toc" className="contents-control" aria-haspopup="dialog" aria-controls="dialog" aria-label={t('contents')} title={t('contents')} onClick={contents}>
-      <BookOpenIcon size={21} aria-hidden="true"/>
+      <Glyph as={BookOpenIcon} size={21}/>
     </Action>
     <Action id="settings" className="type-control" aria-haspopup="dialog" aria-label={t('appearance')} title={t('appearance')} onClick={settings}>Aa</Action>
     <div className="navigation" dir={state.rtl?'rtl':'ltr'}>
-      {icon('prev',state.rtl?'next':'prev','previous',()=>turn(-1),{disabled:!state.previous})}
+      {icon('prev',state.rtl?ChevronRightIcon:ChevronLeftIcon,'previous',()=>turn(-1),{disabled:!state.previous})}
       <input id="progress" type="range" min={0} max={Math.max(0,state.total-1)} value={state.page} aria-label={t('position')}
         aria-valuetext={state.label} disabled={state.total<2} ref={node=>{if(node)node.onchange=e=>jump(Number(e.target.value));}}
         onInput={e=>preview(Number(e.target.value))} onChange={()=>{}}/>
-      {icon('next',state.rtl?'prev':'next','next',()=>turn(1),{disabled:!state.next})}
+      {icon('next',state.rtl?ChevronLeftIcon:ChevronRightIcon,'next',()=>turn(1),{disabled:!state.next})}
     </div>
     <Action id="position" aria-haspopup="dialog" title={t('skim')} aria-label={t('skim')+' · '+state.label} onClick={skim}>{state.total>0 && (state.page+1)+' / '+state.total}</Action>
   </>;
@@ -39,10 +68,27 @@ function Navigation({state,t,turn,jump,contents,settings,preview,skim}) {
 function navigation(target,props) {
   let state={page:0,total:0,previous:false,next:false,label:''};
   function preview(page){update({...state,page});}
-  const view=()=> <Navigation {...props} state={state} preview={preview}/>;
+  const buttons=Array.from(document.querySelectorAll('button[data-icon]'));
+  const toolbar=buttons.map((button,index)=>{
+    const name=button.dataset.icon;
+    if(name==='bookmark') return null;
+    return createPortal(<Glyph as={toolbarIcons[name]} size={20}/>,button,index);
+  });
+  const bookmark=document.getElementById('bookmark');
+  let saved=false;
+  const view=()=> <>
+    {toolbar}
+    {createPortal(<BookmarkGlyph saved={saved}/>,bookmark)}
+    <Navigation {...props} state={state} preview={preview}/>
+  </>;
   const root=mount(target,view());
   function update(next){state=next;root.render(view());}
-  return update;
+  function setBookmark(value){
+    if(saved===value)return;
+    saved=value;
+    root.render(view());
+  }
+  return {update,setBookmark};
 }
 
 function TapZones({t,initial,change}) {
@@ -55,7 +101,7 @@ function TapZones({t,initial,change}) {
       items={Object.fromEntries(['normal','reverse','disabled'].map(v=>[v,t('taps-'+v)]))}/>
     <p className="subtle">{t(zones.action==='disabled'?'center-tap-hint':'tap-hint')}</p>
     <div className="tap-map" dir="ltr" aria-hidden="true" style={{gridTemplateColumns:zones.left+'% 1fr '+zones.right+'%'}}>
-      <span>{zones.action!=='disabled' && (zones.action==='reverse'?<CaretRightIcon size={18}/>:<CaretLeftIcon size={18}/>)}</span><span><ListIcon size={20}/></span><span>{zones.action!=='disabled' && (zones.action==='reverse'?<CaretLeftIcon size={18}/>:<CaretRightIcon size={18}/>)}</span>
+      <span>{zones.action!=='disabled' && (zones.action==='reverse'?<Glyph as={ChevronRightIcon} size={18}/>:<Glyph as={ChevronLeftIcon} size={18}/>)}</span><span><Glyph as={ListIcon} size={20}/></span><span>{zones.action!=='disabled' && (zones.action==='reverse'?<Glyph as={ChevronLeftIcon} size={18}/>:<Glyph as={ChevronRightIcon} size={18}/>)}</span>
     </div>
     {['left','right'].map(side=><Slider key={side} className="setting-slider tap-slider" minValue={minSideWidth}
       maxValue={maxSideWidth} step={1} value={Math.round(zones[side])} formatOptions={{style:'unit',unit:'percent'}}
@@ -156,7 +202,7 @@ function Appearance({t,prefs,presets,reflow,fonts,narrow,change,fontSettingsURL,
           items={{serif:t('serif'),sans:t('sans'),round:t('round'),helix:'Helix Mono',wenkai:t('wenkai'),maple:'Maple Mono CN',
             ...Object.fromEntries(fonts.map(font=>[font.id,font.family+' '+font.style]))}}/>
       </div>
-      <a href={fontSettingsURL}>{t('manage-fonts')}<CaretRightIcon aria-hidden="true" size={14}/></a>
+      <a href={fontSettingsURL}>{t('manage-fonts')}<Glyph as={ChevronRightIcon} size={14}/></a>
     </div>}
     {reflow&&choices('text-preset','type-options',Object.keys(presets),v=>Object.entries(presets[v]).every(([k,n])=>settings[k]===n),v=>set(presets[v]))}
     {choices('theme','theme-options',['system','day','paper','night'],v=>settings.theme===v,v=>set({theme:v}))}

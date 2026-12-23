@@ -7,7 +7,18 @@ import { Select } from '@cloudflare/kumo/components/select';
 import { Toggle } from '@cloudflare/kumo/primitives/toggle';
 import { ToggleGroup } from '@cloudflare/kumo/primitives/toggle-group';
 import { I18nProvider } from 'react-aria-components/I18nProvider';
-import { BooksIcon, CaretRightIcon, CheckIcon, CheckSquareOffsetIcon, CloudIcon, FunnelIcon, ListIcon, MagnifyingGlassIcon, PlusIcon, SquaresFourIcon, XIcon } from '@phosphor-icons/react';
+import BookshelfIcon from 'kubai-icons-react/line/icons/bookshelf';
+import ChevronRightIcon from 'kubai-icons-react/line/icons/chevron-right';
+import CheckIcon from 'kubai-icons-react/line/icons/check';
+import CheckboxIcon from 'kubai-icons-react/line/icons/checkbox';
+import CloudIcon from 'kubai-icons-react/line/icons/cloud';
+import FilterIcon from 'kubai-icons-react/line/icons/filter';
+import ListIcon from 'kubai-icons-react/line/icons/list';
+import SearchIcon from 'kubai-icons-react/line/icons/search';
+import PlusIcon from 'kubai-icons-react/line/icons/plus';
+import LayoutGridIcon from 'kubai-icons-react/line/icons/layout-grid';
+import XIcon from 'kubai-icons-react/line/icons/x';
+import { Glyph } from '../Glyph.jsx';
 import { materials, matchesReadingState, readerPath, shelfDepths, shelfBackboards, resolveShelfBackboard, sortedBooks } from '../../../client/web/src/model.ts';
 import BookDisplay, { BookCover, finishes, progressLabel } from './BookDisplay.jsx';
 import CatalogDialogs from './CatalogDialogs.jsx';
@@ -27,9 +38,9 @@ const RemoteShelf = lazy(() => import('./RemoteShelf.jsx'));
 function ShelfLayout({ layout, setLayout, t }) {
   return <ToggleGroup className="lb-layout-choice" aria-label={t('书架布局', 'Shelf layout')} value={[layout]}
     onValueChange={([next]) => { if (next) setLayout(next); }}>
-    {[[ 'grid', t('层板书架', 'Grid'), BooksIcon ], [ 'gallery', t('纯封面', 'Covers'), SquaresFourIcon ], [ 'list', t('列表', 'List'), ListIcon ]].map(([value, label, Icon]) =>
+    {[[ 'grid', t('层板书架', 'Grid'), BookshelfIcon ], [ 'gallery', t('纯封面', 'Covers'), LayoutGridIcon ], [ 'list', t('列表', 'List'), ListIcon ]].map(([value, label, Icon]) =>
       <Toggle key={value} value={value} render={<Button variant="ghost" shape="square" />}
-        aria-label={label} title={label}><Icon size={18} aria-hidden="true"/></Toggle>
+        aria-label={label} title={label}><Glyph as={Icon} size={18}/></Toggle>
     )}
   </ToggleGroup>;
 }
@@ -250,7 +261,7 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
   const create = kind => setPanel({ mode:'create', kind });
   const feedback = <>
     {intake && <div role="status">{intake.message} {intake.cancel && <Button onClick={intake.cancel}>{t('取消','Cancel')}</Button>} {intake.retry && <Button onClick={intake.retry}>{t('重试','Retry')}</Button>}</div>}
-    {notice && <p className="lb-saved" role="status"><CheckIcon size={16}/>{notice}</p>}
+    {notice && <p className="lb-saved" role="status"><Glyph as={CheckIcon} size={16}/>{notice}</p>}
     {error && <p className="lb-shelf-error" role="alert">{error}</p>}
   </>;
   const loadError = library.error || folderData.error || categoryData.error || members.error;
@@ -267,17 +278,17 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
       <div><h1>{choosing ? t('整理书架', 'Organize shelf') : t('我的书架', 'Bookshelf')}</h1>{library.data && <p>{choosing
         ? [activeFolder?.name, currentCategory?.name, bookCount(shown.length)].filter(Boolean).join(' · ') : bookCount(books.length)}</p>}
         {!choosing && !offline && <Link className="lb-remote-entry" to={remoteHref} preventScrollReset>
-          <CloudIcon size={17} aria-hidden="true"/>{t('远程书架', 'Remote shelves')}
+          <Glyph as={CloudIcon} size={17}/>{t('远程书架', 'Remote shelves')}
           {cloudCount > 0 && <span className="lb-remote-count">{t(cloudCount + ' 本待下载', cloudCount + ' to download')}</span>}
-          <CaretRightIcon size={13} aria-hidden="true"/>
+          <Glyph as={ChevronRightIcon} size={13}/>
         </Link>}
       </div>
       <div className="lb-heading-actions">
         <Button variant={choosing ? 'primary' : 'ghost'} disabled={offline && !choosing} onClick={() => choosing ? finishSelection() : organize()}
           className={choosing ? undefined : 'lb-manage-trigger'} aria-label={choosing ? t('完成', 'Done') : t('整理', 'Organize')}
-          icon={choosing ? <CheckIcon size={17}/> : <CheckSquareOffsetIcon size={18}/>}>
+          icon={choosing ? <Glyph as={CheckIcon} size={17}/> : <Glyph as={CheckboxIcon} size={18}/>}>
           <span className="lb-manage-label">{choosing ? t('完成', 'Done') : t('整理', 'Organize')}</span></Button>
-        {!offline && !choosing && <LinkButton variant="primary" href={'/import?lang=' + encodeURIComponent(lang)} icon={<PlusIcon size={18}/>}
+        {!offline && !choosing && <LinkButton variant="primary" href={'/import?lang=' + encodeURIComponent(lang)} icon={<Glyph as={PlusIcon} size={18}/>}
           aria-label={t('导入书籍', 'Import books')}><span>{t('导入', 'Import')}<span className="lb-import-suffix">{t('书籍', ' books')}</span></span></LinkButton>}
       </div>
     </header>
@@ -292,14 +303,14 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
     {!library.data && !library.error && <p className="lb-muted" role="status">{t('正在打开书架…', 'Opening bookshelf…')}</p>}
     {!!books.length && !choosing && <>
       <div className="lb-shelf-toolbar">
-        <div className="lb-shelf-search"><MagnifyingGlassIcon aria-hidden="true" size={18}/>
+        <div className="lb-shelf-search"><Glyph as={SearchIcon} size={18}/>
           <Input id="shelf-search" type="search" ref={search} aria-label={t('搜索书架', 'Search bookshelf')}
             placeholder={searchInside ? t('搜索书名和书中内容', 'Search titles and passages') : t('搜索书名或作者', 'Search titles or authors')}
             value={query} onChange={e => setQuery(e.target.value)}/></div>
         <Button variant={filters ? 'secondary' : 'ghost'} className="lb-filter-button" aria-expanded={filters} aria-controls="shelf-filters"
           aria-label={t('筛选', 'Filters') + (filterCount ? ' ' + filterCount : '')}
           title={t('筛选', 'Filters')}
-          onClick={() => setFilters(!filters)} icon={<FunnelIcon size={17}/>}>
+          onClick={() => setFilters(!filters)} icon={<Glyph as={FilterIcon} size={17}/>}>
           <span className="lb-filter-label">{t('筛选', 'Filters')}</span>{filterCount > 0 && <span className="lb-filter-count">{filterCount}</span>}</Button>
         {!searchInside && <ShelfLayout {...{ t, layout, setLayout }}/>}
       </div>
@@ -324,13 +335,13 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
         <span className="lb-resume-copy"><span>{t('继续阅读', 'Continue reading')}</span><strong>{lead.title}</strong>
           <span>{lead.format.toUpperCase()} · {progressLabel(lead, recent[lead.id], t)}</span>
           <progress value={lead.percent} max="100" aria-label={t('阅读进度', 'Reading progress')}/></span>
-        <CaretRightIcon size={16} aria-hidden="true"/>
+        <Glyph as={ChevronRightIcon} size={16}/>
       </a>
       <Button variant="ghost" shape="square" className="lb-resume-close"
         aria-label={t('关闭继续阅读提示', 'Dismiss continue reading')} onClick={() => {
           dismissResume(lead.id);
           search.current?.focus({preventScroll:true});
-        }}><XIcon size={18} aria-hidden="true"/></Button>
+        }}><Glyph as={XIcon} size={18}/></Button>
     </aside>}
     {choosing ? <Organizer {...{ t, categories, placement, feedback, create }} folderOptions={fChoices} currentFolder={activeFolder}
       manage={() => setPanel({ mode:'manage' })} remove={() => setPanel({ mode:'delete', ids:selected })}
@@ -350,7 +361,7 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
       onDetails={book => setPanel({ mode:'detail', book })}/>
       : folderCards ? null : !books.length && currentFolder === all ? <Empty className="lb-shelf-empty" icon={<img src="/logo.png" width="96" height="96" alt=""/>}
         title={t('书架还是空的', 'Your bookshelf is empty')} description={t('导入你的第一本书，即可开始阅读。', 'Import your first book to start reading.')}/>
-      : <Empty className="lb-shelf-empty" size="sm" icon={<BooksIcon size={32}/>} title={term
+      : <Empty className="lb-shelf-empty" size="sm" icon={<Glyph as={BookshelfIcon} size={32}/>} title={term
         ? scope.length ? t('当前范围内暂无匹配', 'No matches in this scope') : t('没有找到匹配书籍', 'No matching books')
         : t('这里暂时没有书', 'No books here')}
         contents={(!term || !scope.length) && <Button onClick={clearFilters}>{t('查看全部书籍', 'Show all books')}</Button>}/>)}

@@ -3,17 +3,47 @@
   "packages": [
     {
       "name": "lampbean-native",
-      "version": "0.8.1",
+      "version": "0.8.2",
       "path": "ext/lampbean-native",
       "module": "lampbean-native"
     },
     {
       "name": "nsh-extra",
-      "version": "0.7.2",
+      "version": "0.10.1",
       "source": "crates.io",
-      "checksum": "sha256-9d795100afbb3b9515a2ba98fad9e33e99c5b58b5cb45ca841a83d7bd10983d5",
-      "dir": "nsh-extra/0.7.2",
+      "checksum": "sha256-da4511a2b28a8759770fe6597698dd51d4cbff5a889c4f39363a50dd31b8c14e",
+      "dir": "nsh-extra/0.10.1",
       "module": "nsh-extra"
+    },
+    {
+      "name": "nsh-icon",
+      "version": "0.2.5",
+      "source": "crates.io",
+      "checksum": "sha256-a432f0b1c3d327f27edc24ceef7cb7b7c964f1eea99ef06e311978ac7d2e81cf",
+      "dir": "nsh-icon/0.2.5",
+      "module": "nsh-icon"
+    },
+    {
+      "name": "nsh-icon-lucide",
+      "version": "0.2.5",
+      "source": "crates.io",
+      "checksum": "sha256-a8ca069318be77d76a5a703c8bd88d9160d388a19266fb59dc42de152ff3e163",
+      "dir": "nsh-icon-lucide/0.2.5",
+      "module": "nsh-icon-lucide/native",
+      "exports": {
+        "nsh-icon-lucide": "tsx/index.ts"
+      },
+      "dependencies": [
+        "nsh-icon"
+      ]
+    },
+    {
+      "name": "nsh-longbridge",
+      "version": "0.1.0",
+      "source": "crates.io",
+      "checksum": "sha256-91e04c7e1c64572c601db1501fd6d82fe5e610c4ad757f6f5333dfe62a95837a",
+      "dir": "nsh-longbridge/0.1.0",
+      "module": "nsh-longbridge"
     }
   ]
 }

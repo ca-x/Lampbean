@@ -1,5 +1,6 @@
+import { Desktop } from "./DesktopKit";
 import { eink } from "./display";
-import { cleanup, effect, Image, lifecycle, platform, Share, signal, Text, untracked, View, WebView, type WebViewDownload, type WebViewRef } from "nsh";
+import { cleanup, effect, Image, lifecycle, platform, signal, Text, untracked, View, WebView, type WebViewDownload, type WebViewRef } from "nsh";
 import { Button, createNavStack, NavPage, NavStack } from "nsh/base";
 import { fileURLToPath } from "url";
 import { Head } from "nsh/web";
@@ -22,7 +23,7 @@ function Navigation(p:{bottom?:boolean}) {
       class="rounded-lg items-center gap-2 focus-visible:ring-2 focus-visible:ring-ring active:opacity-75"
       classList={{"justify-center flex-1":!!p.bottom,"flex-row px-3":!p.bottom,"bg-accent":section()===s.tab(),"hover:bg-muted":section()!==s.tab()}}
       style={{minHeight:p.bottom?54:44,gap:p.bottom?1:10}}>
-      <Glyph name={section()} size={p.bottom?23:26}/>
+      <Glyph name={section()} selected={section()===s.tab()} size={p.bottom?23:26}/>
       <Text class="font-medium" classList={{"text-accent-foreground":section()===s.tab(),"text-sidebar-foreground":section()!==s.tab()}}
         style={{fontSize:p.bottom?11:14,numberOfLines:1}}>{tr(section())}</Text>
     </Button>}</Each>
@@ -78,6 +79,8 @@ function Feedback() {
 }
 function Workspace() {
   const drag=signal(false);
+  const kit=Desktop();
+  const wide=()=>!!kit && form()==="desktop";
   return <View class="flex-1 bg-background" style={{paddingTop:"env(safe-area-inset-top)",paddingBottom:"env(safe-area-inset-bottom)",
     paddingLeft:"env(safe-area-inset-left)",paddingRight:"env(safe-area-inset-right)"}}>
     <If when={s.confirmFiles().length>0}><View class="flex-row flex-wrap items-center gap-2 bg-muted px-4 py-2">
@@ -97,18 +100,20 @@ function Workspace() {
             try { void s.importPaths(e.uris.map(uri=>fileURLToPath(uri))); } catch (e) { s.report(e); }
           } else if (e.files.length) void s.importDrop(e.files);
         }}>
-        <If when={!phone()}><View class="bg-sidebar border-r border-border p-3 gap-5"
+        <If when={wide()} else={<If when={!phone()}><View class="bg-sidebar border-r border-border p-3 gap-5"
           style={{width:form()==="pad"?156:202}}>
           <View class="flex-row items-center gap-2 py-3"><Mark size={form()==="pad"?34:40}/>
             <Text class="flex-1 text-lg font-semibold text-sidebar-foreground" style={{numberOfLines:1}}>{tr("appName")}</Text></View>
           <Navigation/>
           <View class="flex-1"/><ConnectionRow/>
-        </View></If>
-        <View class="flex-1" style={{minWidth:0}}>
-          <View class="flex-row items-center gap-2" style={{paddingHorizontal:inset(),minHeight:shortPhone()?44:50}}>
+        </View></If>}>
+          {kit && <kit.Sidebar profile={<ProfileButton/>}/>}
+        </If>
+        <View class="flex-1" style={{minWidth:0,paddingTop:wide()?24:0}}>
+          <If when={!wide()}><View class="flex-row items-center gap-2" style={{paddingHorizontal:inset(),minHeight:shortPhone()?44:50}}>
             <If when={phone()}><Mark size={26}/><Text class="font-semibold text-foreground">{tr("appName")}</Text></If>
             <View class="flex-1"/><ProfileButton/>
-          </View>
+          </View></If>
           <If when={drag()}><Text class="bg-accent px-4 py-2 text-accent-foreground">{tr("drop")}</Text></If>
           <If when={s.tab()==="shelf"}><Library/></If><If when={s.tab()==="notes"}><Notebook/></If>
           <If when={s.tab()==="stats"}><Statistics/></If><If when={s.tab()==="transfer"}><Transfer/></If>
@@ -143,15 +148,19 @@ function WebPage(p:{page:Extract<Page,{kind:"web"}>}) {
     catch {if(current())photoError.set(tr("avatarImage"));}
     finally {picking=false;}
   }
+  const closeCard=()=><Action id="close-card-page" label={tr("back")} onPress={s.closePage}/>;
+  const openBrowser=()=><Action id="card-browser" quiet label={tr("browser")} onPress={()=>void s.openPage(p.page.path,p.page.title,true)}/>;
   return <NavPage title={p.page.title} headerVisible={!p.page.path.startsWith("/reader?")} headerBackTitle={tr("shelf")} class="flex-1 bg-background"
+    headerBackVisible={!pictures} headerLeft={pictures?closeCard():undefined} headerRight={pictures?openBrowser():undefined}
     header={<View class="flex-row items-center gap-3 px-4 py-2 bg-sidebar border-b border-border">
-      <Action id={pictures?"close-card-page":undefined} label={tr(pictures?"back":"returnLibrary")} onPress={s.closePage}/><Text class="flex-1 font-semibold text-foreground" style={{numberOfLines:1}}>{p.page.title}</Text>
-      <If when={pictures}><Action id="card-browser" quiet label={tr("browser")} onPress={()=>void s.openPage(p.page.path,p.page.title,true)}/></If>
+      {pictures?closeCard():<Action label={tr("returnLibrary")} onPress={s.closePage}/>}
+      <Text class="flex-1 font-semibold text-foreground" style={{numberOfLines:1}}>{p.page.title}</Text>
+      {pictures && openBrowser()}
     </View>}>
     <If when={saved()}>{file=><View class="flex-row flex-wrap items-center gap-2 px-3 py-1 bg-muted">
       <Text class="flex-1 text-sm text-foreground">{tr("cardSaved",{name:file().filename})}</Text>
-      <Action label={tr("shareCard")} onPress={()=>void Share.show({files:[file().path],title:file().filename})
-        .catch(e=>cardError.set(e instanceof Error?e.message:tr("viewError")))}/></View>}</If>
+      <If when={s.native()?.shareCard}>{share=><Action label={tr("shareCard")} onPress={()=>void share()(file().path,file().filename)
+        .catch(e=>cardError.set(e instanceof Error?e.message:tr("viewError")))}/>}</If></View>}</If>
     <If when={cardError()}><Text role="alert" class="px-3 text-sm text-destructive">{cardError()}</Text></If>
     <If when={photoError()}><View class="flex-row items-center gap-2 px-3 bg-muted"><Text role="alert" class="flex-1 text-destructive">{photoError()}</Text>
       <Action quiet label={tr("close")} onPress={()=>photoError.set("")}/></View></If>

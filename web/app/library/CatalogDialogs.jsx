@@ -4,7 +4,11 @@ import { Dialog } from '@cloudflare/kumo/components/dialog';
 import { Input } from '@cloudflare/kumo/components/input';
 import { Select } from '@cloudflare/kumo/components/select';
 import { Tabs } from '@cloudflare/kumo/components/tabs';
-import { CheckIcon, MagnifyingGlassIcon, TagIcon, XIcon } from '@phosphor-icons/react';
+import CheckIcon from 'kubai-icons-react/line/icons/check';
+import SearchIcon from 'kubai-icons-react/line/icons/search';
+import TagIcon from 'kubai-icons-react/line/icons/tag';
+import XIcon from 'kubai-icons-react/line/icons/x';
+import { Glyph } from '../Glyph.jsx';
 import { readerPath } from '../../../client/web/src/model.ts';
 import { BookCover, FolderPreview } from './BookDisplay.jsx';
 import { folderChoices, useResource } from './catalog.js';
@@ -90,7 +94,7 @@ function Contents({ api, book, t, lang, remember }) {
   if (!valid.length) return <p className="lb-muted">{t('本书没有目录', 'This book has no table of contents.')}</p>;
   return <div className="lb-outline" data-filtered={!!term || undefined}>
     <div className="lb-chapter-search">
-      <MagnifyingGlassIcon size={16} aria-hidden="true"/>
+      <Glyph as={SearchIcon} size={16}/>
       <Input type="search" aria-label={t('搜索目录', 'Search contents')} placeholder={t('搜索章节', 'Find a chapter')} value={query}
         onChange={event => setQuery(event.target.value)}/>
     </div>
@@ -117,7 +121,7 @@ function Membership({ api, t, book, categories, apply, busy, revision }) {
   const member = docs.data?.some(row => row.id === book.id);
   const name = categories.find(c => c.id === active)?.name;
   return <details className="lb-membership" onToggle={event => setExpanded(event.currentTarget.open)}>
-    <summary><TagIcon size={16}/>{t('查看分类归属', 'Check category membership')}</summary>
+    <summary><Glyph as={TagIcon} size={16}/>{t('查看分类归属', 'Check category membership')}</summary>
     <div className="lb-editor">
       <Select label={t('分类', 'Category')} value={active} onValueChange={setId}
         items={categories.map(c => ({ value:c.id, label:c.name }))}/>
@@ -232,7 +236,7 @@ export default function CatalogDialogs({ panel, close, complete, mutate, ...prop
   return <Dialog.Root role={mode === 'delete' ? 'alertdialog' : 'dialog'} open={!!panel} onOpenChange={open => { if (!open) closeDialog(); }}>
     <Dialog size="lg" className="lb-shelf-dialog">
       <div className="lb-dialog-title"><Dialog.Title>{heading[mode]}</Dialog.Title>
-        {mode !== 'delete' && <Button shape="square" variant="ghost" disabled={busy || sending} aria-label={t('关闭', 'Close')} icon={<XIcon size={18}/>} onClick={closeDialog}/>}
+        {mode !== 'delete' && <Button shape="square" variant="ghost" disabled={busy || sending} aria-label={t('关闭', 'Close')} icon={<Glyph as={XIcon} size={18}/>} onClick={closeDialog}/>}
       </div>
       {mode === 'manage' && <ManageIndex {...shared}/>}
       {mode === 'group' && <GroupBooks {...shared} panel={panel}/>}
@@ -241,7 +245,7 @@ export default function CatalogDialogs({ panel, close, complete, mutate, ...prop
       {mode === 'detail' && <Record key={panel.book.id} {...shared} book={panel.book} detailsMode={panel.detailsMode || 'contents'} onSendingChange={setSending}/>}
       {mode === 'delete' && <RemoveBooks {...shared} ids={panel.ids} complete={() => { setFeedback(null); complete(); }}/>}
       {feedback && <p className={feedback.error ? 'lb-shelf-error' : 'lb-saved'} role={feedback.error ? 'alert' : 'status'}>
-        {!feedback.error && <CheckIcon size={16}/>} {feedback.text}</p>}
+        {!feedback.error && <Glyph as={CheckIcon} size={16}/>} {feedback.text}</p>}
     </Dialog>
   </Dialog.Root>;
 }

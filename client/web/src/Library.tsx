@@ -1,4 +1,5 @@
-import { computed, effect, Scroll, signal, Text, View, type InputRef } from "nsh";
+import { Desktop } from "./DesktopKit";
+import { computed, effect, Scroll, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import type { Book, CloudBook, Locator, ShelfBook, Sort } from "./model";
 import { cloudBook, isCloudBook, matchesReadingState, readingStates, sortedBooks, type ReadingState } from "./model";
@@ -89,8 +90,10 @@ export function Library() {
     if (book && !dismissedResumes.has(resumeKey(book.id))) return book;
   });
   function dismissResume(book:ShelfBook) {dismissedResumes.add(resumeKey(book.id));dismissed.update(n=>n+1);}
-  let input:InputRef|undefined;
-  effect(()=>{if(s.searchFocus())input?.focus();});
+  const kit=Desktop();
+  const wide=()=>!!kit && !touchLayout();
+  let focusSearch:(()=>void)|undefined;
+  effect(()=>{if(s.searchFocus())focusSearch?.();});
   function inspect(b:Book) {details.set(b);}
   function chooseDestination(book:CloudBook,redownload:boolean) {
     if (s.working() || s.offline()) return;
@@ -117,18 +120,26 @@ export function Library() {
   }
   function SearchField() {
     return <If when={catalog().length}><View class="flex-row items-center gap-2">
-      <View class="flex-1"><Field label={tr("search")} placeholder={tr(searchInside()?"fullPlaceholder":"titlePlaceholder")} id="shelf-search" inputRef={r=>{input=r;}}
-        value={q()} change={v=>q.set(v)}/></View>
-      <If when={q()}><Action label={tr("clear")} quiet onPress={()=>{q.set("");input?.focus();}}/></If>
+      <If when={wide()} else={<View class="flex-1"><Field label={tr("search")} placeholder={tr(searchInside()?"fullPlaceholder":"titlePlaceholder")} id="shelf-search" inputRef={r=>{focusSearch=()=>r.focus();}}
+        value={q()} change={v=>q.set(v)}/></View>}>
+        {kit && <kit.Search value={q()} change={q.set} placeholder={tr(searchInside()?"fullPlaceholder":"titlePlaceholder")}
+          focusRef={focus=>{focusSearch=focus;}}/>}
+      </If>
+      <If when={q()}><Action label={tr("clear")} quiet onPress={()=>{q.set("");focusSearch?.();}}/></If>
     </View></If>;
   }
+  function organize() {finishSelection();panel.set(folders.supported()?"folders":"categories");}
+  const title=()=>tr(cloudView()?"remoteShelves":"shelf");
+  const count=()=>folderCards()?folderContentsCount(source().length,folders.children().length):countBooks(source().length);
   function ShelfControls() {
     return <View class="gap-2 pb-3" style={{paddingHorizontal:shortPhone()?0:inset()}}>
-        <View class="flex-row items-center justify-between gap-2">
-          <View class="flex-1 gap-1" style={{minWidth:0}}><Heading>{tr(cloudView()?"remoteShelves":"shelf")}</Heading><Muted>{folderCards()?folderContentsCount(source().length,folders.children().length):countBooks(source().length)}</Muted></View>
-          <If when={!s.offline() && !cloudView()}><Row><Action quiet label={tr("organize")} onPress={()=>{finishSelection();panel.set(folders.supported()?"folders":"categories");}}/>
+        <If when={wide()} else={<View class="flex-row items-center justify-between gap-2">
+          <View class="flex-1 gap-1" style={{minWidth:0}}><Heading>{title()}</Heading><Muted>{count()}</Muted></View>
+          <If when={!s.offline() && !cloudView()}><Row><Action quiet label={tr("organize")} onPress={organize}/>
             <Action label={tr("importBooks")} primary onPress={()=>void s.importFiles()} disabled={s.working()}/></Row></If>
-        </View>
+        </View>}>
+          {kit && <kit.ShelfTitle title={title()} count={count()} cloud={cloudView()} organize={organize}/>}
+        </If>
         <If when={(s.remoteAvailable() || cloudView()) && !choosing()}><Row>
           <Action id="open-remote-shelves" quiet label={tr(cloudView()?"back":"remoteShelves")} onPress={toggleCloudView}/>
           <If when={cloudView()}>
@@ -137,7 +148,7 @@ export function Library() {
             <Action id="open-download-history" quiet label={tr("downloadHistory")} onPress={()=>void s.openDownloadHistory()}/>
           </If>
         </Row></If>
-        <If when={!shortPhone()}><SearchField/></If>
+        <If when={!shortPhone() && (!wide() || searchInside())}><SearchField/></If>
         <If when={q().trim() && !choosing() && !cloudView()}><If when={!s.offline()} else={<Muted>{tr("cachedSearch")}</Muted>}>
           <Row><Muted>{tr("searchIn")}</Muted>
             <Choice label={tr("searchIn")} value={fullText()?"text":"titles"} change={v=>fullText.set(v==="text")}
@@ -146,6 +157,7 @@ export function Library() {
         </If></If>
         <If when={catalog().length}>
           <View class="flex-row flex-wrap items-center justify-between gap-1">
+            <If when={wide() && !searchInside()}><View class="flex-1 mr-2" style={{minWidth:220}}><SearchField/></View></If>
             <If when={!searchInside()}><LayoutChoice/></If>
             <Row><Choice label={tr("sort")} value={s.sort()} items={sorts.map(v=>({value:v,title:tr(v)}))} change={v=>s.chooseSort(v as Sort)}/>
               <If when={cloudView()} else={
@@ -156,7 +168,7 @@ export function Library() {
           </View>
         </If>
         <If when={!cloudView() && (formatItems().length>2 || !!format())}><Choice label={tr("allFormats")} value={format()} items={formatItems()} change={format.set}/></If>
-        <If when={!catalog().length}><LayoutChoice/></If>
+        <If when={!catalog().length && !wide()}><LayoutChoice/></If>
         <If when={!cloudView() && (folders.rows().length || (categories.rows().length && !s.offline()))}><View class="flex-row items-center gap-2 border-t border-border pt-2">
           <If when={folders.rows().length}><FolderChoice browser={folders}/></If>
           <If when={categories.rows().length && !s.offline()}><CategoryIndex categories={categories.rows()} total={catalog().length}
@@ -187,11 +199,11 @@ export function Library() {
             <View class="flex-1 gap-0.5" style={{minWidth:0}}><Text class="text-xs text-muted-foreground">{tr("resume")}</Text>
               <Text class="text-sm font-medium text-foreground" style={{numberOfLines:1}}>{get().title}</Text>
               <Text class="text-xs text-muted-foreground">{readingProgress(get())}</Text></View>
-            <Text class="text-muted-foreground" accessible={false}>›</Text>
+            {kit ? <kit.Symbol name="next" size={18}/> : <Text class="text-muted-foreground" accessible={false}>›</Text>}
           </Button>
           <Button accessibilityLabel={tr("dismissResume")} onPress={()=>dismissResume(get())}
             class="items-center justify-center rounded-lg hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring" style={{width:44,height:44}}>
-            <Text class="text-lg text-muted-foreground" accessible={false}>×</Text>
+            {kit ? <kit.Symbol name="dismiss" size={16}/> : <Text class="text-lg text-muted-foreground" accessible={false}>×</Text>}
           </Button>
         </View>}
       </If>

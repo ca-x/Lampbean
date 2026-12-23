@@ -1,9 +1,10 @@
 import {fileDigest, sendChunks, uploadBook} from '../bookUpload.js';
 import React, {useRef, useState} from 'react';
-import {FilesIcon} from '@phosphor-icons/react/Files';
-import {FolderOpenIcon} from '@phosphor-icons/react/FolderOpen';
+import FilesIcon from 'kubai-icons-react/line/icons/files';
+import FolderOpenIcon from 'kubai-icons-react/line/icons/folder-open';
+import { Glyph } from '../Glyph.jsx';
 import {Action, mount} from '../standalone.jsx';
-import transferIcon from '../../../client/web/assets/transfer.png';
+import FileUp from 'kubai-icons-react/icons/file-up';
 
 function DropArea({t, title, upload, capabilities, directories = false}) {
   const input = useRef(null), folder = useRef(null), dragDepth = useRef(0);
@@ -33,15 +34,15 @@ function DropArea({t, title, upload, capabilities, directories = false}) {
   return <div className="utility-intake">
     <div id="drop" className={'drop' + (dragging ? ' drag' : '')} onDragEnter={enter} onDragLeave={leave}
       onDragOver={event => {event.preventDefault(); event.dataTransfer.dropEffect = 'copy';}} onDrop={drop}>
-      <img className="drop-mark" src={transferIcon} alt=""/>
+      <Glyph as={FileUp} className="drop-mark" size={54}/>
       <h2>{t(title)}</h2><p className="subtle">{t('formats')}</p>
       {capabilities?.converters && <p className="subtle">
         DjVu · {t(capabilities.converters.djvu?'convert-ready':'convert-missing')} (ddjvu)<br/>
         MOBI / AZW / AZW3 / PRC · {t(capabilities.converters.kindle?'convert-ready':'convert-missing')} (Calibre)
       </p>}
       <div className="actions">
-        <Action id="choose" variant="primary" className="primary" icon={<FilesIcon size={18}/>} onClick={() => input.current.click()}>{t('upload')}</Action>
-        {directories && <Action variant="secondary" icon={<FolderOpenIcon size={18}/>} onClick={() => folder.current.click()}>{t('choose-folder')}</Action>}
+        <Action id="choose" variant="primary" className="primary" icon={<Glyph as={FilesIcon} size={18}/>} onClick={() => input.current.click()}>{t('upload')}</Action>
+        {directories && <Action variant="secondary" icon={<Glyph as={FolderOpenIcon} size={18}/>} onClick={() => folder.current.click()}>{t('choose-folder')}</Action>}
       </div>
       <input id="files" accept={capabilities?.extensions?.map(ext=>'.'+ext).join(',')} ref={input} type="file" multiple hidden onChange={picked}/>
       {directories && <input ref={folder} type="file" webkitdirectory="" multiple hidden onChange={picked}/>}

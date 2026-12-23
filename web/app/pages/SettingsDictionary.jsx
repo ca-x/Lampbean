@@ -1,7 +1,9 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {Button} from '@cloudflare/kumo/components/button';
 import {Switch} from '@cloudflare/kumo/components/switch';
-import {BookOpenIcon, PlusIcon} from '@phosphor-icons/react';
+import BookOpenIcon from 'kubai-icons-react/line/icons/book-open';
+import PlusIcon from 'kubai-icons-react/line/icons/plus';
+import { Glyph } from '../Glyph.jsx';
 import {convertedEntries, dictionaryBinary, dictionaryState, installDictionary, saveDictionary, enableDictionary, removeDictionary} from '../../assets/reader-dictionary.js';
 import {Feedback, Modal, useAction} from './PageParts.jsx';
 
@@ -71,7 +73,7 @@ export default function SettingsDictionary({api, dictionary, offline, lang, t}) 
             <p className="st-hint" id="dictionary-tsv-help">{t('使用 UTF-8 编码，每行的词条与释义用制表符分隔。文件完全在此设备上处理。', 'Use UTF-8 with one word and definition per line, separated by a tab. The file is processed entirely on this device.')}</p>
           </div>
           <input ref={tsvPicker} type="file" accept=".tsv,.txt,text/tab-separated-values,text/plain" hidden onChange={event => importFiles(event, false)}/>
-          <Button variant="primary" icon={<PlusIcon aria-hidden="true" size={17}/>} disabled={action.busy}
+          <Button variant="primary" icon={<Glyph as={PlusIcon} size={17}/>} disabled={action.busy}
             aria-describedby="dictionary-tsv-help" onClick={() => tsvPicker.current.click()}>{t('选择 TSV 文件', 'Choose TSV file')}</Button>
         </div>
         <div className="st-row st-dictionary-import">
@@ -101,7 +103,7 @@ export default function SettingsDictionary({api, dictionary, offline, lang, t}) 
           <Button variant="ghost" disabled={action.busy} onClick={event => {removeTrigger.current = event.currentTarget; setRemoving(info);}}
             aria-label={t('移除', 'Remove') + ' · ' + info.name}>{t('移除', 'Remove')}</Button>
         </div>
-      </li>)}</ul> : <div className="st-box st-dictionary-empty"><BookOpenIcon size={24} aria-hidden="true"/>
+      </li>)}</ul> : <div className="st-box st-dictionary-empty"><Glyph as={BookOpenIcon} size={24}/>
         <p>{t('此设备还没有词典。', 'No dictionaries on this device yet.')}</p>
       </div>}
     </section>

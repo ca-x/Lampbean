@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { Button } from "@cloudflare/kumo/components/button";
 import { Input } from "@cloudflare/kumo/components/input";
-import { HardDrivesIcon } from "@phosphor-icons/react";
+import HardDriveIcon from 'kubai-icons-react/line/icons/hard-drive';
+import { Glyph } from '../Glyph.jsx';
 import { Feedback, Modal, dateTime, jsonRequest, useAction, useResources } from "./PageParts.jsx";
 
 const sessionPaths = ["/auth/sessions"], devicePaths = ["/devices"];
@@ -62,7 +63,7 @@ function ServerAddress({ origin, t, offline }) {
   }
   return <div className="st-box st-connection-box">
     <div className="st-library-details">
-      <div className="st-person"><HardDrivesIcon size={28} aria-hidden="true"/>
+      <div className="st-person"><Glyph as={HardDriveIcon} size={28}/>
         <div className="st-item-text"><strong>{t("服务端书库", "Server library")}</strong><small>{origin}</small></div></div>
       {!offline && (editing ? <>
         <p>{initial ? t("输入在其他设备上打开本书库的地址。", "Enter the address that opens this library on your other device.") :
@@ -164,7 +165,7 @@ export default function SettingsConnection(props) {
   const origin = window.location.origin;
   return <div className="st-stack"><section className="st-group">
     <h2 ref={props.headingRef} id="connection" className="st-deep-target" tabIndex={-1}>{t("书库连接", "Library connection")}</h2>
-    {local ? <div className="st-box st-connection-box"><div className="st-person"><HardDrivesIcon size={28} aria-hidden="true"/>
+    {local ? <div className="st-box st-connection-box"><div className="st-person"><Glyph as={HardDriveIcon} size={28}/>
       <div className="st-item-text"><strong>{t("本机书库", "On this device")}</strong><small>{origin}</small></div></div></div> :
       <ServerAddress origin={origin} t={t} offline={remoteOffline}/>}
     <p className="st-hint">{t("要切换书库，请在浏览器中打开另一个书库的网址。", "To switch libraries, open the other library’s address in your browser.")}</p>

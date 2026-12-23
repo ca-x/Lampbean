@@ -4,7 +4,15 @@ import NoteCardExport from "./NoteCardExport.jsx";
 import { Button } from "@cloudflare/kumo/components/button";
 import { Input, Textarea } from "@cloudflare/kumo/components/input";
 import { MarkOptions } from "../MarkOptions.jsx";
-import { ArrowUpRightIcon, BookOpenIcon, CaretLeftIcon, CaretRightIcon, CheckIcon, ClockCounterClockwiseIcon, ListBulletsIcon, MagnifyingGlassIcon } from "@phosphor-icons/react";
+import ArrowUpRightIcon from 'kubai-icons-react/line/icons/arrow-up-right';
+import BookOpenIcon from 'kubai-icons-react/line/icons/book-open';
+import ChevronLeftIcon from 'kubai-icons-react/line/icons/chevron-left';
+import ChevronRightIcon from 'kubai-icons-react/line/icons/chevron-right';
+import CheckIcon from 'kubai-icons-react/line/icons/check';
+import HistoryIcon from 'kubai-icons-react/line/icons/history';
+import ListIcon from 'kubai-icons-react/line/icons/list';
+import SearchIcon from 'kubai-icons-react/line/icons/search';
+import { Glyph } from '../Glyph.jsx';
 import { Choice, Feedback, Modal, jsonRequest, readerURL, useAction, useResources } from "./PageParts.jsx";
 import "./notebook.css";
 
@@ -103,7 +111,7 @@ function NoteCard({ entry, kinds, calendar, lang, t, compact, editable, onEdit, 
       {note.conflict_of && <p className="nb-conflict">{t("冲突副本", "Conflicting copy")}</p>}
       <footer className="nb-slip-actions">
         <a href={readerURL(note.doc_id, lang, position ? locator : null)}>
-          {position ? t("查看原文", "Go to passage") : t("打开书籍", "Open book")}<ArrowUpRightIcon aria-hidden="true" size={14}/>
+          {position ? t("查看原文", "Go to passage") : t("打开书籍", "Open book")}<Glyph as={ArrowUpRightIcon} size={14}/>
         </a>
         <Button variant="ghost" onClick={() => onCard(note)}>{t("书摘卡片", "Quote card")}</Button>
         {editable && <Button variant="ghost" onClick={() => onEdit(note)}>{t("编辑笔记", "Edit note")}</Button>}
@@ -118,7 +126,7 @@ function BookGroups({ entries, titles, userId, legacyPrivate, compact = false, .
   return <div className={compact ? "nb-book-list" : "nb-stacks"}>
     {Array.from(books, ([id, group]) => <section key={id} className="nb-book">
       <header className="nb-book-heading">
-        <BookOpenIcon size={20} aria-hidden="true"/>
+        <Glyph as={BookOpenIcon} size={20}/>
         <Heading>{titles.get(id) || id}</Heading>
         {group.length > 1 && <span>{entriesLabel(group.length, props.t)}</span>}
       </header>
@@ -140,7 +148,7 @@ function DateNavigator({ days, index, select, calendar, t }) {
   return <div className="nb-navigator" role="group" aria-label={label}>
     <div className="nb-axis-row">
       <Button variant="ghost" aria-label={t("上一个记录日", "Previous date with entries")} disabled={index === 0} onClick={() => selectIndex(index - 1)}>
-        <CaretLeftIcon aria-hidden="true" size={18}/>
+        <Glyph as={ChevronLeftIcon} size={18}/>
       </Button>
       <div className="nb-track" style={{ "--nb-progress": (100 * index / (days.length - 1)) + "%" }}>
         <div className="nb-track-line" aria-hidden="true">
@@ -151,7 +159,7 @@ function DateNavigator({ days, index, select, calendar, t }) {
           aria-controls="nb-active-day" onChange={event => selectIndex(event.currentTarget.valueAsNumber)}/>
       </div>
       <Button variant="ghost" aria-label={t("下一个记录日", "Next date with entries")} disabled={index === days.length - 1} onClick={() => selectIndex(index + 1)}>
-        <CaretRightIcon aria-hidden="true" size={18}/>
+        <Glyph as={ChevronRightIcon} size={18}/>
       </Button>
     </div>
     <div className="nb-axis-labels"><span>{first}</span><span>{last}</span></div>
@@ -266,12 +274,12 @@ function NotebookPage({ api, user, lang, t, navigate }) {
         {rows.data && <span>{entriesLabel(entries.length, t)}</span>}
       </div>
       <div className="nb-views" role="group" aria-label={t("笔记视图", "Notebook view")}>
-        <Button variant="ghost" aria-pressed={view === "timeline"} onClick={() => setView("timeline")}><ClockCounterClockwiseIcon size={17} aria-hidden="true"/>{t("时间轴", "Timeline")}</Button>
-        <Button variant="ghost" aria-pressed={view === "list"} onClick={() => setView("list")}><ListBulletsIcon size={17} aria-hidden="true"/>{t("列表", "List")}</Button>
+        <Button variant="ghost" aria-pressed={view === "timeline"} onClick={() => setView("timeline")}><Glyph as={HistoryIcon} size={17}/>{t("时间轴", "Timeline")}</Button>
+        <Button variant="ghost" aria-pressed={view === "list"} onClick={() => setView("list")}><Glyph as={ListIcon} size={17}/>{t("列表", "List")}</Button>
       </div>
     </header>
     <div className="nb-filters">
-      <div className="nb-search"><MagnifyingGlassIcon size={17} aria-hidden="true"/>
+      <div className="nb-search"><Glyph as={SearchIcon} size={17}/>
         <Input type="search" aria-label={t("搜索笔记", "Search notes")} placeholder={t("搜索书名、摘录或想法", "Search books, passages or reflections")} value={query} onChange={event => setQuery(event.target.value)}/>
       </div>
       <Choice hideLabel label={t("类型", "Type")} value={type} onChange={setType} options={typeOptions}/>
@@ -326,7 +334,7 @@ function NotebookPage({ api, user, lang, t, navigate }) {
           <div className="nb-color-options">{Object.entries(colors).map(([color, labels]) => <label key={color} className="nb-color-option" data-note-color={color}>
             <input type="radio" name="nb-note-color" value={color} checked={editor.color === color}
               onChange={() => setEditor({ ...editor, color })}/>
-            <span className="nb-swatch"><CheckIcon size={14} weight="bold" aria-hidden="true"/></span>{t(...labels)}
+            <span className="nb-swatch"><Glyph as={CheckIcon} size={14} strokeWidth={2.5}/></span>{t(...labels)}
           </label>)}</div>
         </fieldset>
         <Feedback error={editor.error} t={t}/>
