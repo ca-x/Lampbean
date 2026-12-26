@@ -1,13 +1,33 @@
 """Run with python3 scripts/test_release.py."""
 import tempfile
 import unittest
+import zipfile
+from unittest.mock import patch
 from pathlib import Path
 
+import package
 from release_assets import collect
 from verify_package_run import REQUIRED, verify
 
 
 class ReleaseTests(unittest.TestCase):
+    def test_android_label_is_not_an_apk_path(self):
+        def build(args, cwd):
+            self.assertEqual(args[args.index("--name") + 1], "@string/app_name")
+            stage = args[args.index("--out") + 1]
+            with zipfile.ZipFile(stage / "@stringapp_name.apk", "w") as apk:
+                for abi in package.ANDROID_ABIS:
+                    apk.writestr(f"lib/{abi}/libnsh.so", b"native")
+
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch.object(package, "DIST", Path(folder)),
+            patch.object(package, "run", build),
+        ):
+            package.native("android")
+            version = package.app_manifest()["version"]
+            self.assertTrue((Path(folder) / "android" / f"Lampbean-{version}-android-arm64-v8a-x86_64.apk").is_file())
+
     def test_required_binaries_without_docker_or_mac_cli(self):
         with tempfile.TemporaryDirectory() as folder:
             src = Path(folder) / "incoming"

@@ -152,7 +152,6 @@ def native(target):
         stage = Path(work)
         args = [NSH, "package", "--target", target, "--out", stage]
         if target == "android":
-            # NSH uses --name for both android:label and the unsigned build's output path.
             # aapt2 links this reference to client/android/res before NSH signs the APK.
             args.extend(["--name", ANDROID_LABEL, "--abi", ",".join(ANDROID_ABIS), "--format", "apk"])
             key, alias = os.getenv("LAMPBEAN_KEYSTORE"), os.getenv("LAMPBEAN_KEY_ALIAS")
@@ -166,7 +165,12 @@ def native(target):
         if target in {"linux", "windows"}:
             run([sys.executable, ROOT / "client/scripts/desktop_names.py", target, stage])
         if target == "android":
-            apk = stage / f"{ANDROID_LABEL}.apk"
+            # NSH 0.10.1 strips the slash in @string/app_name from the output filename.
+            # Use the sole APK in this build's private staging directory, not the label.
+            apks = [path for path in stage.rglob("*.apk") if path.is_file()]
+            if len(apks) != 1:
+                raise SystemExit(f"Expected one APK in {stage}, found {len(apks)}.")
+            apk = apks[0]
             with zipfile.ZipFile(apk) as archive:
                 for abi in ANDROID_ABIS:
                     if not archive.getinfo(f"lib/{abi}/libnsh.so").file_size:
