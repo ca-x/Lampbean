@@ -1717,6 +1717,25 @@ export interface Operations {
       "500": Schemas["ApiError"] | string;
     };
   };
+  getSectionBatch: {
+    path: {
+      id: string;
+    };
+    query: {
+      start: number;
+    };
+    responses: {
+      "200": {
+        hash: string;
+        sections: Array<string>;
+      };
+      "400": Schemas["ApiError"] | string;
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "404": Schemas["ApiError"] | string;
+      "500": Schemas["ApiError"] | string;
+    };
+  };
   getSection: {
     path: {
       id: string;
@@ -3469,6 +3488,9 @@ export interface Paths {
   "/api/v1/docs/{id}/toc": {
     get: Operations["getToc"];
   };
+  "/api/v1/docs/{id}/sections": {
+    get: Operations["getSectionBatch"];
+  };
   "/api/v1/docs/{id}/sections/{index}": {
     get: Operations["getSection"];
   };
@@ -3920,6 +3942,8 @@ export const endpoints = {
   getCover: { method: "GET", path: "/api/v1/docs/{id}/cover", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"], ["ReadKey"], ["OpdsKey"]] },
   /** Read the table of contents */
   getToc: { method: "GET", path: "/api/v1/docs/{id}/toc", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"], ["ReadKey"]] },
+  /** Download consecutive sanitized sections for offline reading */
+  getSectionBatch: { method: "GET", path: "/api/v1/docs/{id}/sections", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"], ["ReadKey"]] },
   /** Read a sanitized reflow section */
   getSection: { method: "GET", path: "/api/v1/docs/{id}/sections/{index}", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"], ["ReadKey"]] },
   /** Fetch an embedded resource */

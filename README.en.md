@@ -8,14 +8,14 @@ Lampbean is a self-hostable reader for your own PDFs, ebooks and comics. Highlig
 
 [View the bookshelf in dark mode](docs/screenshots/shelf-desktop-dark-en.png)
 
-This guide covers v0.8.2, native app build 18. [Release notes](docs/releases/v0.8.2.md#lampbean-v082)
+This guide covers v0.8.3, native app build 19. [Release notes](docs/releases/v0.8.3.md#lampbean-v083)
 
 ## Open a library
 
 Download the desktop apps, Android APK, Apple mobile builds and command-line tools from [GitHub Releases](https://github.com/ca-x/Lampbean/releases/latest). To host a library, start the published container image.
 
 ```sh
-docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/lampbean:0.8.2
+docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/lampbean:0.8.3
 ```
 
 | Edition | Getting started |
@@ -29,9 +29,9 @@ docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/l
 To start the packaged image directly, load the archive and mount a volume.
 
 ```sh
-gzip -dc dist/docker/lampbean-0.8.2-linux-amd64.tar.gz | docker load
+gzip -dc dist/docker/lampbean-0.8.3-linux-amd64.tar.gz | docker load
 docker run -d --name lampbean -p 8080:8080 \
-  -v lampbean-data:/data lampbean:0.8.2
+  -v lampbean-data:/data lampbean:0.8.3
 ```
 
 ### Set up the server
@@ -54,6 +54,8 @@ The same page lists your connected clients and identifies this device. Disconnec
 
 ## Reading and transfer
 
+- Select **Reading · count** to see unfinished books in the current view. Select it again to restore the list. Opening **Continue reading** keeps the card on the shelf. Use × to dismiss it.
+- In the browser, press `/` to focus shelf search. If a title or author search returns one book, press `Enter` to open it. In the reader, press `I` to show or hide your position in immersive mode. Tap the position at the bottom or press `G` to preview other locations. With the text area focused, press `?` for shortcuts.
 - A new shelf starts empty. Import your first book from your device. Use **Shelf layout** to switch between the grid and the list. In the grid, open **Shelf style** to choose light oak, dark walnut, matte steel, frosted glass or library green. The app remembers your choices on this device.
 - Give a book several categories and keep it in one folder. Drop one cover on another, name the new folder and both books move into it. You can also select several books and move them together. Long-press on a touch screen or use **Organize** to choose a destination with the keyboard.
 - Within a folder, drop books on the parent or shelf root to move them out. After moving the last book, choose whether to keep the empty folder. Lampbean checks for books and subfolders again before deleting it. New contents added by another device keep the folder in place. Deleting a folder explicitly in folder management moves its books and immediate subfolders up one level.
@@ -66,7 +68,7 @@ The same page lists your connected clients and identifies this device. Disconnec
 - Select text to highlight it or add a solid, dashed, double or wavy underline. Tap an underline or its margin marker to change its color or stroke, select the original passage, add a thought, or delete the mark. The notebook groups entries by their last edit date in your reading time zone. Switch to the list or export your notes as Markdown or JSON.
 - Open **Markup tools** to draw rectangles, lines or arrows, place a sticky note, or strike through selected text. Shapes in an EPUB stay anchored to their paragraph when the type size changes. Export a PDF copy with standard annotations while keeping the original.
 - Choose **Quote card** below a note to preview and download a PNG. Select a built-in illustration, a personal picture or a plain text card. Long passages continue on additional cards. In **Settings → General → Quote cards**, add personal pictures and choose a default for this account on this device. A different picture selected in the export window applies to that export. On Android, the app opens card export and picture settings in the system browser so you can save the PNG.
-- **Save for offline reading** stores a copy in the current browser. EPUB books keep their publication styles and embedded fonts. Pending edits replay when that account reconnects. Browser offline support requires HTTPS or localhost.
+- **Save for offline reading** stores a copy in the current browser. Reflowable books such as TXT and EPUB download in batches. Once saved, chapters open from local storage first. EPUB books keep their publication styles and embedded fonts. **Manage offline copy** removes local book files without deleting progress or notes. Pending edits replay when that account reconnects. Browser offline support requires HTTPS or localhost.
 - Tap the middle of the page to show contents, progress, typography and bookmarks. Tap either side to turn. A first-read hint explains the zones on a phone. Under **Reading settings → Tap zones**, set the left and right zones independently to 15%–40% of the screen or restore equal thirds.
 - Open the position in the reader footer to preview a chapter or page before jumping. Travel back and forward after opening a contents entry, search result or note. Enable a reading reminder and timed page turns independently.
 - Enable e-ink mode in Settings or the reader’s appearance panel for higher contrast and static controls on this device. Save your typography choices as the defaults for new books.
@@ -157,7 +159,7 @@ The reader ships Mozilla PDF.js for PDFs and Readium CSS for flowing publication
 
 ## Build and package
 
-Use stable Rust, Node.js 22 or later, npm, Python 3.12 or later, and NSH 0.10.1. Run these commands from the repository root.
+Use stable Rust, Node.js 22 or later, npm, Python 3.12 or later, and NSH 0.11.0. Run these commands from the repository root.
 
 ```sh
 # The installer prints the directory containing the nsh executable.
@@ -174,7 +176,7 @@ python3 scripts/package.py docker
 | Linux, Windows and macOS desktop | Run `python3 scripts/package.py linux`, `windows` or `macos` on the corresponding system. Linux requires GTK4 and WebKitGTK 6.0. Windows uses WebView2 and macOS uses WebKit. |
 | Android phones and tablets | `python3 scripts/package.py android` builds one APK with arm64-v8a and x86_64. The workflow uses JDK 21, Android SDK 36, Build Tools 36.0.0, NDK 27.2.12479018, Clang and both Rust Android targets. Configure a keystore for distribution signing. |
 | iPhone and iPad | Run `python3 scripts/package.py ios-simulator` on macOS with Xcode. Use `ios` for an unsigned device app. To produce an installable signed IPA, set `LAMPBEAN_IOS_IDENTITY` and `LAMPBEAN_IOS_PROFILE` and use `ios`. |
-| Docker | `docker build -t lampbean:0.8.2 .` builds the server from source. It runs as UID 10001 and stores its library under `/data`. |
+| Docker | `docker build -t lampbean:0.8.3 .` builds the server from source. It runs as UID 10001 and stores its library under `/data`. |
 
 Platform archives are written to `dist/`. The [binary workflow](.github/workflows/package.yml) builds on each operating system and publishes `SHA256SUMS` with the downloads. The macOS ARM64 CLI archive is included if ready at publication time; the desktop app is independent. For iOS, choose the Apple Silicon simulator ZIP or the device ZIP for self-signing. A distribution certificate and provisioning profile enable the signed IPA.
 
@@ -186,7 +188,7 @@ Create an MCP key in **Settings → MCP** and connect a client such as Codex to 
 
 ## Development
 
-`crates/rd-format` imports documents, renders pages and runs OCR. `crates/rd-store` owns SQLite, accounts, library records, notes and synchronization. `crates/rd-api` serves the CLI and native hosts. `client/` holds the NSH desktop, phone and tablet interfaces. Desktop uses nsh-longbridge and nsh-icon. `web/` contains the React, Kumo and Kubai Icons browser application and the reading, import and transfer pages shared with native WebViews.
+`crates/rd-format` imports documents, renders pages and runs OCR. `crates/rd-store` owns SQLite, accounts, library records, notes and synchronization. `crates/rd-api` serves the CLI and native hosts. `client/` holds the NSH desktop, phone and tablet interfaces. Desktop uses nsh-ui controls and Kubai icons via nsh-icon. `web/` contains the React, Kumo and Kubai Icons browser application and the reading, import and transfer pages shared with native WebViews.
 
 ```sh
 python3 scripts/package.py web

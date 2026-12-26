@@ -372,6 +372,31 @@ pub fn section(output: &Path, n: u32) -> Result<String> {
     )?)
 }
 
+/// Reads a contiguous offline batch, opening the layout once. Large individual
+/// chapters stay on the single-section path instead of growing the JSON buffer.
+///
+/// # Errors
+/// Returns an error for fixed layouts, out-of-range starts or missing assets.
+pub fn section_batch(output: &Path, start: u32) -> Result<Vec<String>> {
+    let layout = Layout::open(output)?;
+    if start >= layout.pages || !matches!(layout.source, Source::Sections) {
+        return Err(invalid("section out of range"));
+    }
+    let mut remaining = MIB;
+    let mut sections = Vec::new();
+    for n in (start..layout.pages).take(256) {
+        let path = output.join(format!("sections/{n}.html"));
+        let html = match read_limited(&path, remaining) {
+            Ok(bytes) => String::from_utf8(bytes).map_err(invalid)?,
+            Err(FormatError::Limit(_)) => break,
+            Err(error) => return Err(error),
+        };
+        remaining -= html.len() as u64;
+        sections.push(html);
+    }
+    Ok(sections)
+}
+
 /// Renders a fixed page in display orientation as PNG. A scale of one uses points or source pixels.
 ///
 /// # Errors

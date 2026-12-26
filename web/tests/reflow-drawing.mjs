@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 
-const code=await readFile(new URL('../assets/reflow-drawing.js',import.meta.url),'utf8');
+const moduleSource=name=>readFile(new URL('../assets/'+name,import.meta.url),'utf8');
+const dependency=Buffer.from(await moduleSource('reader-paragraphs.js')).toString('base64');
+const code=(await moduleSource('reflow-drawing.js')).replace('./reader-paragraphs.js','data:text/javascript;base64,'+dependency);
 const css=await readFile(new URL('../assets/reader.css',import.meta.url),'utf8');
 const browser=await chromium.launch(process.env.CHROME_BIN?{executablePath:process.env.CHROME_BIN}:{});
 try{

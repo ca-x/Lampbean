@@ -117,6 +117,9 @@ jobs:
           export CHROME_BIN
           node web/tests/browser.mjs target/debug
           node web/tests/reader-interactions.mjs target/debug/rd-local
+          node web/tests/reading-performance.mjs target/debug/rd-local
+          node web/tests/reading-scale.mjs target/debug/rd-local
+          node web/tests/reading-paths.mjs target/debug/rd-local
           node web/tests/reader-discovery.mjs target/debug/rd-local
           node web/tests/reader-assistant.mjs target/debug/rd-local
           node web/tests/reflow-drawing.mjs

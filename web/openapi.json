@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Lampbean reader API",
-    "version": "0.8.2",
+    "version": "0.8.3",
     "license": {
       "name": "Apache License 2.0",
       "identifier": "Apache-2.0"
@@ -3941,6 +3941,90 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        }
+      }
+    },
+    "/api/v1/docs/{id}/sections": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "Resource identifier."
+        },
+        {
+          "name": "start",
+          "in": "query",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "description": "First section (zero-based)."
+        }
+      ],
+      "get": {
+        "operationId": "getSectionBatch",
+        "tags": [
+          "Content"
+        ],
+        "summary": "Download consecutive sanitized sections for offline reading",
+        "security": [
+          {
+            "SessionBearer": []
+          },
+          {
+            "SessionCookie": []
+          },
+          {
+            "ReadKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "At most 256 consecutive sections and 1 MiB of UTF-8 HTML. Advance by the returned count. For an empty array, fetch the oversized section individually and advance by one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "hash",
+                    "sections"
+                  ],
+                  "properties": {
+                    "hash": {
+                      "type": "string"
+                    },
+                    "sections": {
+                      "type": "array",
+                      "maxItems": 256,
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"

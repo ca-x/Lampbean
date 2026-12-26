@@ -148,6 +148,7 @@ blue = Blue
 rose = Rose
 chapter = Chapter
 open-file = Download original
+manage-offline = Manage offline copy
 save-offline = Save for offline reading
 saved-offline = Available offline
 pdf-offline-unavailable = The offline reader could not start. Open this book over HTTPS or localhost and try again.

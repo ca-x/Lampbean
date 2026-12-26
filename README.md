@@ -8,14 +8,14 @@
 
 [查看深色模式书架](docs/screenshots/shelf-desktop-dark-zh.png)
 
-本版为 v0.8.2，原生应用构建号为 18。[发行说明](docs/releases/v0.8.2.md)
+本版为 v0.8.3，原生应用构建号为 19。[发行说明](docs/releases/v0.8.3.md)
 
 ## 开始阅读
 
 从 [GitHub Releases](https://github.com/ca-x/Lampbean/releases/latest) 下载桌面端、Android APK、Apple 移动端构建和命令行包。自托管时可以直接运行官方镜像。
 
 ```sh
-docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/lampbean:0.8.2
+docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/lampbean:0.8.3
 ```
 
 | 使用方式 | 第一次打开 |
@@ -29,9 +29,9 @@ docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/l
 也可以直接加载打包好的镜像，然后创建数据卷并启动服务。
 
 ```sh
-gzip -dc dist/docker/lampbean-0.8.2-linux-amd64.tar.gz | docker load
+gzip -dc dist/docker/lampbean-0.8.3-linux-amd64.tar.gz | docker load
 docker run -d --name lampbean -p 8080:8080 \
-  -v lampbean-data:/data lampbean:0.8.2
+  -v lampbean-data:/data lampbean:0.8.3
 ```
 
 ### 初始化服务端
@@ -54,6 +54,8 @@ LAMPBEAN_ADMIN_PASSWORD_FILE="$PWD/admin-password" \
 
 ## 书架和阅读
 
+- 点「正在读 · 数量」只看当前范围内读过但没读完的书，再点一次恢复。打开「继续阅读」不会关闭这张卡片；不需要时点卡片上的 ×。
+- 在浏览器书架上按 `/` 聚焦搜索。按书名或作者搜索时，只有一个结果就能按 `Enter` 开书。阅读时按 `I` 在沉浸模式显示或隐藏位置，点底部位置或按 `G` 浏览其他位置。正文获得焦点时按 `?` 查看快捷键。
 - 书架布局和材质各有一个入口。用「书架布局」切换网格或列表。在浏览器的网格视图打开「书架样式」选择浅橡木、胡桃木、哑光钢、磨砂玻璃或馆藏绿漆，原生客户端的对应菜单叫「书架款式」。应用会记住此设备的选择。
 - 一本书可属于多个分类，并保存在一个文件夹。把书封拖到另一本书上，为新文件夹命名后两本书就会一起归档。也可以先选多本书，再把它们移入同一个目标。触屏支持长按，键盘可从「整理」选择目标。
 - 在文件夹中，把书拖到上一级或书架根目录可将它移出。移走最后一本书时可以保留或删除空夹。删除前会再次检查书和子文件夹，若其他设备已放入新内容，文件夹会保留。主动从文件夹管理中删除文件夹，会将其书籍和直接子文件夹移回上一级。
@@ -66,7 +68,7 @@ LAMPBEAN_ADMIN_PASSWORD_FILE="$PWD/admin-password" \
 - 选中文字后可高亮、划实线、虚线、双线或波浪线。点按划线或旁边的标记点，可以改颜色和笔触、选中原文、写想法或删除。笔记时间轴按账号时区及最后编辑日期归档，也可切换列表并导出 Markdown 或 JSON。
 - 打开阅读工具中的标注工具，可以画矩形、线段、箭头，放置便签，或给选中的文字加删除线。EPUB 图形锚定段落，调整字号后仍可回到相应位置。PDF 可导出带标准批注的副本，原文件保留。
 - 在笔记下点「书摘卡片」即可预览并下载 PNG。可用内置插画、个人图片或纯文字，长摘录可逐张保存。在「设置 → 通用 → 书摘卡片」添加个人配图并选择当前账号在这台设备上的默认配图。导出窗口里另选图片只用于本次。Android 客户端会用系统浏览器打开卡片与配图设置，方便保存 PNG。
-- 阅读工具中的「保存以供离线阅读」会把书籍保存到当前浏览器。EPUB 的样式与内嵌字体会随书保存。同一账号重新联网后，待提交的修改会自动同步。浏览器离线阅读需要 HTTPS 或 localhost。
+- 阅读工具中的「保存以供离线阅读」会把书籍保存到当前浏览器。TXT、EPUB 等书籍分批保存，完成后优先从本机翻章。EPUB 的样式与内嵌字体会随书保存。通过「管理离线副本」可移除本机文件，保留进度和笔记。同一账号重新联网后，待提交的修改会自动同步。浏览器离线阅读需要 HTTPS 或 localhost。
 - 正文默认收起工具栏。轻触中部可呼出目录、进度、排版和书签，轻触两侧可前后翻页。手机首次阅读会提示操作。在「阅读设置 → 轻点区域」可分别设置左右热区为屏宽的 15% 至 40%，也可恢复三等分。
 - 点页脚的当前位置可以先预览章节或页码再跳转。在目录、搜索结果和笔记之间跳转后可以后退或前进。阅读提醒与定时翻页可分别启用。
 - 在设置或阅读外观中启用本机墨水屏模式，可增强对比度并关闭动画。阅读外观支持为新书保存排版默认值。
@@ -159,7 +161,7 @@ OneDrive 支持 Microsoft 设备代码登录。自托管管理员可在 Entra �
 
 ## 构建与打包
 
-需要稳定版 Rust、Node.js 22 或更新版本、npm、Python 3.12 或更新版本，以及 NSH 0.10.1。以下命令从仓库根目录运行。
+需要稳定版 Rust、Node.js 22 或更新版本、npm、Python 3.12 或更新版本，以及 NSH 0.11.0。以下命令从仓库根目录运行。
 
 ```sh
 # 安装 CLI，脚本输出包含 nsh 的目录
@@ -176,7 +178,7 @@ python3 scripts/package.py docker
 | Linux / Windows / macOS 桌面 | 在相应系统运行 `python3 scripts/package.py linux`、`windows` 或 `macos`。Linux 需要 GTK4 和 WebKitGTK 6.0；Windows 与 macOS 分别使用系统 WebView2 和 WebKit。 |
 | Android 手机和平板 | `python3 scripts/package.py android` 生成包含 arm64-v8a 与 x86_64 的 APK。工作流使用 JDK 21、Android SDK 36、Build Tools 36.0.0、NDK 27.2.12479018、Clang 和对应的两个 Rust Android 目标。分发签名通过 keystore 配置。 |
 | iPhone 和 iPad | 在 macOS 与 Xcode 上运行 `python3 scripts/package.py ios-simulator`。未签名的真机应用使用 `ios`。构建可安装的签名 IPA 时设置 `LAMPBEAN_IOS_IDENTITY` 与 `LAMPBEAN_IOS_PROFILE`。 |
-| 容器 | `docker build -t lampbean:0.8.2 .` 从源码构建服务端；容器以 UID 10001 使用 `/data`。 |
+| 容器 | `docker build -t lampbean:0.8.3 .` 从源码构建服务端；容器以 UID 10001 使用 `/data`。 |
 
 按平台生成的文件位于 `dist/`。[二进制工作流](.github/workflows/package.yml) 在各平台打包，发布页附有 `SHA256SUMS`。macOS ARM64 命令行包在发布时已就绪才会附带，不影响桌面版。iOS 提供 Apple Silicon 模拟器 ZIP 和供自行签名的真机 ZIP；配置发行证书和描述文件后还会生成 IPA。
 
@@ -188,7 +190,7 @@ python3 scripts/package.py docker
 
 ## 开发
 
-`crates/rd-format` 解析文档、渲染页面和识别文字。`crates/rd-store` 管理 SQLite、账号、书库、笔记和同步。`crates/rd-api` 为 CLI 与原生宿主提供 HTTP 接口。`client/` 包含 NSH 桌面、手机和平板界面。桌面端使用 nsh-longbridge 控件和 nsh-icon 图标。`web/` 包含 React + Kumo + Kubai Icons 浏览器应用，以及浏览器和原生 WebView 共用的阅读、导入和传书页面。
+`crates/rd-format` 解析文档、渲染页面和识别文字。`crates/rd-store` 管理 SQLite、账号、书库、笔记和同步。`crates/rd-api` 为 CLI 与原生宿主提供 HTTP 接口。`client/` 包含 NSH 桌面、手机和平板界面。桌面端使用 nsh-ui 控件和 nsh-icon 的 Kubai 图标。`web/` 包含 React + Kumo + Kubai Icons 浏览器应用，以及浏览器和原生 WebView 共用的阅读、导入和传书页面。
 
 ```sh
 python3 scripts/package.py web

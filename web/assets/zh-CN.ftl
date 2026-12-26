@@ -143,6 +143,7 @@ blue = 蓝色
 rose = 玫瑰色
 chapter = 章
 open-file = 下载原文件
+manage-offline = 管理离线副本
 save-offline = 保存以供离线阅读
 saved-offline = 已可离线阅读
 pdf-offline-unavailable = 离线阅读器未能启动。请通过 HTTPS 或 localhost 打开此书后重试。

@@ -1,15 +1,15 @@
 import { platform, Text, View, type JSX } from "nsh";
-import { Button, Input, InputGroup, InputGroupAddon, Kbd } from "nsh-longbridge";
+import { Button, Input, InputGroup, InputGroupAddon, Kbd } from "nsh-ui";
 import { Icon } from "nsh-icon";
-import { LibraryBig, NotebookPen, ChartNoAxesColumn, Send, Settings, BookOpen, Grid2X2, List,
-  Monitor, Server, ChevronDown, ChevronRight, Search as Magnifier, FileUp, Folders, X } from "nsh-icon-lucide";
+import { Bookshelf, NotebookPen, ChartBar, Send, Settings, BookOpen, Grid, List,
+  Monitor, Server, ChevronDown, ChevronRight, Search as Magnifier, FileUp, Folders, X } from "nsh-icon-kubai";
 import { sections } from "./web/src/model";
 import * as s from "./web/src/service";
 import { tr } from "./web/src/strings";
 import { Mark } from "./web/src/ui";
 
-const icons = {shelf:LibraryBig, notes:NotebookPen, stats:ChartNoAxesColumn, transfer:Send, settings:Settings,
-  grid:BookOpen, gallery:Grid2X2, list:List, next:ChevronRight, down:ChevronDown, dismiss:X};
+const icons = {shelf:Bookshelf, notes:NotebookPen, stats:ChartBar, transfer:Send, settings:Settings,
+  grid:BookOpen, gallery:Grid, list:List, next:ChevronRight, down:ChevronDown, dismiss:X};
 function Symbol(p:{name:keyof typeof icons; size:number; selected?:boolean}) {
   return <Icon icon={icons[p.name]} size={p.size} strokeWidth={p.selected?2:1.75}
     class={p.selected?"text-accent-foreground":"text-muted-foreground"}/>;
@@ -65,11 +65,11 @@ function ShelfTitle(p:{title:string; count:string; cloud:boolean; organize:()=>v
   </View>;
 }
 
-function Search(p:{value:string; change:(value:string)=>void; placeholder:string; focusRef:(focus:()=>void)=>void}) {
+function Search(p:{value:string; change:(value:string)=>void; placeholder:string; submit:()=>void; focusRef:(focus:()=>void)=>void}) {
   return <InputGroup class="flex-1 bg-card">
     <InputGroupAddon><Icon icon={Magnifier} size={17} class="text-muted-foreground"/></InputGroupAddon>
     <Input ref={r=>p.focusRef(()=>r.focus())} testID="shelf-search" cleanable={false} accessibilityLabel={tr("search")}
-      placeholder={p.placeholder} value={p.value} onChange={e=>p.change(e.value)}/>
+      placeholder={p.placeholder} value={p.value} onChange={e=>p.change(e.value)} onSubmit={p.submit}/>
     <If when={!p.value}><InputGroupAddon align="inlineEnd"><Kbd>{platform.os==="macos"?"⌘ F":"Ctrl F"}</Kbd></InputGroupAddon></If>
   </InputGroup>;
 }

@@ -131,6 +131,22 @@ async fn recorded_prefix_survives_reopening_and_receipts_are_owned() {
         post(&reopened, owner, &finish, Value::Null)
     );
     assert_eq!(a, b);
+    let book = format!("/docs/{}", a["doc_id"].as_str().unwrap());
+    let sections = format!("{book}/sections?start=0");
+    let (status, page) = call(&app, owner, "GET", &sections, vec![]).await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, metadata) = call(&app, owner, "GET", &book, vec![]).await;
+    assert_eq!(page["hash"], metadata["hash"]);
+    assert!(
+        page["sections"][0]
+            .as_str()
+            .unwrap()
+            .contains("Accession notes")
+    );
+    assert_eq!(
+        call(&app, other, "GET", &sections, vec![]).await.0,
+        StatusCode::NOT_FOUND
+    );
     let reused = post(&app, owner, "/uploads", info.clone()).await;
     assert_eq!(reused["doc_id"], a["doc_id"]);
     let independent = post(&app, other, "/uploads", info).await;

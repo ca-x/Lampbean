@@ -147,6 +147,9 @@ test("server last_read_at orders the shelf and marks a book just started on anot
   await app.waitFor("label:Continue reading · Voyages");await app.waitFor("Just started");
   expect(app.layout("id:book-newest")!.y).toBeLessThan(app.layout("id:book-b1")!.y);
   expect(app.layout("id:book-b1")!.y).toBeLessThan(app.layout("id:book-unopened")!.y);
+  await app.press("label:Reading · 2");
+  expect(app.shows("id:book-unopened")).toBe(false);
+  await app.press("label:Reading · 2");await app.waitFor("id:book-unopened");
   await app.press("label:Reading status");await app.press("role:option[Unread]");
   await app.waitFor("id:book-unopened");expect(app.shows("id:book-newest")).toBe(false);
 });

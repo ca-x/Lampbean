@@ -1,3 +1,5 @@
+import {firstVisibleBlock,paragraphSelector,replaceSection,sectionBlocks} from './reader-paragraphs.js';
+import {observeImages} from './reader-images.js';
 import {ocrPanel} from './reader-ocr.js';
 import {otherDevicePlace, samePlace} from './reader-handoff.js';
 import { $, api, button, el, errorText, exitPage, json, lang, showError, t, uid, windowTitle } from './common.js';
@@ -26,9 +28,9 @@ let owner,doc,toc=[],annotations=[],fonts=[],pdf,position=0,paragraph=0,savedRan
 let prefs,tapZones,device,flushing,offlineFile,loadController,serviceMode;
 let column=0,columns=[],searchTerm='',requestedPosition=0,ready=false;
 let controls, navigation, unmountPanel, sheetOpener, sheetMotion, turnMotion, lastTurn=-Infinity;
-let offlineDownload, clock;
-let offlineSaved=false;
-let noteCards, refreshPins, pdfView, pdfToolbar, outline, panning=false, sectionImages;
+let offlineDownload, offlinePercent, clock;
+let offlineSaved=false, hasSavedSections=false;
+let noteCards, refreshPins, pdfView, pdfToolbar, outline, panning=false;
 const wholePdf=()=>doc?.format==='pdf' && prefs.view==='whole';
 function facingFixed(){
   const enabled=doc.format==='pdf'?prefs.pdfFacing:prefs.mode==='spread';
@@ -111,7 +113,11 @@ function showTapHint() {
 function dismissTapHint() {
   if($('notice').hasAttribute('data-tap-hint'))$('notice').hidden=true;
 }
-async function readData(name,fetchValue) {
+async function readData(name,fetchValue,preferSaved=false) {
+  if(preferSaved){
+    const saved=await cached(key(name));
+    if(saved!==undefined)return saved;
+  }
   try {const value=await fetchValue();await remember(key(name),value);return value;}
   catch(e){if(e.status||e.name==='AbortError')throw e;const saved=await cached(key(name));if(saved===undefined)throw e;return saved;}
 }
@@ -203,7 +209,7 @@ function positionOf(loc){return loc.page??loc.section??0;}
 function jumpIndex(index){return openPosition(doc.kind==='fixed'?{page:index}:{section:index});}
 function openSkim(){
   if(!ready)return;
-  const root=modal('skim',$('position'));
+  const root=modal('skim',document.body.classList.contains('immersive')?document.activeElement:$('position'));
   const trail=[];
   if(backward.length)trail.push({label:'return-position',location:backward.at(-1),activate:()=>travel(backward,forward)});
   if(forward.length)trail.push({label:'forward-position',location:forward.at(-1),activate:()=>travel(forward,backward)});
@@ -330,7 +336,7 @@ function prefsPanel(opener) {
       informPosition();
     }});
 }
-function paragraphs(){return [...article.querySelectorAll('p,li,h1,h2,h3,h4,blockquote,pre,figcaption')];}
+function paragraphs(){return sectionBlocks(article);}
 function rangeIn(root,quote,anchor) {
   if(!quote)return null;
   const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),nodes=[];let full='',n;
@@ -354,11 +360,17 @@ function updateBookmark() {
   navigation.setBookmark(saved);
   b.setAttribute('aria-pressed',String(saved));b.title=t(saved?'remove-bookmark':'bookmark');b.setAttribute('aria-label',b.title);
 }
+let guidedBlock=null;
 function updateGuide() {
-  const old=article.querySelector('[data-guided]');
-  const next=prefs.guide&&doc.kind==='reflow'?paragraphs().slice(paragraph).find(p=>p.matches('p,li,blockquote,pre,figcaption')):null;
-  if(old===next)return;
-  old?.removeAttribute('data-guided');next?.setAttribute('data-guided','');
+  let next=null;
+  if(prefs.guide&&doc.kind==='reflow'){
+    const nodes=paragraphs();
+    for(let i=paragraph;i<nodes.length;i++)if(nodes[i].matches('p,li,blockquote,pre,figcaption')){next=nodes[i];break;}
+  }
+  if(guidedBlock===next)return;
+  guidedBlock?.removeAttribute('data-guided');
+  guidedBlock=next;
+  guidedBlock?.setAttribute('data-guided','');
 }
 function wrapMark(range,annotation) {
   const start=range.startContainer,end=range.endContainer,from=range.startOffset,to=range.endOffset;
@@ -474,13 +486,18 @@ function updateFolio(){
   const screens=doc.kind==='reflow' && prefs.mode==='paged' && prefs.direction!=='vertical' && viewport.clientWidth
     ? t('chapter-screen',{current:1+Math.round(flowOffset()/viewport.clientWidth),total:1+Math.round(flowLimit()/viewport.clientWidth)}) : '';
   const text=[chapter,screens||locationText(position),readingPercent()+'%'].filter(Boolean).join(' · ');
-  if(folio.textContent!==text)folio.textContent=text;
+  if(folio.firstElementChild.textContent!==text){
+    folio.firstElementChild.textContent=text;
+    folio.setAttribute('aria-label',t('skim')+' · '+text);
+  }
 }
+let reportedOffset=0;
 function informPosition() {
   updateFolio();
   pdfToolbar?.page(position);
   outline?.update(position,readingPercent());
   const canScroll=doc.kind==='reflow', offset=flowOffset();
+  reportedOffset=offset;
   const spread=doc.kind==='fixed'&&facingFixed();
   navigation.update({page:position,total:doc.pages,label:locationText(position),rtl:viewport.dir==='rtl',
     previous:(spread?spreadStart(position):position)>0 || canScroll&&offset>2 || prefs.view==='columns'&&column>0,
@@ -526,7 +543,9 @@ function cleanSection(html,n) {
   }
   return body;
 }
-const readAsset=(path,signal)=>readData('asset/'+path,async()=>(await api(path.slice('/api/v1'.length),{signal})).blob());
+// Only a completed download of this exact revision may bypass revalidation.
+const readSection=(n,signal)=>readData('section/'+n,async()=>(await api(resource+'/sections/'+n,{signal})).text(),hasSavedSections);
+const readAsset=(path,signal)=>readData('asset/'+path,async()=>(await api(path.slice('/api/v1'.length),{signal})).blob(),hasSavedSections);
 
 // rd-format's CSS parser has already resolved every font source to a flat,
 // content-addressed resource. Only those generated references need rebasing
@@ -535,12 +554,12 @@ const publicationFont=/url\("([0-9a-f]{64}\.(?:woff2?|ttf|otf))"\)/g;
 function publicationFonts(css) {
   return new Set(Array.from(css.matchAll(publicationFont),([,name])=>origin+'/resources/'+name));
 }
-async function savePublicationStyle(path) {
+async function savePublicationStyle(path,signal) {
   const entry=key('publication-style/'+path);
   if(await cached(entry)!==undefined)return;
-  const css=await (await api(path.slice('/api/v1'.length))).text();
+  const css=await (await api(path.slice('/api/v1'.length),{signal})).text();
   for(const fontPath of publicationFonts(css)){
-    if(!await cached(key('asset/'+fontPath)))await readAsset(fontPath);
+    if(!await cached(key('asset/'+fontPath)))await readAsset(fontPath,signal);
   }
   // Publish the offline copy only after all of its font files are on this device.
   await remember(entry,css);
@@ -562,55 +581,30 @@ async function savedStyleURL(path) {
   linkedBlobs.set(path,url);
   return url;
 }
-async function publicationStyles(body,download=false) {
+async function publicationStyles(body,download,signal) {
   for(const link of body.querySelectorAll('link[rel~="stylesheet"][href]')){
     const path=link.getAttribute('href');
     if(!path.startsWith(origin+'/resources/'))continue;
-    if(download)await savePublicationStyle(path);
+    if(download)await savePublicationStyle(path,signal);
     else link.href=await savedStyleURL(path);
   }
 }
-async function sectionAssets(body,attach,signal) {
+async function sectionAssets(body,savedImages,signal) {
   const images=body.querySelectorAll('img[src]');
-  if(attach){
+  if(!savedImages){
     // The text can paint before any illustrations finish downloading.
     for(const img of images){
       img.dataset.readingSrc=img.getAttribute('src');img.removeAttribute('src');
     }
   }else{
-    for(const path of new Set([...images].map(img=>img.getAttribute('src')))){
-      if(path.startsWith(origin+'/resources/'))await readAsset(path,signal);
+    for(const img of images){
+      const path=img.getAttribute('src');
+      if(!path.startsWith(origin+'/resources/') || savedImages.has(path))continue;
+      await readAsset(path,signal);
+      savedImages.add(path);
     }
   }
-  await publicationStyles(body,!attach);
-}
-function loadSectionImages(signal){
-  // Only load images approaching the viewport. Keep two reads in flight and
-  // release every object URL when leaving this chapter.
-  const waiting=new Set();
-  let active=0;
-  function pump(){
-    while(active<2 && waiting.size && !signal.aborted){
-      const img=waiting.values().next().value;waiting.delete(img);
-      const path=img.dataset.readingSrc;
-      sectionImages.unobserve(img);active++;
-      readAsset(path,signal).then(data=>{
-        if(signal.aborted||!img.isConnected)return;
-        const url=URL.createObjectURL(data);img.dataset.temporaryUrl=url;img.src=url;
-      }).catch(e=>{if(!signal.aborted)img.alt=img.alt||errorText(e);}).finally(()=>{active--;pump();});
-    }
-  }
-  sectionImages=new IntersectionObserver(entries=>{
-    for(const {target,isIntersecting} of entries){
-      if(!isIntersecting){waiting.delete(target);continue;}
-      if(target.dataset.temporaryUrl)continue;
-      waiting.add(target);
-    }
-    pump();
-  },{root:viewport,rootMargin:'128px'});
-  for(const img of article.querySelectorAll('img[data-reading-src]')){
-    if(img.dataset.readingSrc.startsWith(origin+'/resources/'))sectionImages.observe(img);
-  }
+  await publicationStyles(body,!!savedImages,signal);
 }
 async function showPage(target,para=0,{end=false,anchor,animate=false}={}) {
   if(!doc)return;
@@ -619,7 +613,6 @@ async function showPage(target,para=0,{end=false,anchor,animate=false}={}) {
   loadController?.abort();loadController=new AbortController();
   if(wholePdf())return showPdf(n,anchor,version);
   if(pdfView){const old=pdfView;pdfView=null;(await old).close();document.body.classList.remove('pdf-workspace');}
-  sectionImages?.disconnect();
   const body=document.createDocumentFragment();
   if(n!==position)column=0;
   const reflow=doc.kind==='fixed'&&prefs.view==='reflow';
@@ -643,16 +636,18 @@ async function showPage(target,para=0,{end=false,anchor,animate=false}={}) {
       body.append(frame(sheet,rect,width*prefs.zoom,prefs.fit==='height'?(viewport.clientHeight-24)*prefs.zoom:Infinity));
     }
   }else{
-    const html=await readData('section/'+n,async()=>(await api(resource+'/sections/'+n,{signal:loadController.signal})).text());
+    const html=await readSection(n,loadController.signal);
     const section=cleanSection(html,n);
-    await sectionAssets(section,true);
-    body.append(...section.childNodes);
+    await sectionAssets(section);
+    while(section.firstChild)body.append(section.firstChild);
   }
   if(version!==renderVersion)return;
   position=n;paragraph=para;article.className=doc.kind==='fixed'&&!reflow?'fixed '+prefs.theme:'';
   if(doc.kind==='reflow')layoutSection();
   for(const img of article.querySelectorAll('[data-temporary-url]'))URL.revokeObjectURL(img.dataset.temporaryUrl);
-  article.replaceChildren(body);if(doc.kind==='reflow')loadSectionImages(loadController.signal);viewport.scrollTo(0,0);
+  replaceSection(article,body);
+  if(doc.kind==='reflow')observeImages(article,viewport,origin+'/resources/',readAsset,loadController.signal,errorText);
+  viewport.scrollTo(0,0);
   savedRange=null;$('selection').hidden=true;
   if(end){
     if(horizontalFlow())viewport.scrollLeft=(viewport.dir==='rtl'?-1:1)*flowLimit();else viewport.scrollTop=flowLimit();
@@ -723,8 +718,7 @@ function readingTop(box){
 function visibleParagraph() {
   if(doc.kind!=='reflow')return 0;
   const box=viewport.getBoundingClientRect(),top=readingTop(box);
-  const ps=paragraphs(),i=ps.findIndex(p=>Array.from(p.getClientRects()).some(r=>r.bottom>top&&r.top<box.bottom&&r.right>box.left+3&&r.left<box.right-3));
-  return i<0?Math.min(paragraph,Math.max(0,ps.length-1)):i;
+  return firstVisibleBlock(article,box,top,paragraph);
 }
 function failed(err){
   if(err.name==='AbortError')return;
@@ -733,7 +727,7 @@ function failed(err){
   box.append(el('p',message));
   if(id)box.append(button(t('retry'),()=>ready?showPage(requestedPosition).catch(failed):location.reload()));
   if(doc){const link=el('a',t('original'));link.href=origin+'/file';link.download=doc.title+'.'+doc.format;box.append(link);}
-  article.replaceChildren(box);
+  replaceSection(article,box);
   setImmersive(false);
 }
 function go(step, automatic = false) {
@@ -783,7 +777,7 @@ function capture(r) {
   const node=r.startContainer.nodeType===1?r.startContainer:r.startContainer.parentElement;
   const scope=node.closest('.sheet,.pdfViewer .page')||article,pre=r.cloneRange();pre.selectNodeContents(scope);pre.setEnd(r.startContainer,r.startOffset);
   const post=r.cloneRange();post.selectNodeContents(scope);post.setStart(r.endContainer,r.endOffset);
-  const loc=locator(Number(scope.dataset.page??position),Math.max(0,paragraphs().indexOf(node.closest('p,li,h1,h2,h3,blockquote'))));
+  const loc=locator(Number(scope.dataset.page??position),Math.max(0,paragraphs().indexOf(node.closest(paragraphSelector))));
   loc.anchor={quote,prefix:pre.toString().slice(-24),suffix:post.toString().slice(0,24)};
   if(doc.kind==='fixed' && scope.matches('.sheet,.pdfViewer .page')){
     const box=drawingBounds(scope),rect=r.getBoundingClientRect();
@@ -924,6 +918,18 @@ function queuePosition(){
   positionPending=true;
   if(!progressTimer)progressTimer=setTimeout(()=>writePosition().catch(e=>notice(errorText(e))),3000);
 }
+// A back action can arrive even before the scroll event, not just during its debounce.
+function checkpointViewport(){
+  if(ready && doc.kind==='reflow' && flowOffset()!==reportedOffset){
+    clearTimeout(scrollTimer);
+    paragraph=visibleParagraph();
+    informPosition();queuePosition();
+  }
+  return writePosition();
+}
+function leaveReader(){
+  checkpointViewport().then(exitPage).catch(e=>notice(errorText(e)));
+}
 function writePosition() {
   clearTimeout(progressTimer);progressTimer=null;
   if(!positionPending||!doc||!owner)return checkpoint;
@@ -1054,7 +1060,43 @@ async function syncDictionary(invalidate=false){
   if(trigger.hidden)dismissDictionary();
   if(!$('selection').hidden)placeSelection();
 }
+async function saveSections(signal,progress){
+  const savedImages=new Set();
+  let batch=true;
+  for(let start=0;start<doc.pages;){
+    signal.throwIfAborted();
+    let sections=[];
+    if(batch){
+      try{
+        const page=await api(resource+'/sections?start='+start,{signal});
+        if(!page || page.hash!==doc.hash || !Array.isArray(page.sections) || page.sections.length>Math.min(256,doc.pages-start) ||
+          !page.sections.every(html=>typeof html==='string'))throw Error(t('connection-error'));
+        sections=page.sections;
+      }catch(error){
+        // Older servers only have the single-section route. Never mask an access denial.
+        if(error.status!==404 && error.status!==405 && !(error instanceof TypeError))throw error;
+        signal.throwIfAborted();
+        batch=false;
+      }
+    }
+    if(sections.length){
+      signal.throwIfAborted();
+      await readerEntry(session,'readwrite',store=>{
+        sections.forEach((html,i)=>store.put(html,key('section/'+(start+i))));
+      },id);
+    }else{
+      // A chapter larger than the batch budget travels as ordinary HTML.
+      sections=[await readSection(start,signal)];
+    }
+    for(const html of sections){
+      signal.throwIfAborted();
+      if(/<(?:img|link)\b/i.test(html))await sectionAssets(cleanSection(html,start),savedImages,signal);
+      progress(++start,doc.pages);
+    }
+  }
+}
 async function downloadOffline(signal, progress) {
+  if(doc.kind==='reflow')return saveSections(signal,progress);
   if(doc.format==='pdf'){
     const {savePdfRuntime,waitForPdfShell}=await import('./pdf-offline.js');
     await waitForPdfShell(signal,t('pdf-offline-unavailable'));
@@ -1072,19 +1114,19 @@ async function downloadOffline(signal, progress) {
     await remember(key('file'),data);offlineFile=data;
   }else for(let n=0;n<doc.pages;n++){
     signal.throwIfAborted();
-    if(doc.kind==='reflow'){
-      const html=await readData('section/'+n,async()=>(await api(resource+'/sections/'+n,{signal})).text());
-      await sectionAssets(cleanSection(html,n),false,signal);
-    }
-    else{await readData('image/'+n,async()=>(await api(resource+'/pages/'+n+'/img',{signal})).blob());await readData('boxes/'+n,()=>api(resource+'/pages/'+n+'/text',{signal})).catch(()=>[]);}
+    await readData('image/'+n,async()=>(await api(resource+'/pages/'+n+'/img',{signal})).blob());
+    await readData('boxes/'+n,()=>api(resource+'/pages/'+n+'/text',{signal})).catch(()=>[]);
     progress(n+1,doc.pages);
   }
+}
+function setFolio(show){
+  prefs.folio=show;storePrefs();updateFolio();
 }
 async function statusPanel(){
   const root=modal('reading-status'), content=el('div',null,'form');root.append(content);
   const here=el('p',[chapterAt(position)?.title,locationText(position),readingPercent()+'%'].filter(Boolean).join(' · '));
   const folio=button(t('show-folio'),()=>{
-    prefs.folio=!prefs.folio;storePrefs();folio.setAttribute('aria-pressed',String(prefs.folio));updateFolio();
+    setFolio(!prefs.folio);folio.setAttribute('aria-pressed',String(prefs.folio));
   });
   folio.setAttribute('aria-pressed',String(!!prefs.folio));
   const state=el('p',null,'subtle'),pending=el('p',null,'subtle');
@@ -1112,7 +1154,7 @@ async function statusPanel(){
             entries.delete(IDBKeyRange.bound(prefix,prefix+'\uffff'));
           }
         },id);
-        offlineFile=null;offlineSaved=false;state.textContent=t('offline-incomplete');remove.remove();sync.focus();
+        offlineFile=null;offlineSaved=hasSavedSections=false;state.textContent=t('offline-incomplete');remove.remove();sync.focus();
       }catch(error){state.textContent=errorText(error);remove.disabled=false;}
     });
     remove.disabled=!!offlineDownload;content.append(remove);
@@ -1126,7 +1168,7 @@ function shortcutsPanel(){
   for(const [label,keys] of [
     ['previous',(rtl?'→':'←')+' / Page Up'],['next',(rtl?'←':'→')+' / Page Down'],
     ['find',/Mac|iPhone|iPad/.test(navigator.platform)?'⌘ F':'Ctrl + F'],
-    ['skim','G'],['show-controls','C'],['reader-shortcuts','?'],
+    ['skim','G'],['show-folio','I'],['show-controls','C / Enter'],['reader-shortcuts','?'],
   ]){
     const key=el('dd');key.append(el('kbd',keys));list.append(el('dt',t(label)),key);
   }
@@ -1140,20 +1182,33 @@ function toolsPanel() {
       if(dialog.open && items.isConnected)unmountPanel=markdownEditor(modal('md-edit'),doc,resource);
     }catch(error){notice(errorText(error));}
   }));
-  const download=button(t('save-offline'),async()=>{
+  const download=button('',async()=>{
     if(offlineDownload){offlineDownload.abort();return;}
+    if(hasSavedSections)return statusPanel();
     const controller=new AbortController();offlineDownload=controller;
-    let last=-1;
     const progress=(done,total)=>{
-      const percent=Math.floor(100*done/total);if(percent===last)return;last=percent;
-      download.textContent=t('cancel')+' · '+percent+'%';
+      const percent=Math.floor(100*done/total);
+      if(percent===offlinePercent)return;
+      offlinePercent=percent;updateDownload();
     };
-    progress(0,1);
-    try{await downloadOffline(controller.signal,progress);controller.signal.throwIfAborted();await remember(key('offline-complete'),true);offlineSaved=true;if(root.contains(download))closePanel();notice(t('saved-offline'));}
-    catch(error){if(!controller.signal.aborted)notice(errorText(error));}
-    finally{offlineDownload=null;download.textContent=t('save-offline');}
+    offlinePercent=0;updateDownload();
+    try{
+      await downloadOffline(controller.signal,progress);
+      controller.signal.throwIfAborted();
+      const complete=doc.kind==='reflow'?doc.hash:true;
+      await remember(key('offline-complete'),complete);
+      offlineSaved=true;hasSavedSections=doc.kind==='reflow';
+      if($('offline-download') && dialog.open)closePanel();
+      notice(t('saved-offline'));
+    }catch(error){if(!controller.signal.aborted)notice(errorText(error));}
+    finally{offlineDownload=null;updateDownload();}
   });
-  if(offlineDownload)download.textContent=t('cancel');
+  download.id='offline-download';
+  function updateDownload(){
+    const current=$('offline-download')||download;
+    current.textContent=offlineDownload?t('cancel')+' · '+offlinePercent+'%':t(hasSavedSections?'manage-offline':'save-offline');
+  }
+  updateDownload();
   items.append(button(t('drawing-tools'),markupPanel),button(t('skim'),openSkim),button(t('notes'),notesPanel),
     button(t('reading-clock'),()=>{unmountPanel=clock.panel(modal('reading-clock'));}),
     button(t('reading-status'),statusPanel),button(t('reader-shortcuts'),shortcutsPanel),download);
@@ -1307,7 +1362,7 @@ function wire(){
       try{
         if(fragment && (link.closest('sup')||link.getAttribute('role')==='doc-noteref')){
           let node=article;
-          if(target!==position){const html=await readData('section/'+target,async()=>(await api(resource+'/sections/'+target)).text());node=cleanSection(html,target);}
+          if(target!==position){const html=await readSection(target);node=cleanSection(html,target);}
           const note=node.querySelector('#'+CSS.escape(fragment));
           if(note){modal('footnote',link).append(el('p',note.textContent));return;}
         }
@@ -1325,7 +1380,7 @@ function wire(){
     const zone=zoneAt(e.clientX), immersive=document.body.classList.contains('immersive');
     const reveal=zone===0&&immersive&&!marked;
     if(wholePdf()&&gesture.type==='mouse'&&!marked&&!reveal)return;
-    const inText=e.target.closest('p,li,h1,h2,h3,h4,blockquote,pre,figcaption,mark,.textLayer span,.boxes span');
+    const inText=e.target.closest(paragraphSelector+',mark,.textLayer span,.boxes span');
     const pdfFit=doc.kind==='fixed'&&zone===0&&!inText;
     // Chromium can collapse a previous selection after dispatching click.
     const waitForDoubleClick=gesture.type==='mouse'&&(inText||gesture.hadSelection)||pdfFit;
@@ -1376,6 +1431,8 @@ function wire(){
     else prefs.size=Math.max(14,Math.min(40,prefs.size+delta));
     applyPrefs();showPage(position,paragraph).catch(failed);
   },{passive:false});
+  $('folio').onclick=openSkim;
+  $('folio').title=t('skim');
   $('reveal').onclick=()=>{setImmersive(false);(outline?($('outline-toggle').hidden?$('outline-close'):$('outline-toggle')):$('toc')).focus({preventScroll:true});};
   $('dismiss').onclick=closePanel;
   dialog.addEventListener('cancel',e=>{e.preventDefault();closePanel();});
@@ -1438,7 +1495,7 @@ function wire(){
   });
   document.addEventListener('keydown',e=>{
     activity=Date.now();
-    if(dialog.open||e.defaultPrevented||e.target.closest('#note-preview,#reader-outline,.pdf-choices,.pdf-choice-overlay,input,textarea,select,[contenteditable=true]'))return;
+    if(dialog.open||e.defaultPrevented||e.isComposing||e.target.closest('#note-preview,#reader-outline,.pdf-choices,.pdf-choice-overlay,input,textarea,select,[contenteditable=true]'))return;
     if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='f'){e.preventDefault();findPanel();return;}
     if(wholePdf() && (e.ctrlKey||e.metaKey)){
       if(['+','=','-'].includes(e.key)){e.preventDefault();zoomPdf(e.key==='-'?1/1.2:1.2).catch(failed);}
@@ -1448,6 +1505,14 @@ function wire(){
     }
     if(e.ctrlKey||e.altKey||e.metaKey)return;
     if(e.key==='?' && e.target===viewport && !selection()){e.preventDefault();shortcutsPanel();return;}
+    if(e.key.toLowerCase()==='i' && !e.shiftKey && !e.repeat && !selection()){
+      e.preventDefault();
+      dismissTapHint();
+      const immersive=document.body.classList.contains('immersive');
+      if(!immersive)setImmersive(true,true);
+      setFolio(!immersive || !prefs.folio);
+      viewport.focus({preventScroll:true});return;
+    }
     if(e.key.toLowerCase()==='g' && !selection()){e.preventDefault();openSkim();return;}
     if(wholePdf()&&['Home','End'].includes(e.key)){e.preventDefault();jumpIndex(e.key==='Home'?0:doc.pages-1);return;}
     if(wholePdf()&&prefs.mode==='scroll'&&['PageDown','PageUp',' '].includes(e.key)&&!e.target.closest(interactive)){
@@ -1459,7 +1524,7 @@ function wire(){
       if(selection()){getSelection().removeAllRanges();viewport.focus({preventScroll:true});}
       else if(outline?.close())return;
       else if(document.body.classList.contains('immersive'))$('reveal').click();
-      else exitPage();
+      else leaveReader();
       return;
     }
     if(e.key.toLowerCase()==='c'&&!e.shiftKey){e.preventDefault();setImmersive(!document.body.classList.contains('immersive'),true);return;}
@@ -1471,9 +1536,9 @@ function wire(){
     e.preventDefault();go(step);
   });
   window.addEventListener('online',()=>flush().catch(e=>notice(errorText(e))));
-  document.querySelector('[data-back]').onclick=()=>writePosition().then(exitPage).catch(e=>notice(errorText(e)));
-  window.addEventListener('pagehide',event=>{writePosition().catch(()=>{});if(!event.persisted){offlineDownload?.abort();loadController?.abort();pdf?.then(document=>document.destroy()).catch(()=>{});}});
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)writePosition().catch(()=>{});else activity=Date.now();});
+  document.querySelector('[data-back]').onclick=leaveReader;
+  window.addEventListener('pagehide',event=>{checkpointViewport().catch(()=>{});if(!event.persisted){offlineDownload?.abort();loadController?.abort();pdf?.then(document=>document.destroy()).catch(()=>{});}});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)checkpointViewport().catch(()=>{});else activity=Date.now();});
   setInterval(()=>{if(!document.hidden&&Date.now()-activity<30000)api('/sessions/heartbeat',json('POST',{doc_id:id,device_id:device,page:position,active:true})).catch(()=>{});},20000);
   let resize;
   const resized=()=>{clearTimeout(resize);resize=setTimeout(async()=>{
@@ -1491,7 +1556,7 @@ function wire(){
     width=viewport.clientWidth;height=viewport.clientHeight;resized();
   });observer.observe(viewport);
 }
-async function init() {
+async function loadBook() {
   if(!id)throw Error(t('no-doc'));
   const initial=await shelfSession();
   try {const me=await api('/me');session=await readerSession(initial,me.id);}
@@ -1500,29 +1565,33 @@ async function init() {
   owner=session.owner;
   device=localStorage.getItem('lampbean.device')||uid();localStorage.setItem('lampbean.device',device);
   try{tapZones=readTapZones(JSON.parse(localStorage.getItem(owner+'/tap-zones')));}catch{tapZones=readTapZones();}
-  let status;
-  [doc,toc,annotations,fonts,status]=await Promise.all([
-    readData('meta',()=>api(resource)),readData('toc',()=>api(resource+'/toc')),
-    readAnnotations(),readData('fonts',()=>api('/fonts')).catch(()=>[]),
-    readData('service-mode',()=>api('/status')).catch(()=>null)
+  let status,remote,local,outbox,complete,onlineProgress=false;
+  [[doc,toc,annotations,remote,fonts,status],[local,outbox,offlineFile,complete]]=await Promise.all([
+    Promise.all([
+      readData('meta',()=>api(resource)),readData('toc',()=>api(resource+'/toc')),
+      readAnnotations(),
+      readData('remote-progress',async()=>{const value=await api(resource+'/progress');onlineProgress=true;return value;}).catch(()=>null),
+      readData('fonts',()=>api('/fonts')).catch(()=>[]),readData('service-mode',()=>api('/status')).catch(()=>null),
+    ]),
+    Promise.all([cached(key('position')),changes(owner),cached(key('file')),cached(key('offline-complete'))])
   ]);
   prefs={...defaults,...layoutDefaults(),...storedSettings(key('settings'))};
   if(doc.format==='pdf' && prefs.mode==='spread')Object.assign(prefs,{mode:'paged',pdfFacing:true});
   serviceMode=status?.mode;
-  const outbox=await changes(owner);
   for(const op of outbox)if(op.entity==='annotation'&&op.doc_id===id){
     annotations=annotations.filter(a=>a.id!==op.id||!owns(a));
     if(op.op!=='delete')annotations.push({...op.data,author_id:op.owner,seq:op.base_seq});
   }
-  let onlineProgress=false;
-  const remote=await readData('remote-progress',async()=>{const value=await api(resource+'/progress');onlineProgress=true;return value;}).catch(()=>null);
-  const local=await cached(key('position'));
   const saved=local||remote;
   const handoff=onlineProgress && !params.has('page') && otherDevicePlace(local,remote,device,
     outbox.some(op=>op.entity==='progress' && op.doc_id===id));
   if(handoff)restoredPlace=local.locator;
-  [offlineFile,offlineSaved]=await Promise.all([cached(key('file')),cached(key('offline-complete'))]);
-  offlineSaved=!!offlineSaved || !!(offlineFile && offlineFile.size===doc.size);$('title').textContent=doc.title;$('author').textContent=doc.authors||doc.format.toUpperCase();document.title=windowTitle(doc.title);
+  hasSavedSections=doc.kind==='reflow' && !!doc.hash && complete===doc.hash;
+  offlineSaved=hasSavedSections || complete===true || offlineFile?.size===doc.size;
+  return {saved,handoff};
+}
+async function init({saved,handoff}) {
+  $('title').textContent=doc.title;$('author').textContent=doc.authors||doc.format.toUpperCase();document.title=windowTitle(doc.title);
   const entries=contentsEntries();
   let picked;
   outline=readerOutline({entries,prefs,storePrefs,book:doc,t,contents:controls.contents,
@@ -1569,7 +1638,7 @@ if('serviceWorker' in navigator){
   navigator.serviceWorker.addEventListener('message',e=>{
     if(e.data?.type!=='signed-out')return;
     ready=false;clearTimeout(progressTimer);noteCards?.close();
-    article.replaceChildren();refreshPins?.();
+    loadController?.abort();replaceSection(article,document.createDocumentFragment());refreshPins?.();
     for(const modal of document.querySelectorAll('dialog[open]'))modal.close();
     document.body.hidden=true;localStorage.removeItem('lampbean.last-owner');location.replace('/');
   });
@@ -1579,11 +1648,14 @@ function entryError(error){
   for(const node of document.querySelectorAll('.bar button:not([data-back]),.bar input'))node.disabled=true;
   if(error.status!==401)failed(error);
 }
+// The HTML starts this module alongside the controls bundle. Its later import
+// reuses the same module, so authentication and book reads run just once.
+const opening=loadBook().catch(entryError);
 export function startReader(ui){
   controls=ui;
   noteCards=ui.notePreview({article,t,lookup:markedAnnotation,owns,edit:(note,mark,style)=>edit(note,false,mark,style),select:selectPassage,remove:deleteMark,
     canOpen:()=>ready&&!dialog.open&&!selection()});
   refreshPins=markPins({article,viewport,t,open:mark=>{getSelection()?.removeAllRanges();noteCards.show(mark,'press');}});
   navigation=ui.navigation(document.querySelector('.bottom'),{t,turn:go,jump:jumpIndex,skim:openSkim,contents:openContents,settings:prefsPanel});
-  init().catch(entryError);
+  opening.then(book=>book && init(book)).catch(entryError);
 }

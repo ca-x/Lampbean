@@ -1,4 +1,5 @@
-const paragraphSelector = 'p,li,h1,h2,h3,h4,blockquote,pre,figcaption';
+import {paragraphSelector} from './reader-paragraphs.js';
+
 
 export function sectionParagraphs(html) {
   // Template contents stay inert, including asset URLs in cached chapters.

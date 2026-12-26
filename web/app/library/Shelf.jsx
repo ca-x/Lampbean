@@ -19,7 +19,7 @@ import PlusIcon from 'kubai-icons-react/line/icons/plus';
 import LayoutGridIcon from 'kubai-icons-react/line/icons/layout-grid';
 import XIcon from 'kubai-icons-react/line/icons/x';
 import { Glyph } from '../Glyph.jsx';
-import { materials, matchesReadingState, readerPath, shelfDepths, shelfBackboards, resolveShelfBackboard, sortedBooks } from '../../../client/web/src/model.ts';
+import { materials, matchesReadingState, readingSummary, readerPath, shelfDepths, shelfBackboards, resolveShelfBackboard, sortedBooks } from '../../../client/web/src/model.ts';
 import BookDisplay, { BookCover, finishes, progressLabel } from './BookDisplay.jsx';
 import CatalogDialogs from './CatalogDialogs.jsx';
 import { folderContents, FolderExit, Organizer, ShelfFolders, ShelfIndex } from './ShelfIndex.jsx';
@@ -106,7 +106,10 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
     const online = () => { setConnected(navigator.onLine); if (navigator.onLine) setRevision(n => n + 1); };
     const back = event => { if (event.persisted) setRevision(n => n + 1); };
     const focusSearch = event => {
-      if (search.current && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f' && !event.altKey && !document.querySelector('[role="dialog"]')) {
+      if (!search.current || event.defaultPrevented || event.isComposing || event.altKey || document.querySelector('[role="dialog"],dialog[open]')) return;
+      const command = event.ctrlKey || event.metaKey;
+      const slash = !command && event.key === '/' && !event.target.closest('input,textarea,select,[contenteditable]');
+      if (slash || (command && event.key.toLowerCase() === 'f')) {
         event.preventDefault(); search.current?.focus();
       }
     };
@@ -142,11 +145,15 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
   }, [books, members.data, currentCategory, currentFolder, format, reading, recent]);
   const titles = useMemo(() => sortedBooks(books, term, sort, recent, lang), [books, term, sort, recent, lang]);
   const shown = useMemo(() => titles.filter(book => visibleIds.has(book.id)), [titles, visibleIds]);
-  const lead = useMemo(() => {
-    if (term || choosing || searchInside) return;
-    const readingBooks = shown.filter(book => matchesReadingState(book, 'inProgress', recent[book.id]));
-    return sort === 'recent' ? readingBooks[0] : sortedBooks(readingBooks, '', 'recent', recent, lang)[0];
-  }, [shown, term, choosing, searchInside, sort, recent, lang]);
+  const {lead, count:readingCount} = useMemo(() => term || choosing || searchInside ? {} : readingSummary(shown, recent, lang),
+    [shown, term, choosing, searchInside, recent, lang]);
+  function submitSearch(event) {
+    if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.keyCode === 229 || event.repeat ||
+        event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || !term || searchInside || choosing || shown.length !== 1) return;
+    event.preventDefault();
+    remember(shown[0].id);
+    location.assign(readerPath(shown[0].id, lang));
+  }
   const SORTS = { recent:t('最近阅读', 'Recently read'), added:t('添加时间', 'Date added'), title:t('书名', 'Title'), progress:t('阅读进度', 'Reading progress') };
   const STATES = { allStates:t('全部状态', 'All reading states'), inProgress:t('正在读', 'Reading'), halfway:t('已读过半', 'Past halfway'), unread:t('未开始', 'Unread'), finished:t('已读完', 'Finished') };
   const fChoices = useMemo(() => folderChoices(folders, t), [folders, t]);
@@ -306,12 +313,17 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
         <div className="lb-shelf-search"><Glyph as={SearchIcon} size={18}/>
           <Input id="shelf-search" type="search" ref={search} aria-label={t('搜索书架', 'Search bookshelf')}
             placeholder={searchInside ? t('搜索书名和书中内容', 'Search titles and passages') : t('搜索书名或作者', 'Search titles or authors')}
-            value={query} onChange={e => setQuery(e.target.value)}/></div>
+            value={query} onKeyDown={submitSearch} aria-keyshortcuts="Control+f Meta+f /" onChange={e => setQuery(e.target.value)}/></div>
         <Button variant={filters ? 'secondary' : 'ghost'} className="lb-filter-button" aria-expanded={filters} aria-controls="shelf-filters"
           aria-label={t('筛选', 'Filters') + (filterCount ? ' ' + filterCount : '')}
           title={t('筛选', 'Filters')}
           onClick={() => setFilters(!filters)} icon={<Glyph as={FilterIcon} size={17}/>}>
           <span className="lb-filter-label">{t('筛选', 'Filters')}</span>{filterCount > 0 && <span className="lb-filter-count">{filterCount}</span>}</Button>
+        {!term && !searchInside && (reading === 'inProgress' || (reading === 'allStates' && readingCount > 0)) &&
+          <Button variant={reading === 'inProgress' ? 'primary' : 'secondary'} className="lb-reading-filter"
+            aria-pressed={reading === 'inProgress'} onClick={() => setReading(reading === 'inProgress' ? 'allStates' : 'inProgress')}>
+            <span>{STATES.inProgress} · {readingCount}</span>
+          </Button>}
         {!searchInside && <ShelfLayout {...{ t, layout, setLayout }}/>}
       </div>
       {filters && <div id="shelf-filters" className="lb-shelf-filters">
@@ -330,7 +342,7 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
       aria-label={t('继续阅读', 'Continue reading')} onKeyDown={event => {
         if (event.key === 'Escape') { event.stopPropagation(); dismissResume(lead.id); search.current?.focus({preventScroll:true}); }
       }}>
-      <a className="lb-resume-link" href={readerPath(lead.id, lang)} onClick={() => { remember(lead.id); dismissResume(lead.id); }}>
+      <a className="lb-resume-link" href={readerPath(lead.id, lang)} onClick={() => remember(lead.id)}>
         <BookCover book={lead}/>
         <span className="lb-resume-copy"><span>{t('继续阅读', 'Continue reading')}</span><strong>{lead.title}</strong>
           <span>{lead.format.toUpperCase()} · {progressLabel(lead, recent[lead.id], t)}</span>

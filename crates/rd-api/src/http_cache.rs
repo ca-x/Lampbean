@@ -187,6 +187,7 @@ pub(crate) async fn documents(req: Request, next: Next) -> Result<Response, ApiE
     let buffered = match path {
         "/docs"
         | "/docs/{id}/toc"
+        | "/docs/{id}/sections"
         | "/docs/{id}/sections/{index}"
         | "/docs/{id}/pages/{index}/text"
         | "/docs/{id}/pages/{index}/layout"

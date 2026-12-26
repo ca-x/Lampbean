@@ -29,6 +29,7 @@ pub fn router(max_body: usize) -> Router<Store> {
         .route("/docs/{id}/annotated.pdf", get(annotated_pdf))
         .route("/docs/{id}/cover", get(cover))
         .route("/docs/{id}/toc", get(toc))
+        .route("/docs/{id}/sections", get(section_batch))
         .route("/docs/{id}/sections/{index}", get(section))
         .route("/docs/{id}/resources/{*name}", get(resource))
         .route("/docs/{id}/pages/{index}/text", get(text))
@@ -361,6 +362,36 @@ async fn cover(
     );
     Ok(([(header::CONTENT_TYPE, "image/svg+xml")], svg).into_response())
 }
+#[derive(Deserialize)]
+struct SectionStart {
+    start: u32,
+}
+
+#[derive(serde::Serialize)]
+struct SectionBatch {
+    hash: String,
+    sections: Vec<String>,
+}
+
+async fn section_batch(
+    user: User,
+    State(store): State<Store>,
+    Route(id): Route<String>,
+    Query(SectionStart { start }): Query<SectionStart>,
+) -> Result<Json<SectionBatch>, ApiError> {
+    let doc = store.document(&user.id, &id).await?;
+    check_page(&doc, start)?;
+    let (_, dir) = paths(&store, &doc);
+    let sections = tokio::task::spawn_blocking(move || rd_format::section_batch(&dir, start))
+        .await
+        .map_err(ApiError::internal)?
+        .map_err(|_| ApiError::missing())?;
+    Ok(Json(SectionBatch {
+        hash: doc.hash,
+        sections,
+    }))
+}
+
 async fn section(
     user: User,
     State(store): State<Store>,

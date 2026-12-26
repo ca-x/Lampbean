@@ -46,6 +46,27 @@ const PACKAGE: &[u8] = br#"<package xmlns:dc="http://purl.org/dc/elements/1.1/">
 <spine><itemref idref="b"/><itemref idref="a"/></spine></package>"#;
 
 #[test]
+fn offline_batches_stop_at_count_and_byte_limits_without_skipping_sections() {
+    let text = (0..258)
+        .map(|n| format!("Notes from day {n}"))
+        .collect::<Vec<_>>()
+        .join("\x0c");
+    let (_temp, blob, output) = paths(text.as_bytes());
+    assert_eq!(inspect("notes.txt", &blob, &output).unwrap().pages, 258);
+    let batch = |start| rd_format::section_batch(&output, start).unwrap();
+    let first = batch(0);
+    assert_eq!(first.len(), 256);
+    assert_eq!(first[255], section(&output, 255).unwrap());
+    assert_eq!(batch(256).len(), 2);
+    assert!(rd_format::section_batch(&output, 258).is_err());
+    fs::write(output.join("sections/256.html"), vec![b'a'; 1_048_577]).unwrap();
+    assert_eq!(batch(255).len(), 1);
+    assert!(batch(256).is_empty());
+    assert_eq!(section(&output, 256).unwrap().len(), 1_048_577);
+    assert_eq!(batch(257), [section(&output, 257).unwrap()]);
+}
+
+#[test]
 fn epub_uses_spine_nested_nav_and_relocatable_safe_resources() {
     let bytes = archive(&[
         ("META-INF/container.xml", CONTAINER), ("OPS/book.opf", PACKAGE),

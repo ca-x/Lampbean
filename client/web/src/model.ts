@@ -95,17 +95,30 @@ export function bridgeUrl(origin: string, path: string): string {
   return u.href;
 }
 
+function byAdded(a: SortableBook, b: SortableBook, locale: string): number {
+  return b.added_at - a.added_at || a.title.localeCompare(b.title, locale) || a.id.localeCompare(b.id);
+}
+function byRecent(a: SortableBook, b: SortableBook, recent: Record<string, number>, locale: string): number {
+  return lastReadAt(b, recent[b.id]) - lastReadAt(a, recent[a.id]) || byAdded(a, b, locale);
+}
+
+// Count and pick the last unfinished book in the current scope without sorting a second list.
+export function readingSummary<T extends SortableBook>(books: T[], recent: Record<string, number>, locale: string) {
+  let lead: T | undefined, count = 0;
+  for (const book of books) {
+    if (!matchesReadingState(book, "inProgress", recent[book.id])) continue;
+    count++;
+    if (!lead || byRecent(book, lead, recent, locale) < 0) lead = book;
+  }
+  return {lead, count};
+}
 export function sortedBooks<T extends SortableBook>(books: T[], query: string, order: Sort, recent: Record<string, number>, locale: string): T[] {
   const q = query.trim().toLocaleLowerCase();
   const filtered = q ? books.filter(b => [b.title, b.authors, b.format].some(s => s.toLocaleLowerCase().includes(q))) : books.slice();
   return filtered.sort((a, b) => {
     if (order === "title") return a.title.localeCompare(b.title, locale) || a.id.localeCompare(b.id);
     if (order === "progress" && a.percent !== b.percent) return b.percent - a.percent;
-    if (order === "recent") {
-      const difference = lastReadAt(b, recent[b.id]) - lastReadAt(a, recent[a.id]);
-      if (difference) return difference;
-    }
-    return b.added_at - a.added_at || a.title.localeCompare(b.title, locale) || a.id.localeCompare(b.id);
+    return order === "recent" ? byRecent(a, b, recent, locale) : byAdded(a, b, locale);
   });
 }
 export function readerPath(id: string, language: string, locator?: Locator): string {

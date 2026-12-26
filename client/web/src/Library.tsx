@@ -2,7 +2,7 @@ import { Desktop } from "./DesktopKit";
 import { computed, effect, Scroll, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import type { Book, CloudBook, Locator, ShelfBook, Sort } from "./model";
-import { cloudBook, isCloudBook, matchesReadingState, readingStates, sortedBooks, type ReadingState } from "./model";
+import { cloudBook, isCloudBook, matchesReadingState, readingSummary, readingStates, sortedBooks, type ReadingState } from "./model";
 import * as s from "./service";
 import { AddBooksToCategory, CategoryIndex, Membership, ShelfEditor, shelfBooks } from "./Collections";
 import { createFolderBrowser, DownloadFolderDialog, FilingDialogs, FolderChoice, FolderEditor, FolderNavigation, MoveBooks } from "./Folders";
@@ -78,7 +78,7 @@ export function Library() {
   ]));
   effect(()=>{groupScope(); groupStart.set(0);});
   const searchInside=()=>fullText() && !s.offline() && !cloudView() && !choosing() && !!q().trim();
-  const lead=computed(()=>sortedBooks(source().filter(b=>matchesReadingState(b,"inProgress",s.recent()[b.id])),"","recent",s.recent(),language())[0]);
+  const summary=computed(()=>readingSummary(source(),s.recent(),language()));
   const dismissed=signal(0);
   function resumeKey(id:string) {
     const conn=s.connection();
@@ -86,7 +86,7 @@ export function Library() {
   }
   const resumeBook=computed(()=>{
     dismissed();
-    const book=lead();
+    const book=summary().lead;
     if (book && !dismissedResumes.has(resumeKey(book.id))) return book;
   });
   function dismissResume(book:ShelfBook) {dismissedResumes.add(resumeKey(book.id));dismissed.update(n=>n+1);}
@@ -118,11 +118,14 @@ export function Library() {
   function toggleCloudView() {
     finishSelection(); drag.cancel(); q.set(""); cloudView.update(value=>!value);
   }
+  function submitSearch() {
+    if(q().trim() && !searchInside() && !choosing() && !cloudView() && !members.loading() && result().length===1)openResult(result()[0]);
+  }
   function SearchField() {
     return <If when={catalog().length}><View class="flex-row items-center gap-2">
       <If when={wide()} else={<View class="flex-1"><Field label={tr("search")} placeholder={tr(searchInside()?"fullPlaceholder":"titlePlaceholder")} id="shelf-search" inputRef={r=>{focusSearch=()=>r.focus();}}
-        value={q()} change={v=>q.set(v)}/></View>}>
-        {kit && <kit.Search value={q()} change={q.set} placeholder={tr(searchInside()?"fullPlaceholder":"titlePlaceholder")}
+        value={q()} change={v=>q.set(v)} submit={submitSearch}/></View>}>
+        {kit && <kit.Search submit={submitSearch} value={q()} change={q.set} placeholder={tr(searchInside()?"fullPlaceholder":"titlePlaceholder")}
           focusRef={focus=>{focusSearch=focus;}}/>}
       </If>
       <If when={q()}><Action label={tr("clear")} quiet onPress={()=>{q.set("");focusSearch?.();}}/></If>
@@ -159,6 +162,10 @@ export function Library() {
           <View class="flex-row flex-wrap items-center justify-between gap-1">
             <If when={wide() && !searchInside()}><View class="flex-1 mr-2" style={{minWidth:220}}><SearchField/></View></If>
             <If when={!searchInside()}><LayoutChoice/></If>
+            <If when={!cloudView() && !choosing() && !q().trim() && (reading()==="inProgress" || (reading()==="allStates" && summary().count>0))}>
+              <Action label={tr("inProgress")+" · "+summary().count} selected={reading()==="inProgress"}
+                onPress={()=>reading.set(reading()==="inProgress"?"allStates":"inProgress")}/>
+            </If>
             <Row><Choice label={tr("sort")} value={s.sort()} items={sorts.map(v=>({value:v,title:tr(v)}))} change={v=>s.chooseSort(v as Sort)}/>
               <If when={cloudView()} else={
                 <Choice label={tr("readingState")} value={reading()} items={readingStates.map(value=>({value,title:tr(value)}))}
@@ -192,9 +199,7 @@ export function Library() {
       <If when={q().trim() && !choosing() && !members.loading()}><SearchScope scope={scope()} hidden={titles().length-result().length} clearScope={clearScope}/></If>
       <If when={!cloudView()&&!choosing()&&!q()&&!s.offline()&&!drag.source()?resumeBook():undefined}>{get=>
         <View class="flex-row items-center gap-1 p-1.5 rounded-xl border border-border bg-muted">
-          <Button accessibilityLabel={tr("resume")+" · "+get().title} onPress={()=>{
-            const book=get();dismissResume(book);void s.openShelfBook(book);
-          }} class="flex-1 flex-row items-center gap-2 p-2 rounded-lg focus-visible:ring-2 focus-visible:ring-ring" style={{minWidth:0,minHeight:60}}>
+          <Button accessibilityLabel={tr("resume")+" · "+get().title} onPress={()=>openResult(get())} class="flex-1 flex-row items-center gap-2 p-2 rounded-lg focus-visible:ring-2 focus-visible:ring-ring" style={{minWidth:0,minHeight:60}}>
             <If when={!isCloudBook(get())}><Cover book={get()} width={34}/></If>
             <View class="flex-1 gap-0.5" style={{minWidth:0}}><Text class="text-xs text-muted-foreground">{tr("resume")}</Text>
               <Text class="text-sm font-medium text-foreground" style={{numberOfLines:1}}>{get().title}</Text>

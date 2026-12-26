@@ -7,5 +7,5 @@ export const Desktop = context<{
   Sidebar: Component<{profile: JSX.Element}>;
   Symbol: Component<{name: Section | Layout | "next" | "down" | "dismiss"; size: number; selected?: boolean}>;
   ShelfTitle: Component<{title:string; count:string; cloud:boolean; organize:()=>void}>;
-  Search: Component<{value:string; change:(value:string)=>void; placeholder:string; focusRef:(focus:()=>void)=>void}>;
+  Search: Component<{value:string; change:(value:string)=>void; placeholder:string; submit:()=>void; focusRef:(focus:()=>void)=>void}>;
 } | null>(null);

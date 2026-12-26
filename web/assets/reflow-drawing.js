@@ -1,11 +1,11 @@
 // Inline text may fragment across multiple columns. Store the paragraph index and
 // a character offset to locate its fragment, then apply the saved relative geometry.
-const blocks='p,li,h1,h2,h3,h4,blockquote,pre,figcaption';
+import {paragraphSelector as blocks,sectionBlocks} from './reader-paragraphs.js';
 const surfaces=new WeakMap();
 const readers=new WeakMap();
 
 function paragraphs(article){
-  const nodes=Array.from(article.querySelectorAll(blocks));
+  const nodes=sectionBlocks(article);
   return nodes.length ? nodes : [article];
 }
 function fragments(node){

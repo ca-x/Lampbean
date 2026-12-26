@@ -166,6 +166,8 @@ try {
   assert(readableSave,'The annotation submit label uses the reader theme’s on-accent color.');
   await page.getByRole('button',{name:'Save',exact:true}).click();
   await page.locator('#dialog').waitFor({state:'hidden'});
+  // Native dialog.close() hides synchronously, then dispatches the focus-restoring close event.
+  await page.locator('mark.has-note[tabindex="0"]:focus').waitFor({timeout:3000});
   assert(await mark.evaluate(node=>node===document.activeElement),'Editing returns to the newly painted passage.');
   await context.grantPermissions(['clipboard-read','clipboard-write'],{origin});
   await page.locator('#viewport').focus();

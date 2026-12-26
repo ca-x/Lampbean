@@ -9,7 +9,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-VERSION = "0.10.1"
+VERSION = "0.11.0"
 system = {"Darwin": "macos", "Windows": "windows", "Linux": "linux"}[platform.system()]
 cpu = {"aarch64": "arm64", "arm64": "arm64", "x86_64": "x86_64", "amd64": "x86_64"}[platform.machine().lower()]
 name = f"nsh-{system}-{cpu}." + ("zip" if system == "windows" else "tar.gz")
