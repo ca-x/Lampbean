@@ -1,4 +1,5 @@
 //! Opt-in reading assistance. Only requested, owned book excerpts leave the library.
+mod offline;
 use std::{
     path::{Path as FsPath, PathBuf},
     sync::Arc,
@@ -34,6 +35,7 @@ struct Assistant {
     root: Arc<PathBuf>,
     key: Arc<OnceCell<Key>>,
     workers: Arc<Semaphore>,
+    neutts: crate::neutts::Plugin,
 }
 
 impl Assistant {
@@ -68,10 +70,22 @@ pub(crate) fn router(root: &FsPath) -> Router<Store> {
             "/plugins/assistant/speech",
             post(save_speech).delete(remove_speech),
         )
+        .route(
+            "/plugins/assistant/neutts",
+            axum::routing::put(change_neutts),
+        )
         .route("/plugins/assistant/voices", post(voices))
         .route("/docs/{id}/assistant/ask", post(ask))
         .route("/docs/{id}/assistant/speak", post(speak))
+        .route(
+            "/plugins/assistant/neutts/voices/{id}",
+            axum::routing::delete(offline::remove),
+        )
         .layer(DefaultBodyLimit::max(16 * 1024))
+        .route(
+            "/plugins/assistant/neutts/voices",
+            post(offline::add).layer(DefaultBodyLimit::max(1400 * 1024)),
+        )
         .layer(SetResponseHeaderLayer::overriding(
             header::CACHE_CONTROL,
             HeaderValue::from_static("no-store"),
@@ -79,6 +93,7 @@ pub(crate) fn router(root: &FsPath) -> Router<Store> {
         .layer(Extension(Assistant {
             root: Arc::new(root.to_path_buf()),
             key: Arc::default(),
+            neutts: crate::neutts::Plugin::new(root),
             workers: Arc::new(Semaphore::new(4)),
         }))
 }
@@ -139,7 +154,27 @@ impl Row {
             .map(Some)
     }
 
-    async fn public(&self, assistant: &Assistant, owner: &str) -> Result<Value, ApiError> {
+    async fn public(
+        &self,
+        assistant: &Assistant,
+        user: &User,
+        store: &Store,
+    ) -> Result<Value, ApiError> {
+        let owner = &user.id;
+        let mut plugin = assistant
+            .neutts
+            .status(store.mode() == Mode::Local || user.role == "admin");
+        let voices: Vec<(String, String)> =
+            sqlx::query_as("SELECT id,name FROM reader_voices WHERE owner=? ORDER BY name")
+                .bind(owner)
+                .fetch_all(store.pool())
+                .await?;
+        plugin["voices"] = Value::Array(
+            voices
+                .into_iter()
+                .map(|(id, name)| json!({"id":id,"name":name}))
+                .collect(),
+        );
         let text = self.text(assistant, owner).await?.map(|cfg| json!({
             "protocol": cfg.protocol, "endpoint": cfg.connection.endpoint, "model": cfg.connection.model,
             "has_key": !cfg.connection.key.is_empty()
@@ -149,7 +184,7 @@ impl Row {
             "voice": cfg.voice, "has_key": !cfg.connection.key.is_empty()
         }));
         Ok(
-            json!({"enabled": self.enabled, "revision": self.revision, "text": text, "speech": speech}),
+            json!({"neutts":plugin,"enabled": self.enabled, "revision": self.revision, "text": text, "speech": speech}),
         )
     }
 }
@@ -170,9 +205,34 @@ async fn settings(
     Ok(Json(
         Row::load(&store, &user.id)
             .await?
-            .public(&assistant, &user.id)
+            .public(&assistant, &user, &store)
             .await?,
     ))
+}
+
+#[derive(Deserialize)]
+struct PluginChange {
+    installed: bool,
+    #[serde(default)]
+    accept_license: bool,
+}
+
+async fn change_neutts(
+    ScopedUser(user): ScopedUser,
+    State(store): State<Store>,
+    Extension(assistant): Extension<Assistant>,
+    Json(request): Json<PluginChange>,
+) -> Result<Json<Value>, ApiError> {
+    if store.mode() != Mode::Local && user.role != "admin" {
+        return Err(ApiError::forbidden());
+    }
+    if request.installed && !request.accept_license {
+        return Err(ApiError::bad(
+            "accept the NeuTTS license before installation",
+        ));
+    }
+    assistant.neutts.change(request.installed).await?;
+    settings(ScopedUser(user), State(store), Extension(assistant)).await
 }
 
 #[derive(Deserialize)]
@@ -392,9 +452,17 @@ async fn save_speech(
     } else {
         ""
     };
-    let connection = draft
-        .connection
-        .resolve(default_endpoint, previous, openai, openai)?;
+    let connection = if draft.protocol == SpeechProtocol::Neutts {
+        Connection {
+            endpoint: String::new(),
+            model: "neutts-mini-1".into(),
+            key: String::new(),
+        }
+    } else {
+        draft
+            .connection
+            .resolve(default_endpoint, previous, openai, openai)?
+    };
     let voice = short_field(draft.voice, 128, "enter a valid voice name")?;
     let line = if draft.locale.starts_with("zh") {
         "你好，这里是灯豆阅读。"
@@ -402,22 +470,15 @@ async fn save_speech(
         "Hello, this is Lampbean."
     };
     let _slot = assistant.slot()?;
-    let sample = ai_provider::speech(
-        draft.protocol,
-        &connection,
-        &voice,
-        line.into(),
-        store.mode() == Mode::Local,
-    )
-    .await?;
-    if sample.len() > PREVIEW_LIMIT {
-        return Err(ApiError::bad("voice preview exceeded its size limit"));
-    }
     let value = SpeechConfig {
         protocol: draft.protocol,
         connection,
         voice,
     };
+    let sample = offline::synthesize(&assistant, &store, &user, &value, line.into()).await?;
+    if sample.len() > PREVIEW_LIMIT {
+        return Err(ApiError::bad("voice preview exceeded its size limit"));
+    }
     let blob = assistant
         .key()
         .await?
@@ -432,7 +493,7 @@ async fn save_speech(
     .await?;
     let mut response = Row::load(&store, &user.id)
         .await?
-        .public(&assistant, &user.id)
+        .public(&assistant, &user, &store)
         .await?;
     response["preview"] = json!(STANDARD.encode(sample));
     Ok(Json(response))
@@ -652,14 +713,14 @@ struct Speak {
     offset: usize,
 }
 
-fn clip(text: &str, offset: usize) -> (String, Option<usize>) {
+fn clip(text: &str, offset: usize, limit: usize) -> (String, Option<usize>) {
     let mut rest = text.chars().skip(offset);
-    let mut current: Vec<_> = rest.by_ref().take(CLIP_CHARS).collect();
+    let mut current: Vec<_> = rest.by_ref().take(limit).collect();
     let next = rest.next().map(|_| {
         if let Some(end) = current
             .iter()
             .rposition(|c| matches!(c, '。' | '！' | '？' | '!' | '?' | '.' | '\n'))
-            && end >= CLIP_CHARS / 2
+            && end >= limit / 2
         {
             current.truncate(end + 1);
         }
@@ -685,30 +746,29 @@ async fn speak(
     if input.part >= book.pages || input.offset >= 1_000_000 {
         return Err(ApiError::bad("reading location is outside the book"));
     }
+    // Short local clips bound CPU latency and uncompressed WAV size.
+    let local = config.protocol == SpeechProtocol::Neutts;
+    let limit = if local { 100 } else { CLIP_CHARS };
     // Read 1 extra character to distinguish a full passage from a completed section.
     let passage = sqlx::query_scalar::<_, String>(
         "SELECT substr(body, ?, ?) FROM search_entries WHERE user_id=? AND doc_id=? AND source='part' AND entry_id=?")
-        .bind((input.offset + 1) as i64).bind((CLIP_CHARS + 1) as i64)
+        .bind((input.offset + 1) as i64).bind((limit + 1) as i64)
         .bind(&user.id).bind(&book.id).bind(input.part.to_string())
         .fetch_optional(store.pool()).await?.unwrap_or_default();
-    let (text, next) = clip(&passage, 0);
+    let (text, next) = clip(&passage, 0, limit);
     let text = short_field(
         text.replace(['\n', '\r', '\t'], " "),
         CLIP_CHARS * 4,
         "there is no indexed text at this location",
     )?;
     let _slot = assistant.slot()?;
-    let audio = ai_provider::speech(
-        config.protocol,
-        &config.connection,
-        &config.voice,
-        text,
-        store.mode() == Mode::Local,
-    )
-    .await?;
+    let audio = offline::synthesize(&assistant, &store, &user, &config, text).await?;
     Row::load(&store, &user.id).await?.check(input.revision)?;
     let mut response = axum::http::HeaderMap::new();
-    response.insert(header::CONTENT_TYPE, HeaderValue::from_static("audio/mpeg"));
+    response.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static(if local { "audio/wav" } else { "audio/mpeg" }),
+    );
     if let Some(next) = next {
         response.insert("x-next-offset", HeaderValue::from(input.offset + next));
     }
@@ -722,9 +782,9 @@ mod tests {
     #[test]
     fn clips_preserve_unicode_and_natural_boundaries() {
         let text = format!("{}。{}", "灯".repeat(1300), "豆".repeat(400));
-        let (first, next) = clip(&text, 0);
+        let (first, next) = clip(&text, 0, CLIP_CHARS);
         assert!(first.ends_with('。'));
-        let (last, end) = clip(&text, next.unwrap());
+        let (last, end) = clip(&text, next.unwrap(), CLIP_CHARS);
         assert_eq!(first + &last, text);
         assert_eq!(end, None);
     }

@@ -42,6 +42,8 @@ def check_archive(path, app, executable, *, ipa=False):
 def package_app(target, manifest, output):
     args = [os.getenv("NSH", "nsh"), "package", "--target", target, "-o", output]
     signed_device = False
+    if target == "macos":
+        args.extend(["--sign", "-"])
     if target == "ios":
         identity = os.getenv("LAMPBEAN_IOS_IDENTITY")
         profile = os.getenv("LAMPBEAN_IOS_PROFILE")

@@ -53,3 +53,7 @@ CREATE TABLE IF NOT EXISTS reader_device_send (
  config BLOB,
  PRIMARY KEY(owner,kind)
 );
+CREATE TABLE IF NOT EXISTS reader_voices (
+ id TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ name TEXT NOT NULL, profile BLOB NOT NULL, UNIQUE(owner,name)
+);

@@ -752,7 +752,7 @@ export interface Schemas {
     has_key: boolean;
   };
   AssistantSpeechSettings: {
-    protocol: "open_ai" | "cloudflare_edge";
+    protocol: "open_ai" | "cloudflare_edge" | "neutts";
     endpoint: string;
     model: string;
     has_key: boolean;
@@ -763,6 +763,15 @@ export interface Schemas {
     revision: number;
     text: Schemas["AssistantTextSettings"] | null;
     speech: Schemas["AssistantSpeechSettings"] | null;
+    neutts: {
+      supported: boolean;
+      installed: boolean;
+      manage: boolean;
+      voices: Array<{
+        id: string;
+        name: string;
+      }>;
+    };
   };
   AssistantVoice: {
     id: string;
@@ -3135,7 +3144,7 @@ export interface Operations {
       "X-Lampbean-Owner"?: string;
     };
     body: {
-      protocol: "open_ai" | "cloudflare_edge";
+      protocol: "open_ai" | "cloudflare_edge" | "neutts";
       voice: string;
       locale?: "en" | "zh-CN";
       revision: number;
@@ -3334,6 +3343,72 @@ export interface Operations {
     body: Schemas["DeviceDeliveryRevision"];
     responses: {
       "204": void;
+    };
+  };
+  installNeuTTS: {
+    header?: {
+      "X-Lampbean-Owner"?: string;
+    };
+    body: {
+      installed: boolean;
+      accept_license: boolean;
+    };
+    responses: {
+      "200": Schemas["ReadingAssistantSettings"];
+      "400": Schemas["ApiError"] | string;
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "409": Schemas["ApiError"] | string;
+      "413": Schemas["ApiError"] | string;
+      "415": Schemas["ApiError"] | string;
+      "422": Schemas["ApiError"] | string;
+      "500": Schemas["ApiError"] | string;
+    };
+  };
+  extractNeuTTSVoice: {
+    header?: {
+      "X-Lampbean-Owner"?: string;
+    };
+    body: {
+      revision: number;
+      authorized: true;
+      language: "zh" | "en";
+      name: string;
+      transcript: string;
+      pcm: string;
+    };
+    responses: {
+      "200": Schemas["ReadingAssistantSettings"];
+      "400": Schemas["ApiError"] | string;
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "409": Schemas["ApiError"] | string;
+      "413": Schemas["ApiError"] | string;
+      "415": Schemas["ApiError"] | string;
+      "422": Schemas["ApiError"] | string;
+      "500": Schemas["ApiError"] | string;
+    };
+  };
+  deleteNeuTTSVoice: {
+    path: {
+      id: string;
+    };
+    header?: {
+      "X-Lampbean-Owner"?: string;
+    };
+    body: {
+      revision: number;
+    };
+    responses: {
+      "200": Schemas["ReadingAssistantSettings"];
+      "400": Schemas["ApiError"] | string;
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "409": Schemas["ApiError"] | string;
+      "413": Schemas["ApiError"] | string;
+      "415": Schemas["ApiError"] | string;
+      "422": Schemas["ApiError"] | string;
+      "500": Schemas["ApiError"] | string;
     };
   };
 }
@@ -3806,6 +3881,15 @@ export interface Paths {
   "/api/v1/docs/{id}/send/{kind}": {
     post: Operations["deliverBook"];
   };
+  "/api/v1/plugins/assistant/neutts": {
+    put: Operations["installNeuTTS"];
+  };
+  "/api/v1/plugins/assistant/neutts/voices": {
+    post: Operations["extractNeuTTSVoice"];
+  };
+  "/api/v1/plugins/assistant/neutts/voices/{id}": {
+    delete: Operations["deleteNeuTTSVoice"];
+  };
 }
 
 export type EndpointPath = keyof Paths;
@@ -4178,4 +4262,10 @@ export const endpoints = {
   discoverBooxDevices: { method: "POST", path: "/api/v1/plugins/device-send/boox/discover", servers: ["/"], security: [] },
   /** Send an owned book using the chosen device delivery plugin */
   deliverBook: { method: "POST", path: "/api/v1/docs/{id}/send/{kind}", servers: ["/"], security: [] },
+  /** Install with explicit license acceptance or uninstall NeuTTS (admin or local) */
+  installNeuTTS: { method: "PUT", path: "/api/v1/plugins/assistant/neutts", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
+  /** Extract a private voice from an authorized recording */
+  extractNeuTTSVoice: { method: "POST", path: "/api/v1/plugins/assistant/neutts/voices", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
+  /** Delete an inactive private voice */
+  deleteNeuTTSVoice: { method: "DELETE", path: "/api/v1/plugins/assistant/neutts/voices/{id}", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
 } as const;

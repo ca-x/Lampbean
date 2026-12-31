@@ -53,6 +53,7 @@ pub(crate) struct Connection {
 pub(crate) enum SpeechProtocol {
     OpenAi,
     CloudflareEdge,
+    Neutts,
 }
 
 struct Transport {
@@ -369,9 +370,13 @@ pub(crate) async fn speech(
     text: String,
     allow_private: bool,
 ) -> Result<Vec<u8>, ApiError> {
+    if protocol == SpeechProtocol::Neutts {
+        return Err(ApiError::bad("expected a remote speech protocol"));
+    }
     let transport = fetch(&config.endpoint, allow_private)?;
     let bytes = tokio::time::timeout(CALL_TIMEOUT, async {
         match protocol {
+            SpeechProtocol::Neutts => unreachable!(),
             SpeechProtocol::OpenAi => openai_speech(config, transport, voice, text).await,
             SpeechProtocol::CloudflareEdge => edge_speech(config, transport, voice, text).await,
         }

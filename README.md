@@ -8,14 +8,14 @@
 
 [查看深色模式书架](docs/screenshots/shelf-desktop-dark-zh.png)
 
-本版为 v0.8.3，原生应用构建号为 19。[发行说明](docs/releases/v0.8.3.md)
+本版为 v0.8.4，原生应用构建号为 20。[发行说明](docs/releases/v0.8.4.md)
 
 ## 开始阅读
 
 从 [GitHub Releases](https://github.com/ca-x/Lampbean/releases/latest) 下载桌面端、Android APK、Apple 移动端构建和命令行包。自托管时可以直接运行官方镜像。
 
 ```sh
-docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/lampbean:0.8.3
+docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/lampbean:0.8.4
 ```
 
 | 使用方式 | 第一次打开 |
@@ -29,10 +29,18 @@ docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/l
 也可以直接加载打包好的镜像，然后创建数据卷并启动服务。
 
 ```sh
-gzip -dc dist/docker/lampbean-0.8.3-linux-amd64.tar.gz | docker load
+gzip -dc dist/docker/lampbean-0.8.4-linux-amd64.tar.gz | docker load
 docker run -d --name lampbean -p 8080:8080 \
-  -v lampbean-data:/data lampbean:0.8.3
+  -v lampbean-data:/data lampbean:0.8.4
 ```
+
+### 离线朗读和个人音色
+
+1. 在网页「设置 → 插件」启用阅读助手。本机用户或服务端管理员确认许可后，点击安装 NeuTTS Mini 1。首次安装从 ModelScope 下载约 128 MB 的模型并校验 SHA-256。Docker 已在 `/opt/neutts` 预装原生运行时、数据和预置音色，许可证位于 `/usr/share/licenses/neutts`，模型随 `/data` 持久化。其他支持的平台还会从阿里云 PyPI 镜像或 PyPI 下载约 11 MB 的运行时，不需要 Python。
+2. 在「阅读助手 → 书籍朗读」选择 NeuTTS，选择音色，测试并保存。也可以在「个人音色」导入 2–20 秒的中英文单人录音，或通过 HTTPS / localhost 录制 6 秒；填写准确原文并确认授权后提取。仅限本人或取得明确授权的声音。录音发送至书库设备，按账号加密保存音色编码和原文，不保存原始录音。每个账号最多 16 个音色。删除前先切换正在使用的音色。
+3. 安装后合成和提取均不需要互联网，不回退到云端。远程用户仍需连接书库设备。卸载影响所有用户，但保留个人音色和设置。支持符合 CPU 要求的 Linux glibc x64/arm64、Windows x64 和 Apple Silicon；静态 musl 包和移动端请连接支持的书库服务器。
+
+引擎、模型及生成音频适用 [NeuTTS Open License 1.1](https://github.com/neuphonic/neutts/blob/v2.0.1/LICENSE)。个人或组织年收入达到 100 万美元时，商用前请向 Neuphonic 确认授权。
 
 ### 初始化服务端
 
@@ -178,7 +186,7 @@ python3 scripts/package.py docker
 | Linux / Windows / macOS 桌面 | 在相应系统运行 `python3 scripts/package.py linux`、`windows` 或 `macos`。Linux 需要 GTK4 和 WebKitGTK 6.0；Windows 与 macOS 分别使用系统 WebView2 和 WebKit。 |
 | Android 手机和平板 | `python3 scripts/package.py android` 生成包含 arm64-v8a 与 x86_64 的 APK。工作流使用 JDK 21、Android SDK 36、Build Tools 36.0.0、NDK 27.2.12479018、Clang 和对应的两个 Rust Android 目标。分发签名通过 keystore 配置。 |
 | iPhone 和 iPad | 在 macOS 与 Xcode 上运行 `python3 scripts/package.py ios-simulator`。未签名的真机应用使用 `ios`。构建可安装的签名 IPA 时设置 `LAMPBEAN_IOS_IDENTITY` 与 `LAMPBEAN_IOS_PROFILE`。 |
-| 容器 | `docker build -t lampbean:0.8.3 .` 从源码构建服务端；容器以 UID 10001 使用 `/data`。 |
+| 容器 | `docker build -t lampbean:0.8.4 .` 从源码构建服务端；容器以 UID 10001 使用 `/data`。 |
 
 按平台生成的文件位于 `dist/`。[二进制工作流](.github/workflows/package.yml) 在各平台打包，发布页附有 `SHA256SUMS`。macOS ARM64 命令行包在发布时已就绪才会附带，不影响桌面版。iOS 提供 Apple Silicon 模拟器 ZIP 和供自行签名的真机 ZIP；配置发行证书和描述文件后还会生成 IPA。
 

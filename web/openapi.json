@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Lampbean reader API",
-    "version": "0.8.3",
+    "version": "0.8.4",
     "license": {
       "name": "Apache License 2.0",
       "identifier": "Apache-2.0"
@@ -8140,15 +8140,24 @@
                   "properties": {
                     "extensions": {
                       "type": "array",
-                      "items": { "type": "string" }
+                      "items": {
+                        "type": "string"
+                      }
                     },
                     "converters": {
                       "type": "object",
                       "properties": {
-                        "djvu": { "type": "boolean" },
-                        "kindle": { "type": "boolean" }
+                        "djvu": {
+                          "type": "boolean"
+                        },
+                        "kindle": {
+                          "type": "boolean"
+                        }
                       },
-                      "required": ["djvu", "kindle"]
+                      "required": [
+                        "djvu",
+                        "kindle"
+                      ]
                     },
                     "max_book_bytes": {
                       "type": "integer",
@@ -10149,7 +10158,8 @@
                     "type": "string",
                     "enum": [
                       "open_ai",
-                      "cloudflare_edge"
+                      "cloudflare_edge",
+                      "neutts"
                     ]
                   },
                   "voice": {
@@ -10204,7 +10214,7 @@
                         "preview": {
                           "type": "string",
                           "contentEncoding": "base64",
-                          "contentMediaType": "audio/mpeg"
+                          "description": "WAV for neutts, MP3 otherwise."
                         }
                       }
                     }
@@ -10684,6 +10694,12 @@
                   "type": "string",
                   "format": "binary"
                 }
+              },
+              "audio/wav": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
               }
             },
             "headers": {
@@ -11035,6 +11051,275 @@
             }
           }
         ]
+      }
+    },
+    "/api/v1/plugins/assistant/neutts": {
+      "put": {
+        "operationId": "installNeuTTS",
+        "tags": [
+          "Integrations"
+        ],
+        "summary": "Install with explicit license acceptance or uninstall NeuTTS (admin or local)",
+        "security": [
+          {
+            "SessionBearer": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ExpectedRemoteOwner"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "installed",
+                  "accept_license"
+                ],
+                "properties": {
+                  "installed": {
+                    "type": "boolean"
+                  },
+                  "accept_license": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadingAssistantSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMedia"
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidData"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        }
+      }
+    },
+    "/api/v1/plugins/assistant/neutts/voices": {
+      "post": {
+        "operationId": "extractNeuTTSVoice",
+        "tags": [
+          "Integrations"
+        ],
+        "summary": "Extract a private voice from an authorized recording",
+        "security": [
+          {
+            "SessionBearer": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ExpectedRemoteOwner"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "revision",
+                  "authorized",
+                  "language",
+                  "name",
+                  "transcript",
+                  "pcm"
+                ],
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "authorized": {
+                    "type": "boolean",
+                    "const": true
+                  },
+                  "language": {
+                    "type": "string",
+                    "enum": [
+                      "zh",
+                      "en"
+                    ]
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "transcript": {
+                    "type": "string"
+                  },
+                  "pcm": {
+                    "type": "string",
+                    "contentEncoding": "base64",
+                    "description": "2–20 seconds of mono PCM16 little endian at 24 kHz."
+                  }
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadingAssistantSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMedia"
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidData"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        }
+      }
+    },
+    "/api/v1/plugins/assistant/neutts/voices/{id}": {
+      "delete": {
+        "operationId": "deleteNeuTTSVoice",
+        "tags": [
+          "Integrations"
+        ],
+        "summary": "Delete an inactive private voice",
+        "security": [
+          {
+            "SessionBearer": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ExpectedRemoteOwner"
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "revision"
+                ],
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadingAssistantSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMedia"
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidData"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        }
       }
     }
   },
@@ -14856,7 +15141,8 @@
             "type": "string",
             "enum": [
               "open_ai",
-              "cloudflare_edge"
+              "cloudflare_edge",
+              "neutts"
             ]
           },
           "endpoint": {
@@ -14880,7 +15166,8 @@
           "enabled",
           "revision",
           "text",
-          "speech"
+          "speech",
+          "neutts"
         ],
         "properties": {
           "enabled": {
@@ -14909,6 +15196,44 @@
                 "type": "null"
               }
             ]
+          },
+          "neutts": {
+            "type": "object",
+            "required": [
+              "supported",
+              "installed",
+              "manage",
+              "voices"
+            ],
+            "properties": {
+              "supported": {
+                "type": "boolean"
+              },
+              "installed": {
+                "type": "boolean"
+              },
+              "manage": {
+                "type": "boolean"
+              },
+              "voices": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "name"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       },

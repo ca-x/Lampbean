@@ -14,6 +14,7 @@ mod jobs;
 mod lan;
 mod mcp;
 mod metrics;
+mod neutts;
 mod pages;
 mod plugins;
 mod remote;

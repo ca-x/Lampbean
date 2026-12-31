@@ -108,6 +108,56 @@ try {
   assert.equal(await settings.locator('.st-assistant-form').first().evaluate(form=>getComputedStyle(form).display),'grid');
   if (process.env.ASSISTANT_SHOTS) await settings.screenshot({path:join(process.env.ASSISTANT_SHOTS,'settings-desktop.png'),fullPage:true});
 
+  const plugin = config + '/neutts';
+  assert.equal((await context.request.put(plugin,{data:{installed:true}})).status(),400);
+  if (process.env.NEUTTS_TEST_DOWNLOAD === '1') {
+    const installed = await context.request.put(plugin,{data:{installed:true,accept_license:true},timeout:600000});
+    assert(installed.ok(),await installed.text());
+    await settings.reload();
+    const region = settings.getByRole('region',{name:'Read aloud'});
+    await region.getByText('OpenAI-compatible audio service',{exact:true}).click();
+    await settings.getByRole('option',{name:'NeuTTS · Offline'}).click();
+    assert.equal(await region.getByRole('textbox').count(),0);
+    const save = async () => {
+      const result = settings.waitForResponse(config+'/speech');
+      await region.getByRole('button',{name:'Test and save'}).click();
+      const response = await result;
+      assert(response.ok(),(await response.text()).slice(0,200));
+      return response.json();
+    };
+    const stock = await save();
+    const wav = Buffer.from(stock.preview,'base64');
+    assert.equal(wav.subarray(0,4).toString(),'RIFF');
+    // Repeat a short synthetic preview so the test needs no human recording.
+    const audio = Buffer.concat([wav,wav.subarray(44)]);
+    audio.writeUInt32LE(audio.length-8,4);
+    audio.writeUInt32LE(audio.length-44,40);
+    await settings.getByLabel('Voice name').fill('Fixture');
+    await settings.getByLabel('Exact transcript').fill('Hello, this is Lampbean. Hello, this is Lampbean.');
+    await settings.getByLabel('Choose audio').setInputFiles({name:'fixture.wav',mimeType:'audio/wav',buffer:audio});
+    await settings.getByRole('checkbox',{name:/This is my voice/}).check();
+    const encoded = settings.waitForResponse(plugin+'/voices');
+    await settings.getByRole('button',{name:'Extract voice'}).click();
+    const response = await encoded;
+    assert(response.ok(),await response.text());
+    const [voice] = (await response.json()).neutts.voices;
+    assert.deepEqual(Object.keys(voice).sort(),['id','name']);
+    await region.getByText('amelia · English').click();
+    await settings.getByRole('option',{name:'Fixture'}).click();
+    const custom = await save();
+    assert.equal(custom.speech.voice,voice.id);
+    const clip = await context.request.post(origin+'/api/v1/docs/'+book.id+'/assistant/speak',{data:{revision:custom.revision,part:0}});
+    assert.equal(clip.headers()['content-type'],'audio/wav');
+    assert.equal((await context.request.delete(plugin+'/voices/'+voice.id,{data:{revision:custom.revision}})).status(),400);
+    const cleared = await context.request.delete(config+'/speech',{data:{revision:custom.revision}});
+    const deleted = await context.request.delete(plugin+'/voices/'+voice.id,{data:{revision:(await cleared.json()).revision}});
+    assert.deepEqual((await deleted.json()).neutts.voices,[]);
+    assert((await context.request.put(plugin,{data:{installed:false}})).ok());
+    assert.equal(outgoing.length,0);
+    await settings.reload();
+    console.log('NeuTTS: installation, preview, extraction, voice selection, narration, deletion and uninstall passed.');
+  }
+
   const speech = settings.getByRole('region',{name:'Read aloud'});
   const type = speech.getByText('OpenAI-compatible audio service',{exact:true});
   await type.click();

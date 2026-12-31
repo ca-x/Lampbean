@@ -8,14 +8,14 @@ Lampbean is a self-hostable reader for your own PDFs, ebooks and comics. Highlig
 
 [View the bookshelf in dark mode](docs/screenshots/shelf-desktop-dark-en.png)
 
-This guide covers v0.8.3, native app build 19. [Release notes](docs/releases/v0.8.3.md#lampbean-v083)
+This guide covers v0.8.4, native app build 20. [Release notes](docs/releases/v0.8.4.md#lampbean-v084)
 
 ## Open a library
 
 Download the desktop apps, Android APK, Apple mobile builds and command-line tools from [GitHub Releases](https://github.com/ca-x/Lampbean/releases/latest). To host a library, start the published container image.
 
 ```sh
-docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/lampbean:0.8.3
+docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/lampbean:0.8.4
 ```
 
 | Edition | Getting started |
@@ -29,10 +29,18 @@ docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/l
 To start the packaged image directly, load the archive and mount a volume.
 
 ```sh
-gzip -dc dist/docker/lampbean-0.8.3-linux-amd64.tar.gz | docker load
+gzip -dc dist/docker/lampbean-0.8.4-linux-amd64.tar.gz | docker load
 docker run -d --name lampbean -p 8080:8080 \
-  -v lampbean-data:/data lampbean:0.8.3
+  -v lampbean-data:/data lampbean:0.8.4
 ```
+
+### Offline narration and personal voices
+
+1. Enable Reading assistant in the web app under Settings → Plugins. A local user or server admin can accept the license and install NeuTTS Mini 1. Installation downloads about 128 MB of SHA-256 verified models from ModelScope. Docker includes the native runtime, data and voices in `/opt/neutts` and notices in `/usr/share/licenses/neutts`; models persist in `/data`. Other supported hosts also download an approximately 11 MB runtime from the Aliyun PyPI mirror or PyPI. Python is not required.
+2. In Reading assistant → Read aloud, choose NeuTTS and a voice, then test and save. Under Personal voices, import 2–20 seconds of clear Chinese or English speech or record six seconds over HTTPS or localhost. Supply an exact transcript. Only use your own voice or one you have explicit permission to use. The recording goes to the library host. It encrypts the voice encoding and transcript per account and discards the recording. Each account can keep 16 voices. Switch away from an active voice before deleting it.
+3. Synthesis and extraction work without internet and never fall back to the cloud. Remote clients still need a connection to the library host. Uninstalling affects all users but keeps voices and settings. Supported hosts require compatible CPUs on Linux glibc x64/arm64, Windows x64 or Apple Silicon. Connect to a supported server from static musl builds and mobile devices.
+
+The [NeuTTS Open License 1.1](https://github.com/neuphonic/neutts/blob/v2.0.1/LICENSE) governs the engine, models and generated audio. Individuals or organizations with annual revenue of US$1 million or more should check licensing with Neuphonic before commercial use.
 
 ### Set up the server
 
@@ -176,7 +184,7 @@ python3 scripts/package.py docker
 | Linux, Windows and macOS desktop | Run `python3 scripts/package.py linux`, `windows` or `macos` on the corresponding system. Linux requires GTK4 and WebKitGTK 6.0. Windows uses WebView2 and macOS uses WebKit. |
 | Android phones and tablets | `python3 scripts/package.py android` builds one APK with arm64-v8a and x86_64. The workflow uses JDK 21, Android SDK 36, Build Tools 36.0.0, NDK 27.2.12479018, Clang and both Rust Android targets. Configure a keystore for distribution signing. |
 | iPhone and iPad | Run `python3 scripts/package.py ios-simulator` on macOS with Xcode. Use `ios` for an unsigned device app. To produce an installable signed IPA, set `LAMPBEAN_IOS_IDENTITY` and `LAMPBEAN_IOS_PROFILE` and use `ios`. |
-| Docker | `docker build -t lampbean:0.8.3 .` builds the server from source. It runs as UID 10001 and stores its library under `/data`. |
+| Docker | `docker build -t lampbean:0.8.4 .` builds the server from source. It runs as UID 10001 and stores its library under `/data`. |
 
 Platform archives are written to `dist/`. The [binary workflow](.github/workflows/package.yml) builds on each operating system and publishes `SHA256SUMS` with the downloads. The macOS ARM64 CLI archive is included if ready at publication time; the desktop app is independent. For iOS, choose the Apple Silicon simulator ZIP or the device ZIP for self-signing. A distribution certificate and provisioning profile enable the signed IPA.
 

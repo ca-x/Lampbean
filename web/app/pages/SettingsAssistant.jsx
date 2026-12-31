@@ -1,3 +1,4 @@
+import { OfflinePlugin, PersonalVoices } from "./OfflineSpeech.jsx";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@cloudflare/kumo/components/button";
 import { Combobox } from "@cloudflare/kumo/components/combobox";
@@ -73,6 +74,7 @@ export function AssistantPlugin({ assistant, api, t, navigate }) {
             })}/>
         </div>
       </div>
+      <OfflinePlugin {...{assistant, api, t}}/>
     </div>
     {offline && <p className="st-hint">{t("连接书库后可修改阅读助手。", "Connect to your library to change the reading assistant.")}</p>}
     <Feedback error={action.error || error} retry={error && refresh} t={t}/>
@@ -119,7 +121,11 @@ function ProviderForm({ kind, assistant, api, t, lang, blocked }) {
   const [catalog, setCatalog] = useState(null);
   const [voiceFeedback, setVoiceFeedback] = useState(null);
   const voiceRequest = useRef(null);
+  const plugin = assistant.value?.neutts;
   const speechPresets = {
+    ...((plugin?.installed || saved?.protocol === "neutts" || draft?.protocol === "neutts") ? {
+      neutts: [t("NeuTTS · 离线朗读", "NeuTTS · Offline"), "", "neutts-mini-1", lang === "zh-CN" ? "mei" : "amelia"],
+    } : {}),
     open_ai: [t("OpenAI 格式的音频服务", "OpenAI-compatible audio service"), "https://api.openai.com/v1", "tts-1", "alloy"],
     cloudflare_edge: [t("Cloudflare 托管的 Edge TTS", "Cloudflare-hosted Edge TTS"), "", "",
       lang === "zh-CN" ? "zh-CN-XiaoxiaoNeural" : "en-US-AvaMultilingualNeural"],
@@ -127,6 +133,7 @@ function ProviderForm({ kind, assistant, api, t, lang, blocked }) {
   const presets = speech ? speechPresets : textPresets;
   const protocol = draft?.protocol || saved?.protocol || (speech ? "open_ai" : "open_ai_responses");
   const [, defaultEndpoint, defaultModel, defaultVoice] = presets[protocol];
+  const local = speech && protocol === "neutts";
   const edge = speech && protocol === "cloudflare_edge";
   const endpoint = draft?.endpoint ?? saved?.endpoint ?? defaultEndpoint;
   const model = draft?.model ?? saved?.model ?? defaultModel;
@@ -187,12 +194,13 @@ function ProviderForm({ kind, assistant, api, t, lang, blocked }) {
         const result = await api(path + "/" + kind, jsonRequest("POST", body));
         if (result.preview) {
           const audio = Uint8Array.from(atob(result.preview), value => value.charCodeAt(0));
-          setPreview(URL.createObjectURL(new Blob([audio], {type:"audio/mpeg"})));
+          setPreview(URL.createObjectURL(new Blob([audio], {type:local ? "audio/wav" : "audio/mpeg"})));
         }
         assistant.update(result);
         setDraft(null);
       } catch (error) {
         if (error.status === 409) assistant.refresh();
+        if (local) throw error;
         if (error.status === 400) throw new Error(t("测试失败。请检查接口类型、地址、密钥以及模型或音色。", "The test failed. Check the API type, address, key and model or voice."));
         throw error;
       }
@@ -208,16 +216,19 @@ function ProviderForm({ kind, assistant, api, t, lang, blocked }) {
       <div className="st-assistant-fields">
         <Choice label={label} value={protocol} onChange={choose} disabled={disabled}
           options={Object.entries(presets).map(([value, [label]]) => ({value, label}))}/>
-        {!edge && <Input label={t("模型", "Model")} value={model} onChange={e => change("model", e.target.value)}
+        {!local && !edge && <Input label={t("模型", "Model")} value={model} onChange={e => change("model", e.target.value)}
           required maxLength={128} spellCheck={false} disabled={disabled}/>}
-        {speech && !edge && <Input label={t("音色", "Voice")} value={voice} onChange={e => change("voice", e.target.value)}
+        {speech && !local && !edge && <Input label={t("音色", "Voice")} value={voice} onChange={e => change("voice", e.target.value)}
           required maxLength={128} spellCheck={false} disabled={disabled}/>}
-        <Input label={edge ? t("API 密钥（可选）", "API key (optional)") : t("API 密钥", "API key")}
+        {local && <Choice label={t("音色", "Voice")} value={voice} onChange={v => change("voice", v)} disabled={disabled}
+          options={[...(plugin?.voices || []).map(({id,name}) => ({value:id,label:name})),
+            ...["mei", "wei", "hao", "amelia", "oscar", "chloe"].map(value => ({value,label:value + " · " + (["mei","wei","hao"].includes(value) ? "中文" : value === "chloe" ? "Français" : "English")}))]}/>}
+        {!local && <Input label={edge ? t("API 密钥（可选）", "API key (optional)") : t("API 密钥", "API key")}
           type="password" maxLength={2048} value={key} onChange={e => change("key", e.target.value)} autoComplete="new-password"
           placeholder={hasKey ? t("保留已保存的密钥", "Keep the saved key") : undefined}
-          required={!edge && !hasKey ? true : undefined} disabled={disabled}/>
+          required={!edge && !hasKey ? true : undefined} disabled={disabled}/>}
       </div>
-      {edge ? <div className="st-assistant-edge">
+      {local ? (!plugin?.installed && <p>{t("请先在插件中安装 NeuTTS。", "Install NeuTTS in Plugins first.")}</p>) : edge ? <div className="st-assistant-edge">
         <Input label={t("Worker 地址", "Worker address")} required type="url" maxLength={1024}
           placeholder="https://example.workers.dev" value={endpoint} autoComplete="off" spellCheck={false}
           onChange={event => change("endpoint", event.target.value)} disabled={disabled}/>
@@ -244,13 +255,13 @@ function ProviderForm({ kind, assistant, api, t, lang, blocked }) {
         <Feedback error={voiceFeedback?.error} notice={voiceFeedback?.status} t={t}/>
       </div>}
       <div className="st-assistant-submit">
-        <Button type="submit" variant="primary" disabled={disabled}>{action.busy ? t("正在连接…", "Connecting…") : t("测试并保存", "Test and save")}</Button>
+        <Button type="submit" variant="primary" disabled={disabled || (local && !plugin?.installed)}>{action.busy ? t("正在连接…", "Connecting…") : t("测试并保存", "Test and save")}</Button>
         {saved && <Button type="button" variant="secondary" disabled={disabled} onClick={() => setConfirm(true)}>{t("移除配置", "Remove setup")}</Button>}
       </div>
       <Feedback error={action.error} notice={action.notice} t={t}/>
       {preview && <audio controls src={preview} aria-label={t("试听音频", "Voice preview")}/>}
     </form>
-    {speech && speechHelp(t)}
+    {speech && !local && speechHelp(t)}
     {confirm && <Modal open close={() => setConfirm(false)} busy={action.busy} title={t("移除此项配置？", "Remove this setup?")}>
       <p>{t("移除后，阅读器会隐藏此项功能。", "This feature will disappear from the reader.")}</p>
       <Feedback error={action.error} t={t}/>
@@ -272,5 +283,6 @@ export default function SettingsAssistant({ assistant, api, t, lang }) {
     {assistant.offline && <p className="st-hint">{t("连接书库后可测试或修改配置。", "Connect to your library to test or change these settings.")}</p>}
     <ProviderForm kind="text" {...{assistant, api, t, lang}} blocked={assistant.offline}/>
     <ProviderForm kind="speech" {...{assistant, api, t, lang}} blocked={assistant.offline}/>
+    <PersonalVoices {...{assistant, api, t, lang}}/>
   </div>;
 }

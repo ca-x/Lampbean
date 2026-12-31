@@ -35,6 +35,8 @@ time = "0.3"
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring"] }
 url = "2"
 anyhow = "1"
+neutts-mini-1 = { version = "=0.2.0", features = ["model-files"] }
+zip = { version = "9.8.2", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 axum = { version = "0.8", features = ["multipart", "ws", "query"] }
 blake3 = "1"
 clap = { version = "4", features = ["derive", "env"] }
@@ -46,7 +48,7 @@ md-5 = "0.10"
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 rd-store = { path = "../rd-store" }
 rd-remote = { path = "../rd-remote" }
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots", "json", "multipart", "stream"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots", "json", "blocking", "multipart", "stream"] }
 rd-format = { path = "../rd-format" }
 rust-embed = { version = "8", features = ["debug-embed", "interpolate-folder-path"] }
 sea-orm = { version = "1.1", default-features = false, features = ["sqlx-sqlite", "runtime-tokio", "macros"] }
