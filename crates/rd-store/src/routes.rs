@@ -79,6 +79,7 @@ pub fn router() -> Router<Store> {
                 .delete(folders::remove),
         )
         .route("/folders/books", put(folders::move_books))
+        .route("/reading-list/books", put(library::set_read_later))
         .route(
             "/collections",
             get(collections::list).post(collections::create),

@@ -38,6 +38,11 @@ function fixture() {
       folders=folders.filter(f=>f.id!==row.id);
       return {status:204};
     },
+    ["PUT "+api+"/reading-list/books"]:req=>{
+      const change:Schemas["ReadingListUpdate"]=JSON.parse(req.body!);
+      books=books.map(b=>change.doc_ids.includes(b.id)?{...b,read_later:change.read_later}:b);
+      return {status:204};
+    },
     ["PUT "+api+"/folders/books?report_empty=true"]:req=>{
       const move:Schemas["MoveBooksToFolder"]=JSON.parse(req.body!);
       books=books.map(b=>move.doc_ids.includes(b.id)?{...b,folder_id:move.folder_id}:b);
@@ -103,6 +108,17 @@ test("create, rename, reparent, bulk and individual filing, then delete from the
   await app.waitFor("id:folder-new");
   expect(f.folders().some(f=>f.id==="created")).toBe(false);expect(f.books()[1].folder_id).toBe("studio");
   await app.press("Back");await app.waitFor("id:book-nested");expect(app.shows("id:book-root-book")).toBe(false);
+});
+
+test("read later from the selection toolbar and book details keeps folder membership",async()=>{
+  const f=fixture(),app=await open("./App.tsx",{...options,width:390,network:f.network});
+  await app.waitFor("id:book-root-book");expect(app.shows("id:bulk-read-later")).toBe(false);
+  await app.press("Organize");await app.press("Select books");await app.press("Select all");
+  await app.press("id:bulk-read-later");await app.waitUntil(()=>!app.shows("id:book-selection"));
+  expect(f.books().map(b=>b.read_later)).toEqual([true,true]);
+  await app.press("label:Book details · Harbour");await app.press("Remove from reading list");
+  await app.waitFor("id:book-root-book");expect(f.books().map(b=>b.read_later)).toEqual([false,true]);
+  expect(f.books().map(b=>b.folder_id)).toEqual([null,"logs"]);
 });
 
 test("an older server keeps all books and category management available",async()=>{

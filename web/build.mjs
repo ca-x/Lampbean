@@ -25,6 +25,7 @@ await buildApp({ root, configFile: path.join(root, 'vite.config.mjs') });
 await import('./app/type/build.mjs');
 await mkdir(path.join(root, 'assets/app/licenses'), {recursive:true});
 await cp(path.join(root, 'node_modules/kubai-icons-react/LICENSE'), path.join(root, 'assets/app/licenses/Kubai-Icons.txt'));
+await cp(path.join(root, 'node_modules/fflate/LICENSE'), path.join(root, 'assets/app/licenses/fflate.txt'));
 
 // A changed package must install a new offline cache even when the worker logic is identical.
 const { createHash } = await import('node:crypto');

@@ -127,6 +127,7 @@ export interface Schemas {
     folder_id: string | null;
     last_read_at: number | null;
     cloud_downloaded?: boolean;
+    read_later?: boolean;
   };
   DocumentPatch: {
     title?: string;
@@ -883,6 +884,10 @@ export interface Schemas {
     books: Array<Schemas["ZLibraryBook"]>;
     page: number;
     has_more: boolean;
+  };
+  ReadingListUpdate: {
+    doc_ids: Array<string>;
+    read_later: boolean;
   };
 }
 
@@ -3230,6 +3235,13 @@ export interface Operations {
       question: string;
       locale?: "en" | "zh-CN";
       scope: "keywords";
+    } | {
+      revision: number;
+      question: string;
+      locale?: "en" | "zh-CN";
+      scope: "passage";
+      part: number;
+      quote: string;
     };
     responses: {
       "200": {
@@ -3405,6 +3417,20 @@ export interface Operations {
       "401": Schemas["ApiError"] | string;
       "403": Schemas["ApiError"] | string;
       "409": Schemas["ApiError"] | string;
+      "413": Schemas["ApiError"] | string;
+      "415": Schemas["ApiError"] | string;
+      "422": Schemas["ApiError"] | string;
+      "500": Schemas["ApiError"] | string;
+    };
+  };
+  setReadLater: {
+    body: Schemas["ReadingListUpdate"];
+    responses: {
+      "204": void;
+      "400": Schemas["ApiError"] | string;
+      "401": Schemas["ApiError"] | string;
+      "403": Schemas["ApiError"] | string;
+      "404": Schemas["ApiError"] | string;
       "413": Schemas["ApiError"] | string;
       "415": Schemas["ApiError"] | string;
       "422": Schemas["ApiError"] | string;
@@ -3890,6 +3916,9 @@ export interface Paths {
   "/api/v1/plugins/assistant/neutts/voices/{id}": {
     delete: Operations["deleteNeuTTSVoice"];
   };
+  "/api/v1/reading-list/books": {
+    put: Operations["setReadLater"];
+  };
 }
 
 export type EndpointPath = keyof Paths;
@@ -4268,4 +4297,6 @@ export const endpoints = {
   extractNeuTTSVoice: { method: "POST", path: "/api/v1/plugins/assistant/neutts/voices", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
   /** Delete an inactive private voice */
   deleteNeuTTSVoice: { method: "DELETE", path: "/api/v1/plugins/assistant/neutts/voices/{id}", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
+  /** Add owned books to the reading list or remove them */
+  setReadLater: { method: "PUT", path: "/api/v1/reading-list/books", servers: ["/"], security: [["SessionBearer"], ["SessionCookie"]] },
 } as const;

@@ -137,9 +137,9 @@ fn valid_relative(value: &str) -> bool {
 
 /// Extensions accepted by the intake UI and remote shelves. Conversion may be required.
 pub const BOOK_EXTENSIONS: &[&str] = &[
-    "pdf", "epub", "fb2", "zip", "cbz", "mobi", "azw", "azw3", "prc", "djv", "djvu", "txt", "text",
-    "md", "markdown", "html", "htm", "xhtml", "jpg", "jpeg", "png", "gif", "webp", "bmp", "tif",
-    "tiff",
+    "pdf", "epub", "fb2", "fbz", "mdz", "zip", "cbz", "mobi", "azw", "azw3", "prc", "djv", "djvu",
+    "txt", "text", "md", "markdown", "html", "htm", "xhtml", "jpg", "jpeg", "png", "gif", "webp",
+    "bmp", "tif", "tiff",
 ];
 
 fn is_book(path: &str) -> bool {

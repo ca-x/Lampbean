@@ -30,6 +30,7 @@ export async function checkSavedLayouts(context,origin,first,second){
     await page.locator('[data-choice=day]').click();
     await page.getByText('Saved layouts',{exact:true}).click();
     await chooseReaderOption(page,'Saved layout','Evening book');
+    assert.match(await page.locator(".layout-diff").innerText(),/26 px/);
     assert.equal(await page.locator('html').getAttribute('data-theme'),'day');
     await page.getByRole('button',{name:'Apply layout',exact:true}).click();
     await page.getByRole('status').getByText('Applied “Evening book” to this book.',{exact:true}).waitFor();

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Button } from '@cloudflare/kumo/components/button';
 import { DropdownMenu } from '@cloudflare/kumo/components/dropdown';
+import BookmarkIcon from 'kubai-icons-react/line/icons/bookmark';
 import CornerUpLeftIcon from 'kubai-icons-react/line/icons/corner-up-left';
 import BookshelfIcon from 'kubai-icons-react/line/icons/bookshelf';
 import ChevronRightIcon from 'kubai-icons-react/line/icons/chevron-right';
@@ -120,7 +121,7 @@ function NewTarget({ label, onClick }) {
   return <Button variant="ghost" className="lb-new-index" onClick={onClick} icon={<Glyph as={PlusIcon} size={15}/>}>{label}</Button>;
 }
 
-export function Organizer({ t, folderOptions, categories, currentFolder, placement, manage, create, groupSelected, selectAll, allSelected, remove, feedback }) {
+export function Organizer({ t, folderOptions, categories, currentFolder, placement, manage, create, groupSelected, allListed, updateReadingList, selectAll, allSelected, remove, feedback }) {
   const parent = currentFolder?.parent_id || 'root';
   // Place the parent first, even when a large shelf has many intervening folders.
   const destinations = currentFolder ? [...folderOptions].sort((a, b) => Number(b.value === parent) - Number(a.value === parent)) : folderOptions;
@@ -135,6 +136,9 @@ export function Organizer({ t, folderOptions, categories, currentFolder, placeme
         <DropdownMenu>
           <DropdownMenu.Trigger render={<Button variant="ghost" shape="square" aria-label={t('更多整理操作', 'More organizing actions')} icon={<Glyph as={MoreHorizontalIcon} size={22} strokeWidth={2.5}/>}/>}/>
           <DropdownMenu.Content align="end" className="lb-shelf-menu">
+            <DropdownMenu.Item disabled={!count || count > maxSelection || placement.locked} onClick={updateReadingList}>
+              <Glyph as={BookmarkIcon} size={17}/>{allListed ? t('移出待读','Remove from reading list') : t('加入待读','Read later')}
+            </DropdownMenu.Item>
             <DropdownMenu.Item disabled={count < 2 || count > maxSelection || placement.locked} onClick={groupSelected}><Glyph as={FolderIcon} size={17}/>{t('用所选书籍新建文件夹', 'New folder from selection')}</DropdownMenu.Item>
             <DropdownMenu.Item onClick={manage}><Glyph as={FoldersIcon} size={17}/>{t('管理文件夹与分类', 'Manage folders and categories')}</DropdownMenu.Item>
             <DropdownMenu.Item disabled={!count || count > maxSelection || placement.locked} onClick={remove}><Glyph as={TrashIcon} size={17}/>{t('移除所选书籍', 'Remove selected books')}</DropdownMenu.Item>

@@ -39,6 +39,7 @@ const words = {
   exportNoteCard: ["Export quote card", "导出书摘卡片"], noteCardPrefs: ["Note card preferences", "笔记配图偏好"],
   shareCard: ["Share or save image", "分享或保存图片"], cardSaved: ["Image ready · %{name}", "配图已生成 · %{name}"],
   readingState: ["Reading status", "阅读状态"], allStates: ["All reading states", "全部进度"],
+  readLater: ["Read later", "待读"], addLater: ["Read later", "加入待读"], removeLater: ["Remove from reading list", "移出待读"],
   unread: ["Unread", "未读"], inProgress: ["Reading", "在读"], halfway: ["Past halfway", "已读过半"],
   finished: ["Finished", "读完"], coverProgress: ["Reading %{n}%", "在读 %{n}%"],
   justStarted: ["Just started", "刚开始"],

@@ -114,13 +114,37 @@ function TapZones({t,initial,change}) {
   </details>;
 }
 
-function SavedLayouts({t,layouts,apply}) {
+const layoutLabels={weight:'type-weight',gap:'paragraph-gap',indent:'first-indent',margin:'page-margins',
+  align:'alignment',bookFonts:'embedded-fonts',guide:'paragraph-guide',focusStyle:'focus-style',overlap:'overlap-lines',
+  facingPages:'spread',pdfFacing:'spread',threeColumns:'three-columns',originalPaper:'original-paper',
+  highContrast:'high-contrast',rotation:'layout-rotation',view:'page-area',fit:'fit-page',contrast:'scan-contrast'};
+
+function LayoutChanges({t,settings,values,fonts}) {
+  function format(key,value) {
+    if(typeof value==='boolean')return t(value?'on':'off');
+    if(key==='font')return fonts.find(font=>font.id===value)?.family||({helix:'Helix Mono',maple:'Maple Mono CN'})[value]||t(value);
+    if(key==='rotation')return `${value||0}°`;
+    if(key==='size'||key==='margin')return `${value} px`;
+    return typeof value==='string'?t(value):value;
+  }
+  const changes=Object.entries(values).filter(([key,value])=>settings[key]!==value);
+  if(!changes.length)return <p className="subtle">{t('layout-same')}</p>;
+  return <dl className="layout-diff" aria-label={t('layout-changes')}>
+    {changes.map(([key,value])=><React.Fragment key={key}>
+      <dt>{t(layoutLabels[key]||key)}</dt>
+      <dd>{format(key,settings[key])} → {format(key,value)}</dd>
+    </React.Fragment>)}
+  </dl>;
+}
+
+function SavedLayouts({t,layouts,apply,settings,fonts}) {
   const heading=useId(), feedbackId=useId(), nameField=useRef(null);
   const [saved,setSaved]=useState(layouts.saved), [selected,select]=useState('');
   const [name,setName]=useState(''), [feedback,report]=useState(null);
   const options=Object.fromEntries(saved.map(row=>[row.name,row.name]));
   const duplicate=saved.some(row=>row.name===name.trim());
   const limitReached=saved.length>=layouts.limit;
+  const preview=selected&&layouts.get(selected);
   function save(event){
     event.preventDefault();
     const label=name.trim();
@@ -147,6 +171,7 @@ function SavedLayouts({t,layouts,apply}) {
       {!!saved.length&&<>
         <ReaderChoice label={t('saved-layout')} value={selected||null} placeholder={t('choose-layout')}
           items={options} onValueChange={select}/>
+        {preview&&<LayoutChanges {...{t,settings,fonts}} values={preview}/>}
         <div className="actions">
           <Action variant="secondary" disabled={!selected} onClick={()=>{
             const values=layouts.get(selected);
@@ -175,7 +200,11 @@ function Appearance({t,prefs,presets,reflow,fonts,narrow,change,fontSettingsURL,
   const eink=useEink();
   const [feedback,setFeedback]=useState('');
   const [settings,setSettings]=useState({...prefs});
-  function set(values,commit=true){setSettings(old=>({...old,...values}));change(values,commit);}
+  function set(values,commit=true){
+    if(values.mode==='focus' && (values.direction??settings.direction)==='vertical')values={...values,direction:'auto'};
+    else if(values.direction==='vertical' && settings.mode==='focus' && !values.mode)values={...values,mode:'scroll'};
+    setSettings(old=>({...old,...values}));change(values,commit);
+  }
   function choices(label,cls,options,selected,choose) {
     return <fieldset className="settings-group"><legend>{t(label)}</legend><div className={'options '+cls}>
       {options.map(v=><Action key={v} data-choice={v} aria-pressed={selected(v)} onClick={()=>choose(v)}>{t(v)}</Action>)}
@@ -206,7 +235,12 @@ function Appearance({t,prefs,presets,reflow,fonts,narrow,change,fontSettingsURL,
     </div>}
     {reflow&&choices('text-preset','type-options',Object.keys(presets),v=>Object.entries(presets[v]).every(([k,n])=>settings[k]===n),v=>set(presets[v]))}
     {choices('theme','theme-options',['system','day','paper','night'],v=>settings.theme===v,v=>set({theme:v}))}
-    <div className="toggle-row"><Action className="toggle" aria-pressed={eink} onClick={()=>window.lampbeanDisplay.set(!eink)}>{t('eink-mode')}</Action>{toggle('high-contrast','highContrast')}{reflow&&toggle('paragraph-guide','guide')}</div>
+    <div className="toggle-row"><Action className="toggle" aria-pressed={eink} onClick={()=>window.lampbeanDisplay.set(!eink)}>{t('eink-mode')}</Action>{toggle('high-contrast','highContrast')}{reflow&&settings.mode!=='focus'&&toggle('paragraph-guide','guide')}</div>
+    {reflow&&choice('mode','mode',['scroll','paged','focus'])}
+    {reflow&&settings.mode==='focus'&&<>
+      {choice('focus-style','focusStyle',['dim','wash'])}
+      <p className="subtle">{t('focus-hint')}</p>
+    </>}
     <details className="details-settings"><summary>{t('fine-tune')}</summary><div className="form">{reflow?<>
       {slider('size','size',14,40,1)}{slider('type-weight','weight',400,700,75)}{slider('tracking','tracking',0,.12,.01)}{slider('leading','leading',1.25,2.5,.05)}{slider('paragraph-gap','gap',0,2,.05)}
       {slider('first-indent','indent',0,3,.25)}{slider('page-margins','margin',0,48,2)}{choice('alignment','align',['start','justify'])}
@@ -217,7 +251,7 @@ function Appearance({t,prefs,presets,reflow,fonts,narrow,change,fontSettingsURL,
         <Action className="toggle" aria-pressed={settings.threeColumns}
           onClick={()=>set({mode:'paged',facingPages:true,threeColumns:!settings.threeColumns})}>{t('three-columns')}</Action>
       </div>
-      {choice('embedded-fonts','bookFonts',['off','on'])}{choice('mode','mode',['scroll','paged'])}{choice('direction','direction',['auto','horizontal','vertical','rtl'])}
+      {choice('embedded-fonts','bookFonts',['off','on'])}{choice('direction','direction',['auto','horizontal','vertical','rtl'])}
     </>:<>
       <div className="toggle-row">{settings.pdfModes && toggle('spread','pdfFacing')}{toggle('original-paper','originalPaper')}</div>
       {choice('mode','mode',settings.pdfModes || (narrow?['paged']:['paged','spread']))}{slider('zoom','zoom',.6,2.5,.1)}
@@ -226,7 +260,7 @@ function Appearance({t,prefs,presets,reflow,fonts,narrow,change,fontSettingsURL,
     <div className="actions"><Action onClick={()=>{saveDefaults();setFeedback('new-defaults-saved');}}>{t('save-new-defaults')}</Action>
       <Action onClick={()=>{set(resetDefaults());setFeedback('book-defaults-restored');}}>{t('restore-book-defaults')}</Action></div>
     {feedback&&<p role="status" className="subtle">{t(feedback)}</p>}
-    <SavedLayouts t={t} layouts={layouts} apply={set}/>
+    <SavedLayouts {...{t,layouts,settings,fonts}} apply={set}/>
     <TapZones t={t} initial={tapZones} change={changeTapZones}/>
   </div>;
 }

@@ -1,8 +1,8 @@
 {
   "name": "Lampbean",
   "id": "io.github.cax.lampbean",
-  "version": "0.8.4",
-  "build": 20,
+  "version": "0.9.0",
+  "build": 21,
   "appearance": "system",
   "icon": {
     "android": "web/assets/lampbean.png",
@@ -133,6 +133,8 @@
         "pdf",
         "epub",
         "fb2",
+        "fbz",
+        "mdz",
         "zip",
         "cbz",
         "mobi",

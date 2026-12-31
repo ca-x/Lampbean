@@ -361,6 +361,15 @@ async fn foreign_objects_keys_and_invalid_batches_cannot_mutate_the_library() {
     assert_eq!(api.get("/folders", a).await.as_array().unwrap().len(), 1);
     let cursor = api.post("/sync/pull", a, json!({})).await["cursor"].clone();
     for id in [&trash, &foreign, "missing"] {
+        api.call(
+            "PUT",
+            "/reading-list/books",
+            a,
+            json!({"doc_ids":[live,id],"read_later":true}),
+        )
+        .await
+        .expect(StatusCode::NOT_FOUND);
+        assert_eq!(api.get(&live_path, a).await["read_later"], false);
         move_books(&api, a, Some(&mine), &[&live, id])
             .await
             .expect(StatusCode::NOT_FOUND);
@@ -624,5 +633,58 @@ async fn sync_write_failure_rolls_back_every_placement_and_allows_the_same_batch
             .unwrap()
             .len(),
         2
+    );
+}
+
+#[tokio::test]
+async fn reading_list_is_independent_of_filing_and_syncs_only_real_changes() {
+    let (_root, api, token, owner) = local().await;
+    let first = api
+        .store
+        .import(&owner.id, book("Shore", 3))
+        .await
+        .unwrap()
+        .id;
+    let second = api
+        .store
+        .import(&owner.id, book("River", 2))
+        .await
+        .unwrap()
+        .id;
+    let place = folder(&api, &token, "Coast", None).await;
+    move_books(&api, &token, Some(&place), &[&first])
+        .await
+        .expect(StatusCode::NO_CONTENT);
+    let cursor = api.post("/sync/pull", &token, json!({})).await["cursor"].clone();
+    for _ in 0..2 {
+        api.call(
+            "PUT",
+            "/reading-list/books",
+            &token,
+            json!({"doc_ids":[first,second,first],"read_later":true}),
+        )
+        .await
+        .expect(StatusCode::NO_CONTENT);
+    }
+    let delta = api
+        .post("/sync/pull", &token, json!({"since":cursor}))
+        .await;
+    let changes = delta["changes"].as_array().unwrap();
+    assert_eq!(changes.len(), 2);
+    assert!(changes.iter().all(|c| c["data"]["read_later"] == true));
+    api.call(
+        "PUT",
+        "/reading-list/books",
+        &token,
+        json!({"doc_ids":[first],"read_later":false}),
+    )
+    .await
+    .expect(StatusCode::NO_CONTENT);
+    let book = api.get(&format!("/docs/{first}"), &token).await;
+    assert_eq!(book["folder_id"], place);
+    assert_eq!(book["read_later"], false);
+    assert_eq!(
+        api.get(&format!("/docs/{second}"), &token).await["read_later"],
+        true
     );
 }

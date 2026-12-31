@@ -142,6 +142,12 @@ function Record({ book, api, t, lang, categories, apply, busy, revision, remembe
       <h3>{book.title}</h3>{book.authors && <p>{book.authors}</p>}
       <small>{book.format.toUpperCase()} · {book.kind === 'fixed' ? t(book.pages + ' 页', book.pages + ' pages') : t(book.pages + ' 节', book.pages + ' sections')}</small>
     </div></div>
+    {!offline && <div className="lb-record-actions">
+      <Button disabled={busy} onClick={async () => {
+        if (await apply('/reading-list/books','PUT',{doc_ids:[book.id],read_later:!book.read_later})) close();
+      }}>{book.read_later ? t('移出待读','Remove from reading list') : t('加入待读','Read later')}</Button>
+      <a href={readerPath(book.id,lang)} target="_blank" rel="noopener" onClick={()=>remember(book.id)}>{t('在新窗口打开','Open in new window')}</a>
+    </div>}
     <DeviceSendBook state={deviceSend} {...{api, book, offline, t}} disabled={busy} onBusyChange={onSendingChange}/>
     <Tabs variant="underline" value={tab} onValueChange={setTab}
       tabs={[{ value:'contents', label:t('目录', 'Contents') }, { value:'record', label:t('书籍信息', 'Book information') }]} />

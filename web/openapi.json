@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Lampbean reader API",
-    "version": "0.8.4",
+    "version": "0.9.0",
     "license": {
       "name": "Apache License 2.0",
       "identifier": "Apache-2.0"
@@ -10541,6 +10541,46 @@
                         "const": "keywords"
                       }
                     }
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "revision",
+                      "question",
+                      "scope",
+                      "part",
+                      "quote"
+                    ],
+                    "properties": {
+                      "revision": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "question": {
+                        "type": "string"
+                      },
+                      "locale": {
+                        "type": "string",
+                        "enum": [
+                          "en",
+                          "zh-CN"
+                        ]
+                      },
+                      "scope": {
+                        "type": "string",
+                        "const": "passage"
+                      },
+                      "part": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "quote": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 12000,
+                        "description": "A passage from the indexed reflowable section."
+                      }
+                    }
                   }
                 ]
               }
@@ -11321,6 +11361,63 @@
           }
         }
       }
+    },
+    "/api/v1/reading-list/books": {
+      "put": {
+        "operationId": "setReadLater",
+        "tags": [
+          "Library"
+        ],
+        "summary": "Add owned books to the reading list or remove them",
+        "security": [
+          {
+            "SessionBearer": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadingListUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Completed without a response body."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMedia"
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidData"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        },
+        "description": "Atomic, idempotent selection. Does not change progress, folders or collections."
+      }
     }
   },
   "components": {
@@ -11978,6 +12075,11 @@
             "type": "boolean",
             "default": false,
             "description": "An imported remote copy in this library. Unset on older clients or snapshots."
+          },
+          "read_later": {
+            "type": "boolean",
+            "default": false,
+            "description": "Explicit membership in this account’s reading list, independent of progress."
           }
         },
         "required": [
@@ -15769,6 +15871,28 @@
           "books",
           "page",
           "has_more"
+        ]
+      },
+      "ReadingListUpdate": {
+        "type": "object",
+        "properties": {
+          "doc_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160
+            },
+            "maxItems": 256,
+            "minItems": 1
+          },
+          "read_later": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "doc_ids",
+          "read_later"
         ]
       }
     },

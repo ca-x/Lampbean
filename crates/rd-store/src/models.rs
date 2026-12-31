@@ -62,6 +62,9 @@ pub struct Document {
     pub cover_url: String,
     #[serde(default)]
     pub cloud_downloaded: bool,
+    /// Explicit membership in the owner’s reading list, independent of progress.
+    #[serde(default)]
+    pub read_later: bool,
     /// Direct shelf folder, or the root for an unfiled book.
     #[serde(default)]
     pub folder_id: Option<String>,

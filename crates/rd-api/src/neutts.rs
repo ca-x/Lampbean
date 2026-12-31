@@ -336,8 +336,10 @@ mod tests {
             .await
             .unwrap();
         let samples = source[44..]
-            .chunks_exact(2)
-            .map(|v| i16::from_le_bytes([v[0], v[1]]) as f32 / 32768.)
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|v| i16::from_le_bytes(*v) as f32 / 32768.)
             .collect();
         let data = plugin
             .execute(Operation::Encode(samples, text.clone(), "zh".into()))

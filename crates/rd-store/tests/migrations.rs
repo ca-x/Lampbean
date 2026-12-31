@@ -75,6 +75,7 @@ async fn upgrade_populated_v1_preserves_ids_indexes_notes_and_connection_setting
     let document = api.get("/docs/d", &token).await;
     assert_eq!(document["hash"], hash);
     assert_eq!(document["last_read_at"], 60_000);
+    assert_eq!(document["read_later"], false);
     assert_eq!(document.get("folder_id"), Some(&serde_json::Value::Null));
     assert_eq!(api.get("/docs/d/progress", &token).await, p);
     assert_eq!(
@@ -106,7 +107,7 @@ async fn upgrade_populated_v1_preserves_ids_indexes_notes_and_connection_setting
             .fetch_all(store.pool())
             .await
             .unwrap();
-    assert_eq!(versions, (1..=14).collect::<Vec<_>>());
+    assert_eq!(versions, (1..=15).collect::<Vec<_>>());
 
     // Both APIs use the same pool, also observable through connection-local temp state.
     assert!(std::ptr::eq(

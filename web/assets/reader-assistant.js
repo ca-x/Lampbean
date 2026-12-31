@@ -2,7 +2,7 @@ import { $, api, button, el, json, lang, t } from './common.js';
 
 const changeKey = 'lampbean.assistant-change';
 
-export function readingAssistant({owner, choice, path, book, location, describe, modal, jump, notice, mount}) {
+export function readingAssistant({owner, choice, path, book, location, passage, describe, modal, jump, notice, mount}) {
   const assistant = $('assistant'), listen = $('listen'), player = $('speech-player');
   const audio = $('speech-audio'), status = $('speech-status');
   const stopButton = $('speech-stop');
@@ -46,12 +46,17 @@ export function readingAssistant({owner, choice, path, book, location, describe,
     return api(path+'/assistant/'+endpoint,{...options,headers:{...options.headers,...headers},signal});
   }
 
-  assistant.onclick = () => {
+  assistant.onclick = () => ask();
+  $('focus-ask').onclick = () => {
+    const current = passage();
+    if (current.quote) ask(current);
+  };
+  function ask(selected) {
     if (assistant.hidden) return;
-    const root = modal('assistant-title',assistant);
+    const root = modal('assistant-title',selected ? $('focus-ask') : assistant);
     const form = el('form',null,'assistant-reader-form');
     const scopeHost = el('div');
-    let mode = 'chapter';
+    let mode = selected ? 'passage' : 'chapter';
     const field = el('label',t('assistant-question'));
     const question = el('textarea');
     question.required = true; question.maxLength = 250; question.rows = 3;
@@ -62,16 +67,19 @@ export function readingAssistant({owner, choice, path, book, location, describe,
     feedback.setAttribute('role','status');
     const output = el('div',null,'assistant-reader-output');
     const current = location();
-    const chapter = el('p',current.chapter || describe(current.part),'subtle');
+    const title = current.chapter || describe(current.part);
+    const excerpt = selected?.quote.slice(0,120);
+    const chapter = el('p',excerpt || title,'subtle');
     form.append(scopeHost,chapter,field,el('p',t('assistant-privacy'),'subtle'),submit);
     root.append(form,feedback,output);
     const scope = choice(scopeHost,{label:t('assistant-scope'),initial:mode,
-      items:Object.fromEntries(['chapter','book','keywords'].map(value=>[value,t('assistant-'+value)])),
+      items:Object.fromEntries([...(selected?['passage']:[]),'chapter','book','keywords'].map(value=>[value,t('assistant-'+value)])),
       change:value=>{
         mode=value;
         submit.textContent=t(value==='keywords'?'assistant-search':'assistant-ask');
         field.firstChild.nodeValue=t(value==='keywords'?'assistant-topic':'assistant-question');
-        chapter.hidden=value!=='chapter';
+        chapter.hidden=value!=='chapter' && value!=='passage';
+        chapter.textContent=value==='passage'?excerpt:title;
       }});
     mount(() => { scope.unmount(); askRequest?.abort(); askRequest = null; });
     // Keep the reader dialog's close button focused on mobile, where autofocusing text obscures the scope selector.
@@ -83,6 +91,7 @@ export function readingAssistant({owner, choice, path, book, location, describe,
       askRequest = controller;
       const {signal} = controller;
       const payload = {scope:mode, question:question.value.trim(), locale:lang};
+      if (mode === 'passage') Object.assign(payload,{part:current.part,quote:selected.quote});
       if (mode === 'chapter') Object.assign(payload,{start:current.start,end:current.end});
       submit.disabled = true; scope.setDisabled(true); question.readOnly = true;
       feedback.textContent = t('assistant-working');
@@ -101,6 +110,7 @@ export function readingAssistant({owner, choice, path, book, location, describe,
           const passages = el('div',null,'passages');
           for (const source of result.sources) {
             const anchor = book.kind === 'fixed' ? {page:source.part} : {section:source.part};
+            if (payload.scope === 'passage') anchor.para = selected.para;
             const activate = button('',() => jump(anchor),'passage');
             activate.append(el('span',describe(source.part),'subtle'),el('span',source.quote,'excerpt'));
             passages.append(activate);
@@ -114,7 +124,7 @@ export function readingAssistant({owner, choice, path, book, location, describe,
         if (root.contains(form)) { submit.disabled = false; scope.setDisabled(false); question.readOnly = false; }
       }
     };
-  };
+  }
 
   async function play(run, offset, autoplay) {
     clearAudio();

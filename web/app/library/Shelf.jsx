@@ -155,10 +155,12 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
     location.assign(readerPath(shown[0].id, lang));
   }
   const SORTS = { recent:t('最近阅读', 'Recently read'), added:t('添加时间', 'Date added'), title:t('书名', 'Title'), progress:t('阅读进度', 'Reading progress') };
-  const STATES = { allStates:t('全部状态', 'All reading states'), inProgress:t('正在读', 'Reading'), halfway:t('已读过半', 'Past halfway'), unread:t('未开始', 'Unread'), finished:t('已读完', 'Finished') };
+  const STATES = { allStates:t('全部状态', 'All reading states'), readLater:t('待读', 'Read later'), inProgress:t('正在读', 'Reading'), halfway:t('已读过半', 'Past halfway'), unread:t('未开始', 'Unread'), finished:t('已读完', 'Finished') };
   const fChoices = useMemo(() => folderChoices(folders, t), [folders, t]);
   const shownIds = new Set(shown.map(book => book.id));
   const selected = selection.filter(id => shownIds.has(id));
+  const byId = useMemo(() => new Map(books.map(book => [book.id,book])), [books]);
+  const allListed = selected.length > 0 && selected.every(id => byId.get(id).read_later);
   const activeFolder = folders.find(f => f.id === currentFolder);
   const contents = useMemo(() => folderContents(folders, books), [folders, books]);
   const children = useMemo(() => folders.filter(f => (f.parent_id || 'root') === (activeFolder?.id || 'root')), [folders, activeFolder]);
@@ -177,7 +179,6 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
     setReading('allStates');
     setFormat(all);
   }
-  const byId = useMemo(() => new Map(books.map(book => [book.id,book])), [books]);
   const close = () => {
     if (panel) setPanel(null);
     else if (emptyFolders.length) setEmptyFolders(queue => queue.slice(1));
@@ -201,6 +202,13 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
     try { await operation(); }
     catch (e) { setError(e.message || String(e)); }
     finally { pending.current = false; setBusy(false); reload(); }
+  }
+  function updateReadingList() {
+    action(async () => {
+      await api('/reading-list/books',requestOptions('PUT',{doc_ids:selected,read_later:!allListed}));
+      finishSelection();
+      setNotice(allListed ? t('已移出待读','Removed from reading list') : t('已加入待读','Added to reading list'));
+    });
   }
   const [intake,setIntake] = useState(null);
   async function importFiles(files) {
@@ -355,7 +363,7 @@ export default function Shelf({ api, user, lang, t, offline:cachedMode = false }
           search.current?.focus({preventScroll:true});
         }}><Glyph as={XIcon} size={18}/></Button>
     </aside>}
-    {choosing ? <Organizer {...{ t, categories, placement, feedback, create }} folderOptions={fChoices} currentFolder={activeFolder}
+    {choosing ? <Organizer {...{ t, categories, placement, feedback, create, allListed, updateReadingList }} folderOptions={fChoices} currentFolder={activeFolder}
       manage={() => setPanel({ mode:'manage' })} remove={() => setPanel({ mode:'delete', ids:selected })}
       groupSelected={() => groupBooks(byId.get(selected[0]), selected.slice(1))}
       allSelected={!!shown.length && selected.length === shown.length}

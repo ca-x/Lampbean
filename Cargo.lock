@@ -3623,7 +3623,7 @@ dependencies = [
 
 [[package]]
 name = "rd-api"
-version = "0.8.4"
+version = "0.9.0"
 dependencies = [
  "aimux-core",
  "aimux-provider-utils",
@@ -3686,7 +3686,7 @@ dependencies = [
 
 [[package]]
 name = "rd-format"
-version = "0.8.4"
+version = "0.9.0"
 dependencies = [
  "base64 0.22.1",
  "blake3",
@@ -3714,14 +3714,14 @@ dependencies = [
 
 [[package]]
 name = "rd-plugins"
-version = "0.8.4"
+version = "0.9.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "rd-remote"
-version = "0.8.4"
+version = "0.9.0"
 dependencies = [
  "async-trait",
  "axum",
@@ -3748,7 +3748,7 @@ dependencies = [
 
 [[package]]
 name = "rd-store"
-version = "0.8.4"
+version = "0.9.0"
 dependencies = [
  "argon2",
  "axum",

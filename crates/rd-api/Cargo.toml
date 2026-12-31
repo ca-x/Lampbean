@@ -14,7 +14,8 @@ rd-plugins = { path = "../rd-plugins" }
 aimux-core = "=0.7.0"
 aimux-providers = { version = "=0.7.0", default-features = false }
 aimux-provider-utils = { version = "=0.7.0", default-features = false }
-async-trait = "0.1"
+# NSH resolves a fresh host workspace. 0.1.95 breaks aimux-core 0.7 middleware lifetimes.
+async-trait = "=0.1.92"
 brotli = "8"
 flate2 = "1"
 httpdate = "1"

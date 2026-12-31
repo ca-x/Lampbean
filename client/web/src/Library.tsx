@@ -17,6 +17,17 @@ import { Action, Choice, Empty, Field, Heading, inset, Muted, Row, shortPhone, t
 
 const sorts:Sort[]=["recent","added","title","progress"];
 const dismissedResumes = new Set<string>();
+function updateReadingList(ids:string[], readLater:boolean, done:()=>void) {
+  const conn=s.connection();
+  if (!conn || !ids.length || ids.length>256) return;
+  void s.action(async()=>{
+    await s.api<void>("/reading-list/books","PUT",{doc_ids:ids,read_later:readLater},conn);
+    if(s.connection()!==conn)return;
+    await s.refresh();
+    if(s.connection()===conn){ done(); s.status.set(tr("saved")); }
+  });
+}
+
 type Panel="books"|"folders"|"categories"|"move"|"addCategory";
 export function Library() {
   const q=signal(""), fullText=signal(false);
@@ -54,6 +65,7 @@ export function Library() {
   function clearScope() {format.set("");folders.select("all");category.set("");reading.set("allStates");selectedSource.set("");}
   const width=signal(720), details=signal<Book|null>(null), panel=signal<Panel>("books");
   const eligible=computed(()=>selection().filter(id=>s.books().some(b=>b.id===id)));
+  const allListed=computed(()=>eligible().length>0 && eligible().every(id=>s.books().some(b=>b.id===id && b.read_later)));
   const drag=createShelfDrag(()=>!cloudView() && folders.writable() && !s.working() && panel()==="books" && !details(),(source,target)=>{
     const ids=selection().includes(source)?eligible():[source];
     if (target===parentDrop) {
@@ -244,6 +256,8 @@ export function Library() {
       <If when={choosing() && !drag.source()}><View testID="book-selection" class="flex-row flex-wrap items-center justify-between gap-2 rounded-xl border border-floating-edge bg-floating backdrop-blur-lg mx-3 mb-2 px-3 py-2 shadow-md">
         <Muted>{tr("selection",{n:eligible().length})}</Muted><Row>
           <Action label={tr("selectAll")} onPress={()=>selection.set(result().map(b=>b.id))}/>
+          <If when={!s.offline()}><Action id="bulk-read-later" label={tr(allListed()?"removeLater":"addLater")}
+            disabled={!eligible().length || eligible().length>256 || s.working()} onPress={()=>updateReadingList(eligible(),!allListed(),finishSelection)}/></If>
           <If when={categories.rows().length && !s.offline()}><Action id="bulk-add-category" label={tr("addToShelf")} disabled={!eligible().length} onPress={()=>panel.set("addCategory")}/></If>
           <If when={folders.writable()}>
             <If when={eligible().length>1}><Action id="group-selected" label={ft("groupTitle")} disabled={eligible().length>256 || s.working()}
@@ -291,7 +305,9 @@ function Details(p:{book:Book;shelf:string;folders:ReturnType<typeof createFolde
       </View></Row>
     <View class="gap-1"><Muted>{tr("title")}</Muted><Field label={tr("title")} value={title()} change={v=>title.set(v)}/></View>
     <View class="gap-1"><Muted>{tr("author")}</Muted><Field label={tr("author")} value={authors()} change={v=>authors.set(v)}/></View>
-    <Row><Action primary label={tr("save")} onPress={()=>void apply(false)} disabled={!title().trim()||s.working()||s.offline()}/>
+    <Row><If when={!s.offline()}><Action label={tr(p.book.read_later?"removeLater":"addLater")} disabled={s.working()}
+      onPress={()=>updateReadingList([p.book.id],!p.book.read_later,p.close)}/></If>
+      <Action primary label={tr("save")} onPress={()=>void apply(false)} disabled={!title().trim()||s.working()||s.offline()}/>
       <Action label={tr("cancel")} onPress={p.close}/><Action quiet label={tr("remove")} onPress={()=>void apply(true)} disabled={s.working()}/></Row>
     <If when={!s.offline()}>
       <If when={delivery()?.kindle.enabled || delivery()?.boox.enabled}><Row>

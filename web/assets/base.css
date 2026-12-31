@@ -103,3 +103,10 @@ dialog{padding:0;color:var(--ink);background:var(--surface);border:1px solid var
 [data-transfer-view] .utility #contents > section,
 [data-transfer-view] .utility #contents:not(:has(> section, .drop)) { border-radius:14px; }
 [data-transfer-view] .utility .files:empty { display:none; }
+
+.utility .folder-preview { padding:clamp(16px,4vw,28px); background:var(--surface); border:1px solid var(--line); border-radius:12px; overflow-wrap:anywhere; grid-template-columns:minmax(0,1fr); }
+.utility .folder-preview fieldset { margin:0; padding:0; border:none; min-width:0; }
+.utility .folder-formats { display:grid; gap:0 16px; grid-template-columns:repeat(auto-fit,minmax(134px,1fr)); }
+.utility .folder-formats label { display:flex; gap:8px; align-items:center; min-height:44px; cursor:pointer; }
+.utility .folder-formats input[type=checkbox] { width:18px; height:18px; min-height:0; padding:0; margin:0; accent-color:var(--accent); }
+.utility .folder-preview select { max-width:100%; }

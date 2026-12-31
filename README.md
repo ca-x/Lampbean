@@ -8,14 +8,14 @@
 
 [查看深色模式书架](docs/screenshots/shelf-desktop-dark-zh.png)
 
-本版为 v0.8.4，原生应用构建号为 20。[发行说明](docs/releases/v0.8.4.md)
+本版为 v0.9.0，原生应用构建号为 21。[发行说明](docs/releases/v0.9.0.md)
 
 ## 开始阅读
 
 从 [GitHub Releases](https://github.com/ca-x/Lampbean/releases/latest) 下载桌面端、Android APK、Apple 移动端构建和命令行包。自托管时可以直接运行官方镜像。
 
 ```sh
-docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/lampbean:0.8.4
+docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/lampbean:0.9.0
 ```
 
 | 使用方式 | 第一次打开 |
@@ -29,9 +29,9 @@ docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/l
 也可以直接加载打包好的镜像，然后创建数据卷并启动服务。
 
 ```sh
-gzip -dc dist/docker/lampbean-0.8.4-linux-amd64.tar.gz | docker load
+gzip -dc dist/docker/lampbean-0.9.0-linux-amd64.tar.gz | docker load
 docker run -d --name lampbean -p 8080:8080 \
-  -v lampbean-data:/data lampbean:0.8.4
+  -v lampbean-data:/data lampbean:0.9.0
 ```
 
 ### 离线朗读和个人音色
@@ -67,7 +67,10 @@ LAMPBEAN_ADMIN_PASSWORD_FILE="$PWD/admin-password" \
 - 书架布局和材质各有一个入口。用「书架布局」切换网格或列表。在浏览器的网格视图打开「书架样式」选择浅橡木、胡桃木、哑光钢、磨砂玻璃或馆藏绿漆，原生客户端的对应菜单叫「书架款式」。应用会记住此设备的选择。
 - 一本书可属于多个分类，并保存在一个文件夹。把书封拖到另一本书上，为新文件夹命名后两本书就会一起归档。也可以先选多本书，再把它们移入同一个目标。触屏支持长按，键盘可从「整理」选择目标。
 - 在文件夹中，把书拖到上一级或书架根目录可将它移出。移走最后一本书时可以保留或删除空夹。删除前会再次检查书和子文件夹，若其他设备已放入新内容，文件夹会保留。主动从文件夹管理中删除文件夹，会将其书籍和直接子文件夹移回上一级。
+- 在书籍详情点「加入待读」，或在整理时批量加入。把阅读状态切到「待读」即可查看清单。待读随账号在网页和原生客户端之间同步，不会改动进度、分类或文件夹。网页书籍详情还支持在新窗口打开。
+- 在支持选择文件夹的浏览器中，网页导入会扫描子文件夹。确认前可按格式选择书籍、指定书架文件夹。Apple Books 导出的 `.epub` 文件夹会打包为一本书，包含其中的非隐藏文件。`.mdz`、`.md.zip`、`.markdown.zip` 和含单个 FB2 文档的 `.fbz`、`.fb2.zip` 都无需另装转换工具。
 - 按格式筛选书架，可叠加文件夹、分类和阅读状态。导入支持 PDF、EPUB、TXT、Markdown、HTML、FB2、CBZ、图片 ZIP 及 JPG、PNG、GIF、WebP、BMP、TIFF。DjVu 需要 DjVuLibre，无 DRM 的 MOBI、AZW、AZW3、PRC 需要 Calibre。原文件按 BLAKE3 去重，每个账号分别保存书籍、笔记和进度。
+- 在 EPUB、TXT 等流式书籍中打开「阅读设置 → 页面布局 → 专注」。按 ↑ / ↓、滚动鼠标滚轮或轻点屏幕两侧逐段阅读。空格显示段落工具；`1` 划线，`2` 写笔记，`3` 临时将当前段落按句分行。启用并配置阅读助手后，可在段落工具中点「提问」，只将当前段落作为原文上下文。应用排版方案前可以查看各项变更。
 - 新导入的 TXT 按「第一章 初见」「第２回：再见」等独立标题生成目录。流式图书可在阅读设置中开启双页或超宽屏三栏，窗口变窄或字号增大时自动减栏。
 - Markdown 带图片时，把文稿和图片目录一起压成 `.zip`，如 `notes.md` 引用 `![图](images/chart.png)`。包内有多篇文稿时，在根目录放 `index.md` 或 `README.md` 作为入口。只加载包内图片，不读取主机文件或远程网址。漫画请用 `.cbz`。
 - 单独的 UTF-8 Markdown 文件（不超过 1 MiB）在阅读工具中可用「双栏编辑 Markdown」。预览跟随源码滚动；按 Ctrl / ⌘ + S 另存到当前书架，原书和笔记不变。未保存的草稿只保留到离开阅读页。
@@ -186,7 +189,7 @@ python3 scripts/package.py docker
 | Linux / Windows / macOS 桌面 | 在相应系统运行 `python3 scripts/package.py linux`、`windows` 或 `macos`。Linux 需要 GTK4 和 WebKitGTK 6.0；Windows 与 macOS 分别使用系统 WebView2 和 WebKit。 |
 | Android 手机和平板 | `python3 scripts/package.py android` 生成包含 arm64-v8a 与 x86_64 的 APK。工作流使用 JDK 21、Android SDK 36、Build Tools 36.0.0、NDK 27.2.12479018、Clang 和对应的两个 Rust Android 目标。分发签名通过 keystore 配置。 |
 | iPhone 和 iPad | 在 macOS 与 Xcode 上运行 `python3 scripts/package.py ios-simulator`。未签名的真机应用使用 `ios`。构建可安装的签名 IPA 时设置 `LAMPBEAN_IOS_IDENTITY` 与 `LAMPBEAN_IOS_PROFILE`。 |
-| 容器 | `docker build -t lampbean:0.8.4 .` 从源码构建服务端；容器以 UID 10001 使用 `/data`。 |
+| 容器 | `docker build -t lampbean:0.9.0 .` 从源码构建服务端；容器以 UID 10001 使用 `/data`。 |
 
 按平台生成的文件位于 `dist/`。[二进制工作流](.github/workflows/package.yml) 在各平台打包，发布页附有 `SHA256SUMS`。macOS ARM64 命令行包在发布时已就绪才会附带，不影响桌面版。iOS 提供 Apple Silicon 模拟器 ZIP 和供自行签名的真机 ZIP；配置发行证书和描述文件后还会生成 IPA。
 

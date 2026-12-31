@@ -13,16 +13,17 @@ export function resolveShelfBackboard(value: string | null | undefined, material
   if (value === "on" || value === "1") return material === "walnut" ? "dark" : "light";
   return shelfBackboards.find(option => option === value) ?? "off";
 }
-export type ReadingState = "allStates" | "unread" | "inProgress" | "halfway" | "finished";
-export const readingStates: ReadingState[] = ["allStates", "inProgress", "halfway", "unread", "finished"];
+export type ReadingState = "allStates" | "readLater" | "unread" | "inProgress" | "halfway" | "finished";
+export const readingStates: ReadingState[] = ["allStates", "readLater", "inProgress", "halfway", "unread", "finished"];
 
 export function lastReadAt(book: Pick<Book, "last_read_at">, lastOpened = 0): number {
   return Math.max(book.last_read_at || 0, lastOpened);
 }
 
-export function matchesReadingState(book: Pick<Book, "last_read_at" | "percent">, state: ReadingState, lastOpened?: number): boolean {
+export function matchesReadingState(book: Pick<Book, "last_read_at" | "percent" | "read_later">, state: ReadingState, lastOpened?: number): boolean {
   const started = book.percent > 0 || lastReadAt(book, lastOpened) > 0;
   switch (state) {
+    case "readLater": return book.read_later === true;
     case "unread": return !started;
     case "inProgress": return started && book.percent < 100;
     case "halfway": return book.percent >= 50 && book.percent < 100;
@@ -77,7 +78,7 @@ export interface NativeLibrary {
   importPath?(path: string, connection: Connection): Promise<string>;
 }
 export const sections: Section[] = ["shelf", "notes", "stats", "transfer", "settings"];
-export const formats = ["pdf", "epub", "fb2", "zip", "cbz", "mobi", "azw", "azw3", "prc", "djv", "djvu", "txt", "text", "md", "markdown", "html", "htm", "xhtml", "jpg", "jpeg", "png", "gif", "webp", "bmp", "tif", "tiff"];
+export const formats = ["pdf", "epub", "fb2", "fbz", "mdz", "zip", "cbz", "mobi", "azw", "azw3", "prc", "djv", "djvu", "txt", "text", "md", "markdown", "html", "htm", "xhtml", "jpg", "jpeg", "png", "gif", "webp", "bmp", "tif", "tiff"];
 
 export function serverOrigin(value: string): string | null {
   try {

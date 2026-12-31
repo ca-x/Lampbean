@@ -80,6 +80,7 @@ impl From<store_documents::Model> for Document {
             last_read_at: r.last_read_at,
             cover_url: r.cover_url,
             cloud_downloaded: r.cloud_downloaded,
+            read_later: r.read_later,
             folder_id: r.folder_id,
         }
     }
@@ -239,6 +240,7 @@ impl Store {
             added_at: Set(now()),
             deleted_at: Set(None),
             cloud_downloaded: Set(remote.is_some()),
+            read_later: Set(false),
         })
         .on_conflict(
             OnConflict::columns([C::UserId, C::Hash])
@@ -579,4 +581,41 @@ pub(super) async fn restore(
     tx.commit().await?;
     store.notify(&user.id, "sync.changed", serde_json::Value::Null);
     Ok(Json(changed))
+}
+
+#[derive(Deserialize)]
+pub(super) struct ReadingListUpdate {
+    doc_ids: Vec<String>,
+    read_later: bool,
+}
+
+pub(super) async fn set_read_later(
+    user: User,
+    State(store): State<Store>,
+    Body(input): Body<ReadingListUpdate>,
+) -> Result<StatusCode> {
+    let ids = selection(input.doc_ids)?;
+    let tx = store.write().await?;
+    let mut books = selected_books(&tx, &user.id, &ids).await?;
+    books.retain(|book| book.read_later != input.read_later);
+    let changed = !books.is_empty();
+    if changed {
+        use documents::Column as C;
+        documents::Entity::update_many()
+            .col_expr(C::ReadLater, Expr::value(input.read_later))
+            .filter(C::UserId.eq(&user.id))
+            .filter(C::Id.is_in(books.iter().map(|book| book.id.as_str())))
+            .exec(&tx)
+            .await?;
+        for row in books {
+            let mut book = Document::from(row);
+            book.read_later = input.read_later;
+            record(&tx, &user.id, &book, ChangeOp::Upsert).await?;
+        }
+    }
+    tx.commit().await?;
+    if changed {
+        store.notify(&user.id, "sync.changed", serde_json::Value::Null);
+    }
+    Ok(StatusCode::NO_CONTENT)
 }

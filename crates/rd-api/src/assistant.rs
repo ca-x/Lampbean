@@ -560,6 +560,7 @@ async fn remove_speech(
 #[serde(rename_all = "snake_case", tag = "scope")]
 enum AskScope {
     Chapter { start: u32, end: u32 },
+    Passage { part: u32, quote: String },
     Book,
     Keywords,
 }
@@ -601,6 +602,42 @@ async fn range(
     .bind(end)
     .fetch_all(store.pool())
     .await?)
+}
+
+// Rendered lists and figures omit the indexer's block separators. Only send the
+// selected text, and only when it matches this owner's indexed section.
+async fn passage(
+    store: &Store,
+    user: &User,
+    book: &Document,
+    part: u32,
+    quote: String,
+) -> Result<Vec<Excerpt>, ApiError> {
+    if book.kind != "reflow"
+        || part >= book.pages
+        || quote.trim().is_empty()
+        || quote.chars().count() > CONTEXT_CHARS
+    {
+        return Err(ApiError::bad("select a non-empty passage from this book"));
+    }
+    let text: Option<String> = sqlx::query_scalar(
+        "SELECT body FROM search_entries WHERE user_id=? AND doc_id=? AND source='part' AND entry_id=?",
+    )
+    .bind(&user.id)
+    .bind(&book.id)
+    .bind(part.to_string())
+    .fetch_optional(store.pool()).await?;
+    let matches = text.is_some_and(|body| {
+        body.contains(&quote)
+            || body
+                .split_whitespace()
+                .collect::<String>()
+                .contains(&quote.split_whitespace().collect::<String>())
+    });
+    if !matches {
+        return Err(ApiError::bad("passage not found in this section"));
+    }
+    Ok(vec![Excerpt { part, quote }])
 }
 
 async fn matching(
@@ -673,6 +710,7 @@ async fn ask(
 
     let mut excerpts = match input.scope {
         AskScope::Chapter { start, end } => range(&store, &user, &book, start, end).await?,
+        AskScope::Passage { part, quote } => passage(&store, &user, &book, part, quote).await?,
         AskScope::Book => {
             let hits = matching(&store, &user, &book, question).await?;
             if hits.is_empty() {

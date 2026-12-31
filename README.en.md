@@ -8,14 +8,14 @@ Lampbean is a self-hostable reader for your own PDFs, ebooks and comics. Highlig
 
 [View the bookshelf in dark mode](docs/screenshots/shelf-desktop-dark-en.png)
 
-This guide covers v0.8.4, native app build 20. [Release notes](docs/releases/v0.8.4.md#lampbean-v084)
+This guide covers v0.9.0, native app build 21. [Release notes](docs/releases/v0.9.0.md#lampbean-v090)
 
 ## Open a library
 
 Download the desktop apps, Android APK, Apple mobile builds and command-line tools from [GitHub Releases](https://github.com/ca-x/Lampbean/releases/latest). To host a library, start the published container image.
 
 ```sh
-docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/lampbean:0.8.4
+docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/lampbean:0.9.0
 ```
 
 | Edition | Getting started |
@@ -29,9 +29,9 @@ docker run -d --name lampbean -p 8080:8080 -v lampbean-data:/data ghcr.io/ca-x/l
 To start the packaged image directly, load the archive and mount a volume.
 
 ```sh
-gzip -dc dist/docker/lampbean-0.8.4-linux-amd64.tar.gz | docker load
+gzip -dc dist/docker/lampbean-0.9.0-linux-amd64.tar.gz | docker load
 docker run -d --name lampbean -p 8080:8080 \
-  -v lampbean-data:/data lampbean:0.8.4
+  -v lampbean-data:/data lampbean:0.9.0
 ```
 
 ### Offline narration and personal voices
@@ -67,7 +67,10 @@ The same page lists your connected clients and identifies this device. Disconnec
 - A new shelf starts empty. Import your first book from your device. Use **Shelf layout** to switch between the grid and the list. In the grid, open **Shelf style** to choose light oak, dark walnut, matte steel, frosted glass or library green. The app remembers your choices on this device.
 - Give a book several categories and keep it in one folder. Drop one cover on another, name the new folder and both books move into it. You can also select several books and move them together. Long-press on a touch screen or use **Organize** to choose a destination with the keyboard.
 - Within a folder, drop books on the parent or shelf root to move them out. After moving the last book, choose whether to keep the empty folder. Lampbean checks for books and subfolders again before deleting it. New contents added by another device keep the folder in place. Deleting a folder explicitly in folder management moves its books and immediate subfolders up one level.
+- Choose **Read later** in book details or add several books while organizing. Filter by reading state to see the list. It syncs across the web and native apps for your account, independently of progress, categories and folders. Web book details can also open a book in a new window.
+- In browsers with folder selection, web import scans subfolders. Choose formats and an optional destination before confirming. An Apple Books `.epub` directory becomes one book with its non-hidden files. No conversion tools are needed for these directories, `.mdz`, `.md.zip`, `.markdown.zip` or `.fbz` and `.fb2.zip` archives containing one FB2 document.
 - Combine format filters with folders, categories and reading state. Import PDF, EPUB, TXT, Markdown, HTML, FB2, CBZ, image ZIPs, JPG, PNG, GIF, WebP, BMP and TIFF. DjVu requires DjVuLibre; DRM-free MOBI, AZW, AZW3 and PRC require Calibre. BLAKE3 deduplicates originals while each account owns its books, notes and progress.
+- In EPUB, TXT and other reflowable books, choose **Reading settings → Page layout → Focus**. Move by passage with ↑ / ↓, the mouse wheel or side taps. Press Space for passage actions, `1` to underline, `2` to take a note or `3` to separate sentences temporarily. If the reading assistant is configured, use **Ask** to send just this passage as book context. You can also preview changes before applying a saved layout.
 - New TXT imports use standalone Chinese chapter headings to build a table of contents. Choose facing pages or three columns for reflowable books. A smaller window or larger text reduces the column count automatically.
 - For Markdown with images, zip the document and image folders together, for example `notes.md` referencing `![Chart](images/chart.png)`. With multiple documents, include a root `index.md` or `README.md` as the entry point. Only images inside the ZIP are loaded, never host files or remote URLs. Use `.cbz` for comics.
 - For standalone UTF-8 Markdown up to 1 MiB, choose **Edit Markdown** in the reading tools. The preview scrolls with the source. Ctrl / ⌘ + S saves a copy to the current shelf without replacing the book or notes. Unsaved drafts last only until you leave the reader.
@@ -184,7 +187,7 @@ python3 scripts/package.py docker
 | Linux, Windows and macOS desktop | Run `python3 scripts/package.py linux`, `windows` or `macos` on the corresponding system. Linux requires GTK4 and WebKitGTK 6.0. Windows uses WebView2 and macOS uses WebKit. |
 | Android phones and tablets | `python3 scripts/package.py android` builds one APK with arm64-v8a and x86_64. The workflow uses JDK 21, Android SDK 36, Build Tools 36.0.0, NDK 27.2.12479018, Clang and both Rust Android targets. Configure a keystore for distribution signing. |
 | iPhone and iPad | Run `python3 scripts/package.py ios-simulator` on macOS with Xcode. Use `ios` for an unsigned device app. To produce an installable signed IPA, set `LAMPBEAN_IOS_IDENTITY` and `LAMPBEAN_IOS_PROFILE` and use `ios`. |
-| Docker | `docker build -t lampbean:0.8.4 .` builds the server from source. It runs as UID 10001 and stores its library under `/data`. |
+| Docker | `docker build -t lampbean:0.9.0 .` builds the server from source. It runs as UID 10001 and stores its library under `/data`. |
 
 Platform archives are written to `dist/`. The [binary workflow](.github/workflows/package.yml) builds on each operating system and publishes `SHA256SUMS` with the downloads. The macOS ARM64 CLI archive is included if ready at publication time; the desktop app is independent. For iOS, choose the Apple Silicon simulator ZIP or the device ZIP for self-signing. A distribution certificate and provisioning profile enable the signed IPA.
 

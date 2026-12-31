@@ -624,3 +624,38 @@
 @media(max-width:700px){
   #dialog[data-panel=md-edit] :is(textarea,.md-preview) { height:28dvh; }
 }
+
+/* Focus mode keeps the first and last passages at the same reading line. */
+#article:not(.fixed)[data-focus-style] {
+  padding-block: max(var(--top-space), 22dvh) max(80dvh, 180px);
+  overflow-anchor: none;
+}
+#article[data-focus-style=dim] [data-focus-block]:not([data-current-block],:focus-within) { opacity: .60; }
+#article[data-focus-style=wash] [data-current-block] {
+  --block-wash: color-mix(in srgb, var(--accent) 12%, var(--page));
+  background: var(--block-wash);
+  box-shadow: 0 0 0 5px var(--block-wash), -8px 0 0 5px var(--accent);
+  border-radius: 2px;
+}
+:root:is([data-eink],[data-contrast=more]) #article[data-focus-style] [data-focus-block] { opacity: 1; }
+:root:is([data-eink],[data-contrast=more]) #article [data-current-block] { outline: 2px solid; outline-offset: 4px; }
+@media (forced-colors:active), (prefers-contrast:more) {
+  #article[data-focus-style] [data-focus-block]:not([data-current-block]) { opacity: 1; }
+  #article [data-current-block] { outline: 2px solid; outline-offset: 4px; }
+}
+#focus-tools {
+  inset: auto 0 calc(max(12px, env(safe-area-inset-bottom)) + 62px);
+  width: fit-content; max-width: calc(100% - 16px); margin-inline:auto;
+  padding: 3px; border-radius: 14px; gap: 0; font-size: .9rem;
+}
+.reader:not(.immersive):has(#focus-tools:not([hidden])) #notice { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 122px); }
+.outline-docked #focus-tools { left: var(--outline-width); }
+#focus-tools button { min-width:44px; min-height:44px; padding: 5px 10px; }
+#focus-tools button[aria-pressed=true] { color: var(--on-accent); background: var(--accent); }
+body:has(#assistant[hidden]) #focus-ask { display:none; }
+@media (max-width:420px) {
+  #focus-tools button { padding-inline: 6px; font-size:.84rem; }
+}
+.layout-diff { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,3fr); gap:8px 16px; font-size:.93rem; margin:0; }
+.layout-diff dt { color:var(--muted); }
+.layout-diff dd { margin:0; text-align:end; overflow-wrap:anywhere; }

@@ -281,16 +281,24 @@ pub fn inspect_with_limit(
         if zip.contains("META-INF/container.xml") || ext == "epub" {
             book.format = "epub".into();
             epub::inspect(&mut zip, output, &mut book)?
-        } else if let Some(entry) = zip.single_fb2() {
+        } else if ext != "mdz"
+            && let Some(entry) = zip.single_fb2()
+        {
             book.format = "fb2".into();
             fb2::inspect(&zip.read(&entry, MAX_ENTRY)?, output, &mut book)?;
             Source::Sections
-        } else if ext == "zip"
+        } else if matches!(ext.as_str(), "zip" | "mdz")
             && let Some(entry) = reflow::markdown_entry(&zip)
         {
             book.format = "md.zip".into();
             reflow::markdown_bundle(&mut zip, &entry, output, &mut book)?;
             Source::Sections
+        } else if ext == "mdz" {
+            return Err(invalid(
+                "MDZ needs a single Markdown file or a root index.md or README.md",
+            ));
+        } else if ext == "fbz" {
+            return Err(invalid("FBZ needs a single FictionBook file"));
         } else {
             book.format = "cbz".into();
             pictures::comic(&mut zip, output, &mut book)?

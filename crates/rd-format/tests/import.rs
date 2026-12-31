@@ -304,12 +304,16 @@ fn fb2_and_zipped_fb2_import_sections_links_binary_cover_and_authors() {
     <binary id="pic" content-type="image/png">{}</binary></FictionBook>"##,
         STANDARD.encode(png(3, 4))
     );
-    for bytes in [
-        xml.as_bytes().to_vec(),
-        archive(&[("books/book.fb2", xml.as_bytes())]),
+    for (name, bytes) in [
+        ("story.fb2", xml.as_bytes().to_vec()),
+        ("story.FBZ", archive(&[("books/book.fb2", xml.as_bytes())])),
+        (
+            "story.fb2.zip",
+            archive(&[("books/book.fb2", xml.as_bytes())]),
+        ),
     ] {
         let (_temp, blob, out) = paths(&bytes);
-        let p = inspect("story.fb2", &blob, &out).unwrap();
+        let p = inspect(name, &blob, &out).unwrap();
         assert_eq!(
             (
                 p.title.as_str(),
@@ -858,6 +862,22 @@ fn markdown_zip_resolves_bundled_images_only_and_preserves_tasks() {
     assert!(html.contains("☑ done") && html.contains("☐ pending"));
     let (_temp, blob, out) = paths(&data);
     assert_eq!(inspect("comic.cbz", &blob, &out).unwrap().format, "cbz");
+    let (_temp, blob, out) = paths(&data);
+    assert_eq!(inspect("Notes.MDZ", &blob, &out).unwrap().format, "md.zip");
+    assert!(section(&out, 0).unwrap().contains("../resources/"));
+}
+
+#[test]
+fn missing_bundle_entry_does_not_import_the_cover_as_a_comic() {
+    let data = archive(&[
+        ("cover.png", &png(40, 60)),
+        ("first.md", b"one"),
+        ("second.md", b"two"),
+    ]);
+    for name in ["notes.mdz", "novel.fbz"] {
+        let (_temp, blob, out) = paths(&data);
+        assert!(inspect(name, &blob, &out).is_err());
+    }
 }
 
 #[test]
